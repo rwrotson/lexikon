@@ -8,6 +8,8 @@ Requires macOS 14+ and Swift 6 (Command Line Tools are enough; Xcode is not requ
 make test       # unit tests for LexikonCore; FILTER=<name> runs a subset
 make install    # build, bundle, ad-hoc sign, copy to ~/Applications, refresh Services, launch
 make run        # build and launch from .build without installing
+make context-menu        # keep Lex items in the root of the context menu (see below)
+make context-menu-reset  # restore the system default
 make uninstall
 ```
 
@@ -29,21 +31,21 @@ Some apps, such as Apple Books, draw their own selection menu without Services. 
 }
 ```
 
-- `languages` defines the context menu items. macOS reads Services only from the bundle's Info.plist, so run `make install` after changing this list. Other settings apply after **Reload Config** in the menu.
+- `languages` defines the context menu items, one `Lex → <Language>` per entry. macOS reads Services only from the bundle's Info.plist, so run `make install` after changing this list. Other settings apply after **Reload Config** in the menu.
 - `apiToken` (optional) is sent as a Bearer token to the backend.
 - With `useStubs: true`, translations are placeholders like `«Haus» [de→ru]` and saved words are appended to `stub-words.jsonl` next to the config. Set it to `false` to use the backend API described in `docs/architecture.md`.
 
-## Permissions and limits
+## Context menu: Lex at the top level
 
-- macOS shows Services in the root of the context menu only while few text services are enabled; with more, all of them move to the **Services** submenu. The default config has one language for this reason. To free room, turn other services off in System Settings → Keyboard → Keyboard Shortcuts → Services → Text, or hide them from the context menu only, keeping them in the app menu → Services:
+macOS adds `Lex → <Language>` to the context menu of selected text. When more than about four such services apply, it hides all of them in a **Services** submenu. To keep them at the top level:
 
-  ```bash
-  defaults export pbs ~/pbs-backup.plist   # restore later with: defaults import pbs ~/pbs-backup.plist
-  defaults write pbs NSServicesStatus -dict-add '"com.apple.finder - Finder/Open - open"' \
-    '{enabled_context_menu = 0; enabled_services_menu = 1; presentation_modes = {ContextMenu = 0; ServicesMenu = 1;};}'
-  /System/Library/CoreServices/pbs -flush && /System/Library/CoreServices/pbs -update
-  ```
+1. Run `make context-menu`. It sets a system-wide preference so that services are never grouped into a submenu.
+2. Optional: hide services you never use from the context menu in System Settings → Keyboard → Keyboard Shortcuts → Services → Text. Fewer items keeps the menu short.
+3. Quit and reopen the apps (⌘Q); they read the setting at launch. Log out and in if an app still shows the submenu.
 
-  The key is `<NSBundleIdentifier> - <NSMenuItem default> - <NSMessage>` as printed by `/System/Library/CoreServices/pbs -dump`. Apps read the list at launch, so restart them afterwards.
+`make context-menu-reset` restores the default grouping. Apps that draw their own selection menu, such as Apple Books, show no Services at all; use ⌥⌘L there.
+
+## Permissions
+
 - ⌥⌘L and the sentence around the selection require the Accessibility permission (menu → **Allow Accessibility…**). Ad-hoc signed rebuilds can invalidate it; remove and re-add Lexikon in System Settings → Privacy & Security → Accessibility.
 - The page URL is read from Safari, Chrome, Arc, Brave, and Edge through Apple Events. macOS asks for Automation permission once per browser.

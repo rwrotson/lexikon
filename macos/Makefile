@@ -9,7 +9,7 @@ TEST_FLAGS := $(if $(wildcard $(CLT_DEV)/Frameworks/Testing.framework),\
 PBS := /System/Library/CoreServices/pbs
 LSREGISTER := /System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister
 
-.PHONY: build test bundle install run uninstall clean stop
+.PHONY: build test bundle install run uninstall clean stop context-menu context-menu-reset
 
 build:
 	swift build -c release
@@ -44,6 +44,15 @@ uninstall:
 	rm -rf $(INSTALL_DIR)/$(APP_NAME).app
 	$(PBS) -flush
 	$(PBS) -update
+
+# Undocumented AppKit default: below this many services, context menus show them without a submenu.
+context-menu:
+	defaults write -g NSServicesMinimumItemCountForContextSubmenu -int 999
+	@echo "Quit and reopen apps (⌘Q) to see Lex items at the top of the context menu."
+
+context-menu-reset:
+	-defaults delete -g NSServicesMinimumItemCountForContextSubmenu
+	@echo "Quit and reopen apps (⌘Q) to apply."
 
 # Waits for the old instance to exit; relaunching too early fails with LaunchServices error -600.
 stop:
