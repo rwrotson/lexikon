@@ -23,6 +23,20 @@ private func temporaryDirectory() -> URL {
         #expect(config.nativeLanguage == AppConfig.default.nativeLanguage)
     }
 
+    @Test func suggestedLanguageDetectsConfiguredLanguage() {
+        #expect(AppConfig.default.suggestedLanguage(for: "Je ne sais pas ce que tu veux dire") == "fr")
+    }
+
+    @Test func suggestedLanguageFallsBackToFirstWhenUnsure() {
+        #expect(AppConfig.default.suggestedLanguage(for: "42", minimumConfidence: 1.1) == "en")
+    }
+
+    @Test func suggestedLanguageWithoutLanguages() {
+        var config = AppConfig.default
+        config.languages = []
+        #expect(config.suggestedLanguage(for: "Haus") == "en")
+    }
+
     @Test func uniqueLanguagesDropRepeatedCodes() {
         var config = AppConfig.default
         config.languages = [Language(code: "en", name: "English"), Language(code: "en", name: "Again")]

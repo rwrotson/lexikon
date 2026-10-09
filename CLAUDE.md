@@ -31,6 +31,7 @@ make run
 ## Cross-component behavior
 
 - The `Lex → <Language>` context menu items are `NSServices` entries in the bundle's Info.plist. `make bundle` generates that plist by running the built binary with `--emit-info-plist`, which reads the user's `~/Library/Application Support/Lexikon/config.json` (`InfoPlist` in `LexikonCore`). Changing `languages` requires `make install`; the language code reaches `ServiceProvider.addWord(_:userData:error:)` through `NSUserData`.
+- Two entry points share `SelectionCapture`: the Services items (language from `NSUserData`) and the global ⌥⌘L shortcut (`HotKey`, Carbon `RegisterEventHotKey`; selection via Accessibility or a simulated ⌘C; language guessed by `AppConfig.suggestedLanguage`). Both open the same capture panel. Apps like Apple Books show no Services in their selection menu, so the shortcut is the only path there.
 - `config.useStubs` selects `StubLexikonClient`/`StubTranslationProvider` (local `stub-words.jsonl`) or `HTTPLexikonClient` via `ClientFactory`. When adding backend routes, keep them aligned with the contract table in `docs/architecture.md` and with `HTTPLexikonClient`. Wire keys are snake_case through explicit `CodingKeys`.
 
 ## Workflow

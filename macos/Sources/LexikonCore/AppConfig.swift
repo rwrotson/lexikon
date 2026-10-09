@@ -70,6 +70,16 @@ public struct AppConfig: Codable, Equatable, Sendable {
         return languages.filter { seen.insert($0.code).inserted }
     }
 
+    /// Configured language that `text` most likely belongs to, or the first configured one when unsure.
+    public func suggestedLanguage(for text: String, minimumConfidence: Double = 0.5) -> String {
+        let codes = uniqueLanguages.map(\.code)
+        guard let first = codes.first else { return "en" }
+        if let detected = LanguageDetector.detect(text, among: codes), detected.confidence >= minimumConfidence {
+            return detected.code
+        }
+        return first
+    }
+
     /// Display name for a language code, or the code itself when it is not configured.
     public func languageName(for code: String) -> String {
         languages.first { $0.code == code }?.name ?? code

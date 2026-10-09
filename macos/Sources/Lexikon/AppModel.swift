@@ -46,6 +46,29 @@ final class AppModel: ObservableObject {
         recent = Array(recent.prefix(10))
     }
 
+    /// Handles the global shortcut: reads the selection of the frontmost app and opens the panel.
+    func captureSelection() {
+        Task {
+            guard AccessibilityContext.isTrusted else {
+                AccessibilityContext.requestTrust()
+                return
+            }
+            reload()
+            guard
+                let selection = await SelectionCapture.readSelection(),
+                let captured = SelectionCapture.capture(text: selection, language: nil, config: config)
+            else {
+                NSSound.beep()
+                return
+            }
+            present(captured)
+        }
+    }
+
+    func reportHotKeyFailure(_ error: HotKeyError) {
+        lastError = "⌥⌘L is used by another app (status \(error.status))."
+    }
+
     func present(_ captured: CapturedWord) {
         capture.present(captured)
     }

@@ -11,6 +11,10 @@ make run        # build and launch from .build without installing
 make uninstall
 ```
 
+## Global shortcut ⌥⌘L
+
+Some apps, such as Apple Books, draw their own selection menu without Services. Select text in any app and press ⌥⌘L: Lexikon reads the selection through Accessibility, or by sending ⌘C and restoring the clipboard afterwards, and opens the same panel. The language is guessed from the text among the configured ones; change it in the panel's picker. The shortcut requires the Accessibility permission; the first press without it shows the system prompt.
+
 ## Configuration
 
 `~/Library/Application Support/Lexikon/config.json` is created with defaults on first launch:
@@ -32,5 +36,5 @@ make uninstall
 ## Permissions and limits
 
 - macOS shows Services directly in the context menu when there are only a few. With more, they move to the **Services** submenu. You can toggle them in System Settings → Keyboard → Keyboard Shortcuts → Services → Text.
-- The sentence around the selection requires the Accessibility permission (menu → **Allow Accessibility…**). Ad-hoc signed rebuilds can invalidate it; remove and re-add Lexikon in System Settings → Privacy & Security → Accessibility.
+- ⌥⌘L and the sentence around the selection require the Accessibility permission (menu → **Allow Accessibility…**). Ad-hoc signed rebuilds can invalidate it; remove and re-add Lexikon in System Settings → Privacy & Security → Accessibility.
 - The page URL is read from Safari, Chrome, Arc, Brave, and Edge through Apple Events. macOS asks for Automation permission once per browser.

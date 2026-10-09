@@ -21,23 +21,11 @@ final class ServiceProvider: NSObject {
             error.pointee = "Lexikon received no text." as NSString
             return
         }
-        let text = CapturedWord.normalize(selection)
-        guard !text.isEmpty else {
+        model.reload()
+        guard let captured = SelectionCapture.capture(text: selection, language: userData, config: model.config) else {
             error.pointee = "The selection contains no word." as NSString
             return
         }
-
-        // A menu bar app is not activated by a service call, so the source app is still frontmost.
-        let source = NSWorkspace.shared.frontmostApplication
-        model.reload()
-        model.present(
-            CapturedWord(
-                text: text,
-                language: userData ?? model.config.uniqueLanguages.first?.code ?? "en",
-                context: AccessibilityContext.sentenceAroundSelection(),
-                sourceApp: source?.localizedName,
-                sourceURL: source.flatMap(BrowserURL.current(of:))
-            )
-        )
+        model.present(captured)
     }
 }

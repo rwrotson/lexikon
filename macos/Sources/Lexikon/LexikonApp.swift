@@ -1,4 +1,5 @@
 import AppKit
+import Carbon.HIToolbox
 import LexikonCore
 import SwiftUI
 
@@ -41,6 +42,7 @@ struct LexikonApp: App {
 final class AppDelegate: NSObject, NSApplicationDelegate {
     let model = AppModel()
     private var serviceProvider: ServiceProvider?
+    private var hotKey: HotKey?
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         let provider = ServiceProvider(model: model)
@@ -48,6 +50,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         NSApp.servicesProvider = provider
         NSUpdateDynamicServices()
         model.reload()
+        do {
+            hotKey = try HotKey(keyCode: kVK_ANSI_L, modifiers: cmdKey | optionKey) { [model] in
+                model.captureSelection()
+            }
+        } catch {
+            model.reportHotKeyFailure(error)
+        }
     }
 }
 
@@ -68,11 +77,12 @@ struct MenuContent: View {
             }
         }
         Divider()
+        Text("Add selection: ⌥⌘L")
         Button("Open Exercises") { NSWorkspace.shared.open(model.config.webURL) }
         Button("Edit Config…") { model.openConfig() }
         Button("Reload Config") { model.reload() }
         if !AccessibilityContext.isTrusted {
-            Button("Allow Accessibility (for sentence context)…") { AccessibilityContext.requestTrust() }
+            Button("Allow Accessibility (needed for ⌥⌘L)…") { AccessibilityContext.requestTrust() }
         }
         Divider()
         Text(model.config.useStubs ? "Mode: stubs" : "API: \(model.config.apiBaseURL.absoluteString)")

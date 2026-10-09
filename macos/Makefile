@@ -9,7 +9,7 @@ TEST_FLAGS := $(if $(wildcard $(CLT_DEV)/Frameworks/Testing.framework),\
 PBS := /System/Library/CoreServices/pbs
 LSREGISTER := /System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister
 
-.PHONY: build test bundle install run uninstall clean
+.PHONY: build test bundle install run uninstall clean stop
 
 build:
 	swift build -c release
@@ -26,7 +26,7 @@ bundle: build
 	codesign --force --sign - $(APP)
 
 install: bundle
-	-pkill -x $(APP_NAME)
+	$(MAKE) stop
 	mkdir -p $(INSTALL_DIR)
 	rm -rf $(INSTALL_DIR)/$(APP_NAME).app
 	cp -R $(APP) $(INSTALL_DIR)/
@@ -36,14 +36,19 @@ install: bundle
 	open $(INSTALL_DIR)/$(APP_NAME).app
 
 run: bundle
-	-pkill -x $(APP_NAME)
+	$(MAKE) stop
 	open $(APP)
 
 uninstall:
-	-pkill -x $(APP_NAME)
+	$(MAKE) stop
 	rm -rf $(INSTALL_DIR)/$(APP_NAME).app
 	$(PBS) -flush
 	$(PBS) -update
+
+# Waits for the old instance to exit; relaunching too early fails with LaunchServices error -600.
+stop:
+	-pkill -x $(APP_NAME)
+	while pgrep -x $(APP_NAME) >/dev/null; do sleep 0.2; done
 
 clean:
 	rm -rf .build
