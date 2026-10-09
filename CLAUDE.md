@@ -1,0 +1,39 @@
+# CLAUDE.md
+
+This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
+
+Lexikon saves unfamiliar words in several foreign languages, with translations, from any macOS app through the context menu, and trains them in a web interface. Multi-user backend on a VPS. See `docs/architecture.md` for the components, the PostgreSQL decision, the draft schema, and the API contract.
+
+## Layout
+
+- `backend/` — FastAPI service copied from `~/dev/templates/fastapi-template`. **`backend/AGENTS.md` is authoritative for all backend work** (layers enforced by import-linter, settings and `.env.example`, Alembic migrations, docstring rules, check workflow). The template's notes and greeting examples are still present; remove them as described in `backend/README.md` once real features exist.
+- `macos/` — Swift package: `LexikonCore` (config, Info.plist generation, text utilities, API clients; unit-tested) and the `Lexikon` executable (SwiftUI menu bar, Services handler, capture panel, Accessibility and Apple Events helpers).
+- `web/` — planned exercise UI; does not exist yet.
+
+## Commands
+
+```bash
+# backend (run from backend/)
+uv sync --all-extras --all-groups
+uv run poe serve
+uv run poe check                     # fmt-check, lint, import contracts, mypy, tests with 95% coverage
+uv run pytest tests/api/test_app.py::test_name --no-cov
+uv run poe test-integration          # needs APP_POSTGRES_ORM__DSN and a migrated database
+
+# macOS app (run from macos/)
+make test                            # or: make test FILTER=InfoPlistTests
+make install                         # bundle, sign ad hoc, install to ~/Applications, refresh Services
+make run
+```
+
+`make test` adds framework search paths because Command Line Tools ship Swift Testing outside the default paths; plain `swift test` fails with "no such module 'Testing'" without Xcode.
+
+## Cross-component behavior
+
+- The `Lex → <Language>` context menu items are `NSServices` entries in the bundle's Info.plist. `make bundle` generates that plist by running the built binary with `--emit-info-plist`, which reads the user's `~/Library/Application Support/Lexikon/config.json` (`InfoPlist` in `LexikonCore`). Changing `languages` requires `make install`; the language code reaches `ServiceProvider.addWord(_:userData:error:)` through `NSUserData`.
+- `config.useStubs` selects `StubLexikonClient`/`StubTranslationProvider` (local `stub-words.jsonl`) or `HTTPLexikonClient` via `ClientFactory`. When adding backend routes, keep them aligned with the contract table in `docs/architecture.md` and with `HTTPLexikonClient`. Wire keys are snake_case through explicit `CodingKeys`.
+
+## Workflow
+
+- Follow the change workflow in `backend/AGENTS.md` across the whole repository: do not create commits; after a completed, checked piece of work, propose a one-line Conventional Commit message and wait.
+- The template's CI lives in `backend/.github/` and is inactive there. Moving it to the repository root requires `working-directory: backend` and path filters.

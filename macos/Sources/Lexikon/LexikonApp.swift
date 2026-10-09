@@ -1,0 +1,82 @@
+import AppKit
+import LexikonCore
+import SwiftUI
+
+@main
+enum EntryPoint {
+    @MainActor
+    static func main() {
+        let arguments = CommandLine.arguments
+        if arguments.contains("--emit-info-plist") {
+            emitInfoPlist()
+        } else {
+            LexikonApp.main()
+        }
+    }
+
+    /// Prints the bundle Info.plist built from the user's config; used by the Makefile.
+    @MainActor
+    private static func emitInfoPlist() {
+        do {
+            let config = try ConfigStore().load()
+            FileHandle.standardOutput.write(try InfoPlist.data(for: config))
+        } catch {
+            FileHandle.standardError.write(Data("Cannot build Info.plist: \(error)\n".utf8))
+            exit(1)
+        }
+    }
+}
+
+struct LexikonApp: App {
+    @NSApplicationDelegateAdaptor(AppDelegate.self) private var appDelegate
+
+    var body: some Scene {
+        MenuBarExtra("Lexikon", systemImage: "character.book.closed") {
+            MenuContent(model: appDelegate.model)
+        }
+    }
+}
+
+@MainActor
+final class AppDelegate: NSObject, NSApplicationDelegate {
+    let model = AppModel()
+    private var serviceProvider: ServiceProvider?
+
+    func applicationDidFinishLaunching(_ notification: Notification) {
+        let provider = ServiceProvider(model: model)
+        serviceProvider = provider
+        NSApp.servicesProvider = provider
+        NSUpdateDynamicServices()
+        model.reload()
+    }
+}
+
+struct MenuContent: View {
+    @ObservedObject var model: AppModel
+
+    var body: some View {
+        if let error = model.lastError {
+            Text("⚠︎ \(error)")
+            Divider()
+        }
+        if model.recent.isEmpty {
+            Text("No words yet")
+        } else {
+            Text("Recent words")
+            ForEach(model.recent) { word in
+                Text("\(word.text) — \(word.translation) (\(word.language))")
+            }
+        }
+        Divider()
+        Button("Open Exercises") { NSWorkspace.shared.open(model.config.webURL) }
+        Button("Edit Config…") { model.openConfig() }
+        Button("Reload Config") { model.reload() }
+        if !AccessibilityContext.isTrusted {
+            Button("Allow Accessibility (for sentence context)…") { AccessibilityContext.requestTrust() }
+        }
+        Divider()
+        Text(model.config.useStubs ? "Mode: stubs" : "API: \(model.config.apiBaseURL.absoluteString)")
+        Button("Quit Lexikon") { NSApp.terminate(nil) }
+            .keyboardShortcut("q")
+    }
+}

@@ -1,0 +1,42 @@
+# Lexikon architecture
+
+Lexikon collects unfamiliar words in several foreign languages, with translations, from any macOS application and trains them later with exercises in a web interface. Several users share one backend on a VPS.
+
+```text
+macOS app (macos/)  ──HTTPS + Bearer token──▶  backend (backend/)  ◀──  web exercises (web/, planned)
+  Services menu item "Lex → <Language>"          FastAPI + PostgreSQL
+  capture panel: word, translation, context      translation provider (DeepL / Google / LLM)
+```
+
+## Components
+
+- `backend/` — FastAPI service created from `fastapi-template`. It owns users, API tokens, words, review scheduling, and translation suggestions. Its own `AGENTS.md` describes layers and checks.
+- `macos/` — menu bar app. Each configured language registers a Services item, so the item appears in the context menu of selected text in any app. The capture panel shows the word, a suggested translation the user can edit, the sentence around the selection, and the source app or browser URL.
+- `web/` — planned SPA for exercises and dictionary editing.
+
+## Database: PostgreSQL
+
+The data is relational: users → words → reviews, with a uniqueness rule per user and language, transactional saves, and a "due today" query over the review schedule. The template already provides the `postgres-orm` extra (async SQLAlchemy, Alembic, unit of work, readiness probe, integration tests in CI), so no new storage adapter is needed. `pg_trgm` and `unaccent` cover fuzzy dictionary search across languages, and JSONB can hold optional per-language fields.
+
+Alternatives considered: SQLite needs a new storage backend in the template, a writable volume in the read-only container, and limits the deployment to one writer process. MongoDB is supported by the template but has no migrations or unit of work there, needs a replica set for transactions, and fits the relational data less well. Redis and ClickHouse are not suited to primary storage.
+
+### Draft schema
+
+- `users(id, email, created_at)`
+- `api_tokens(id, user_id, token_hash, name, created_at, last_used_at)` — the macOS app authenticates with one of these.
+- `words(id, user_id, language, text, translation, native_language, context, source_app, source_url, created_at, updated_at, due_at, interval_days, ease, repetitions)`, unique on `(user_id, language, lower(text))`, index on `(user_id, due_at)`.
+- `reviews(id, word_id, reviewed_at, exercise_type, grade)`.
+
+The scheduling columns follow SM-2 and can be replaced by FSRS later.
+
+## API contract used by the macOS app
+
+All requests send `Authorization: Bearer <token>`. JSON keys are snake_case; errors are RFC 9457 problem details, and the app shows their `detail`.
+
+| Method and path | Request | Response |
+| --- | --- | --- |
+| `POST /api/v1/translations/suggest` | `{text, source_language, target_language, context?}` | `200 {translation}` |
+| `POST /api/v1/words` | `{text, language, translation, context?, source_app?, source_url?}` | `201 Word`; `409` when the word already exists in that language |
+| `GET /api/v1/words?limit=N` | — | `200 [Word]`, newest first |
+
+`Word` is the request plus `id` and `created_at` (ISO 8601). The client is `HTTPLexikonClient` in `macos/Sources/LexikonCore/Clients.swift`; the backend does not implement these routes yet.
