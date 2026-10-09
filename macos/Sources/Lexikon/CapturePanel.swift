@@ -25,7 +25,10 @@ final class CaptureController {
             defer: false
         )
         panel.title = "Add to Lexikon"
+        // Stays above other apps' windows until closed, while they remain clickable.
         panel.level = .floating
+        panel.hidesOnDeactivate = false  // NSPanel hides when Lexikon loses focus by default.
+        panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]  // Also over full-screen apps such as Books.
         panel.isReleasedWhenClosed = false
         panel.contentView = NSHostingView(rootView: CaptureView(viewModel: viewModel))
         panel.center()
