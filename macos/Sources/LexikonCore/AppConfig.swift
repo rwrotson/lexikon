@@ -27,11 +27,8 @@ public struct AppConfig: Codable, Equatable, Sendable {
         apiToken: nil,
         webURL: URL(string: "http://127.0.0.1:5173")!,
         nativeLanguage: "ru",
-        languages: [
-            Language(code: "en", name: "English"),
-            Language(code: "fr", name: "French"),
-            Language(code: "de", name: "German"),
-        ],
+        // One item keeps the Services count low, so macOS can show it in the root of the context menu.
+        languages: [Language(code: "en", name: "English")],
         useStubs: true
     )
 

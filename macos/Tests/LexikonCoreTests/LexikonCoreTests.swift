@@ -24,7 +24,9 @@ private func temporaryDirectory() -> URL {
     }
 
     @Test func suggestedLanguageDetectsConfiguredLanguage() {
-        #expect(AppConfig.default.suggestedLanguage(for: "Je ne sais pas ce que tu veux dire") == "fr")
+        var config = AppConfig.default
+        config.languages = [Language(code: "en", name: "English"), Language(code: "fr", name: "French")]
+        #expect(config.suggestedLanguage(for: "Je ne sais pas ce que tu veux dire") == "fr")
     }
 
     @Test func suggestedLanguageFallsBackToFirstWhenUnsure() {
@@ -46,7 +48,13 @@ private func temporaryDirectory() -> URL {
 
 @Suite struct InfoPlistTests {
     @Test func oneServicePerLanguage() throws {
-        let data = try InfoPlist.data(for: .default)
+        var config = AppConfig.default
+        config.languages = [
+            Language(code: "en", name: "English"),
+            Language(code: "fr", name: "French"),
+            Language(code: "de", name: "German"),
+        ]
+        let data = try InfoPlist.data(for: config)
         let plist = try #require(
             try PropertyListSerialization.propertyList(from: data, format: nil) as? [String: Any]
         )

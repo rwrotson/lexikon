@@ -22,7 +22,7 @@ Some apps, such as Apple Books, draw their own selection menu without Services. 
 ```json
 {
   "apiBaseURL": "http://127.0.0.1:8000",
-  "languages": [{"code": "en", "name": "English"}, {"code": "fr", "name": "French"}, {"code": "de", "name": "German"}],
+  "languages": [{"code": "en", "name": "English"}],
   "nativeLanguage": "ru",
   "useStubs": true,
   "webURL": "http://127.0.0.1:5173"
@@ -35,6 +35,15 @@ Some apps, such as Apple Books, draw their own selection menu without Services. 
 
 ## Permissions and limits
 
-- macOS shows Services directly in the context menu when there are only a few. With more, they move to the **Services** submenu. You can toggle them in System Settings → Keyboard → Keyboard Shortcuts → Services → Text.
+- macOS shows Services in the root of the context menu only while few text services are enabled; with more, all of them move to the **Services** submenu. The default config has one language for this reason. To free room, turn other services off in System Settings → Keyboard → Keyboard Shortcuts → Services → Text, or hide them from the context menu only, keeping them in the app menu → Services:
+
+  ```bash
+  defaults export pbs ~/pbs-backup.plist   # restore later with: defaults import pbs ~/pbs-backup.plist
+  defaults write pbs NSServicesStatus -dict-add '"com.apple.finder - Finder/Open - open"' \
+    '{enabled_context_menu = 0; enabled_services_menu = 1; presentation_modes = {ContextMenu = 0; ServicesMenu = 1;};}'
+  /System/Library/CoreServices/pbs -flush && /System/Library/CoreServices/pbs -update
+  ```
+
+  The key is `<NSBundleIdentifier> - <NSMenuItem default> - <NSMessage>` as printed by `/System/Library/CoreServices/pbs -dump`. Apps read the list at launch, so restart them afterwards.
 - ⌥⌘L and the sentence around the selection require the Accessibility permission (menu → **Allow Accessibility…**). Ad-hoc signed rebuilds can invalidate it; remove and re-add Lexikon in System Settings → Privacy & Security → Accessibility.
 - The page URL is read from Safari, Chrome, Arc, Brave, and Edge through Apple Events. macOS asks for Automation permission once per browser.
