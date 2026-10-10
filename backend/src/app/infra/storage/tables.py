@@ -1,0 +1,83 @@
+from datetime import datetime
+from uuid import UUID
+
+from sqlalchemy import (
+    DateTime,
+    Float,
+    ForeignKey,
+    Index,
+    Integer,
+    SmallInteger,
+    String,
+    Text,
+    text,
+)
+from sqlalchemy.orm import Mapped, mapped_column
+
+from app.infra.storage.models import Base
+
+LANGUAGE_LENGTH = 16
+WORD_TEXT_UNIQUE_INDEX = "uq_words_user_language_text"
+
+
+class UserRow(Base):
+    """Map users, each owning a dictionary and API tokens."""
+
+    __tablename__ = "users"
+
+    id: Mapped[UUID] = mapped_column(primary_key=True)
+    email: Mapped[str] = mapped_column(String(320), unique=True)
+    native_language: Mapped[str] = mapped_column(String(LANGUAGE_LENGTH))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+
+
+class ApiTokenRow(Base):
+    """Map API tokens stored as SHA-256 hashes."""
+
+    __tablename__ = "api_tokens"
+
+    id: Mapped[UUID] = mapped_column(primary_key=True)
+    user_id: Mapped[UUID] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    token_hash: Mapped[str] = mapped_column(String(64), unique=True)
+    name: Mapped[str] = mapped_column(String(100))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    last_used_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
+class WordRow(Base):
+    """Map saved words with their SM-2 review schedule."""
+
+    __tablename__ = "words"
+    __table_args__ = (
+        Index(WORD_TEXT_UNIQUE_INDEX, "user_id", "language", text("lower(text)"), unique=True),
+        Index("ix_words_user_id_due_at", "user_id", "due_at"),
+        Index("ix_words_user_id_created_at", "user_id", "created_at"),
+    )
+
+    id: Mapped[UUID] = mapped_column(primary_key=True)
+    user_id: Mapped[UUID] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"))
+    language: Mapped[str] = mapped_column(String(LANGUAGE_LENGTH))
+    text: Mapped[str] = mapped_column(String(200))
+    translation: Mapped[str] = mapped_column(String(500))
+    native_language: Mapped[str] = mapped_column(String(LANGUAGE_LENGTH))
+    context: Mapped[str | None] = mapped_column(Text)
+    source_app: Mapped[str | None] = mapped_column(String(200))
+    source_url: Mapped[str | None] = mapped_column(String(2048))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    due_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    interval_days: Mapped[int] = mapped_column(Integer)
+    ease: Mapped[float] = mapped_column(Float)
+    repetitions: Mapped[int] = mapped_column(Integer)
+
+
+class ReviewRow(Base):
+    """Map one graded exercise answer for a word."""
+
+    __tablename__ = "reviews"
+
+    id: Mapped[UUID] = mapped_column(primary_key=True)
+    word_id: Mapped[UUID] = mapped_column(ForeignKey("words.id", ondelete="CASCADE"), index=True)
+    reviewed_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    exercise_type: Mapped[str] = mapped_column(String(32))
+    grade: Mapped[int] = mapped_column(SmallInteger)

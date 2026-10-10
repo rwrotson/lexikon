@@ -8,6 +8,7 @@ from sqlalchemy.ext.asyncio import async_engine_from_config
 
 from app.config import load_settings
 from app.infra.storage.models import Base
+from app.infra.storage.tables import UserRow  # noqa: F401 - registers every table
 
 config = context.config
 if config.config_file_name is not None:
