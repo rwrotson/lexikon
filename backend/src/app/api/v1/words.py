@@ -1,14 +1,33 @@
+import base64
+import binascii
+from datetime import datetime
 from typing import Annotated
 from uuid import UUID
 
-from fastapi import APIRouter, Query
-from pydantic import BaseModel, Field
+from fastapi import APIRouter, HTTPException, Query, Response
+from pydantic import BaseModel, Field, field_validator
 
 from app.api.dependencies.auth import CurrentUser
 from app.api.dependencies.lexikon import UnitOfWork
 from app.api.errors import problem_responses
 from app.api.v1.schemas import DictionaryEntry, LanguageCode, Timestamp
-from app.services.words import Word, WordDraft, add_word, recent_words
+from app.services.words import (
+    UNSET,
+    Word,
+    WordChanges,
+    WordCursor,
+    WordDraft,
+    WordFilter,
+    WordStatus,
+    add_word,
+    delete_word,
+    get_word,
+    search_words,
+    update_word,
+    word_status,
+)
+
+NEXT_CURSOR_HEADER = "X-Next-Cursor"
 
 router = APIRouter(prefix="/words", tags=["words"], responses=problem_responses(401))
 
@@ -37,6 +56,58 @@ class WordResponse(BaseModel):
     source_url: str | None
     entry: DictionaryEntry | None
     created_at: Timestamp
+    updated_at: Timestamp
+    status: WordStatus
+    due_at: Timestamp
+
+
+class UpdateWord(BaseModel):
+    """Validate a partial edit; omitted fields keep their value, null clears optional ones."""
+
+    text: str | None = Field(default=None, min_length=1, max_length=200)
+    translation: str | None = Field(default=None, min_length=1, max_length=500)
+    context: str | None = Field(default=None, max_length=2000)
+    source_url: str | None = Field(default=None, max_length=2048)
+    entry: DictionaryEntry | None = None
+
+    @field_validator("text", "translation")
+    @classmethod
+    def required(cls, value: str | None) -> str:
+        """Reject null for fields every word must have."""
+        if value is None:
+            raise ValueError("must not be null")
+        return value
+
+    def to_changes(self) -> WordChanges:
+        """Map the fields the client sent to a service update."""
+        sent = self.model_fields_set
+        return WordChanges(
+            text=self.text if "text" in sent and self.text is not None else UNSET,
+            translation=(
+                self.translation
+                if "translation" in sent and self.translation is not None
+                else UNSET
+            ),
+            context=self.context if "context" in sent else UNSET,
+            source_url=self.source_url if "source_url" in sent else UNSET,
+            entry=(self.entry.to_entry() if self.entry else None) if "entry" in sent else UNSET,
+        )
+
+
+def encode_cursor(cursor: WordCursor) -> str:
+    """Encode a keyset position as an opaque URL-safe string."""
+    raw = f"{cursor.created_at.isoformat()}|{cursor.id}"
+    return base64.urlsafe_b64encode(raw.encode()).decode().rstrip("=")
+
+
+def decode_cursor(value: str) -> WordCursor:
+    """Decode `encode_cursor` output, rejecting anything else with 422."""
+    try:
+        raw = base64.urlsafe_b64decode(value + "=" * (-len(value) % 4)).decode()
+        created_at, word_id = raw.split("|")
+        return WordCursor(datetime.fromisoformat(created_at), UUID(word_id))
+    except (binascii.Error, UnicodeDecodeError, ValueError) as exc:
+        raise HTTPException(status_code=422, detail="Invalid cursor") from exc
 
 
 def to_response(word: Word) -> WordResponse:
@@ -51,6 +122,9 @@ def to_response(word: Word) -> WordResponse:
         source_url=word.source_url,
         entry=DictionaryEntry.from_entry(word.entry) if word.entry else None,
         created_at=word.created_at,
+        updated_at=word.updated_at,
+        status=word_status(word.schedule),
+        due_at=word.schedule.due_at,
     )
 
 
@@ -64,11 +138,50 @@ async def create(payload: CreateWord, user: CurrentUser, unit_of_work: UnitOfWor
     return to_response(await add_word(user, draft, unit_of_work))
 
 
+class WordQuery(BaseModel):
+    """Filter and paginate the word list; omitted filters match every word."""
+
+    limit: int = Field(default=20, ge=1, le=200)
+    q: str | None = Field(default=None, max_length=200, description="Text or translation")
+    language: LanguageCode | None = None
+    status: WordStatus | None = None
+    cursor: str | None = Field(
+        default=None, max_length=200, description="`X-Next-Cursor` of the previous page"
+    )
+
+
 @router.get("")
-async def list_recent(
+async def list_words(
+    query: Annotated[WordQuery, Query()],
     user: CurrentUser,
     unit_of_work: UnitOfWork,
-    limit: Annotated[int, Query(ge=1, le=200)] = 20,
+    response: Response,
 ) -> list[WordResponse]:
-    """Return the newest saved words first."""
-    return [to_response(word) for word in await recent_words(user, limit, unit_of_work)]
+    """Return words newest first; `X-Next-Cursor` holds the `cursor` of the next page, if any."""
+    after = decode_cursor(query.cursor) if query.cursor is not None else None
+    word_filter = WordFilter(query=query.q, language=query.language, status=query.status)
+    page = await search_words(user, word_filter, query.limit, unit_of_work, after)
+    if page.next_cursor is not None:
+        response.headers[NEXT_CURSOR_HEADER] = encode_cursor(page.next_cursor)
+    return [to_response(word) for word in page.words]
+
+
+@router.get("/{word_id}", responses=problem_responses(404))
+async def read(word_id: UUID, user: CurrentUser, unit_of_work: UnitOfWork) -> WordResponse:
+    """Return one of the user's words; 404 for another user's word."""
+    return to_response(await get_word(user, word_id, unit_of_work))
+
+
+@router.patch("/{word_id}", responses=problem_responses(404, 409))
+async def edit(
+    word_id: UUID, payload: UpdateWord, user: CurrentUser, unit_of_work: UnitOfWork
+) -> WordResponse:
+    """Change the fields sent; 409 when the new text duplicates another word."""
+    word = await update_word(user, word_id, payload.to_changes(), unit_of_work)
+    return to_response(word)
+
+
+@router.delete("/{word_id}", status_code=204, responses=problem_responses(404))
+async def remove(word_id: UUID, user: CurrentUser, unit_of_work: UnitOfWork) -> None:
+    """Delete a word and its review history."""
+    await delete_word(user, word_id, unit_of_work)

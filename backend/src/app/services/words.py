@@ -1,14 +1,28 @@
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import UTC, datetime
-from typing import Protocol
+from enum import Enum, auto
+from typing import Literal, Protocol
 from uuid import UUID, uuid4
 
 from app.services.accounts import User
 from app.services.dictionary import DictionaryEntry
-from app.services.errors import ConflictError, InvalidInputError
+from app.services.errors import ConflictError, InvalidInputError, NotFoundError
 from app.services.unit_of_work import UnitOfWork
 
 INITIAL_EASE = 2.5
+# Anki's threshold: a word reviewed at intervals of three weeks or more counts as learned.
+MATURE_INTERVAL_DAYS = 21
+
+type WordStatus = Literal["new", "learning", "mature"]
+
+
+class Unset(Enum):
+    """Mark a field a partial update leaves unchanged, as opposed to clearing it."""
+
+    UNSET = auto()
+
+
+UNSET = Unset.UNSET
 
 
 @dataclass(frozen=True, slots=True)
@@ -53,6 +67,50 @@ class Word:
     entry: DictionaryEntry | None = None
 
 
+@dataclass(frozen=True, slots=True)
+class WordChanges:
+    """Describe a partial update; fields left `UNSET` keep their value."""
+
+    text: str | Unset = UNSET
+    translation: str | Unset = UNSET
+    context: str | Unset | None = UNSET
+    source_url: str | Unset | None = UNSET
+    entry: DictionaryEntry | Unset | None = UNSET
+
+
+@dataclass(frozen=True, slots=True)
+class WordFilter:
+    """Narrow a word list; empty fields do not filter."""
+
+    query: str | None = None
+    language: str | None = None
+    status: WordStatus | None = None
+
+
+@dataclass(frozen=True, slots=True)
+class WordCursor:
+    """Point after a word in the newest-first order, for keyset pagination."""
+
+    created_at: datetime
+    id: UUID
+
+
+@dataclass(frozen=True, slots=True)
+class WordPage:
+    """Return one page of words and the cursor of the next page, if any."""
+
+    words: list[Word]
+    next_cursor: WordCursor | None
+
+
+class WordNotFoundError(NotFoundError):
+    """Identify a word that does not exist in the user's dictionary."""
+
+    def __init__(self, word_id: UUID) -> None:
+        self.word_id = word_id
+        super().__init__(f"Word {word_id} was not found")
+
+
 class WordAlreadyExistsError(ConflictError):
     """Identify a word already saved for the same language, ignoring case."""
 
@@ -69,8 +127,22 @@ class WordRepository(Protocol):
         """Stage a word; raise `WordAlreadyExistsError` for a case-insensitive duplicate."""
         ...
 
-    async def recent(self, user_id: UUID, limit: int) -> list[Word]:
-        """Return a user's newest words first."""
+    async def get(self, user_id: UUID, word_id: UUID) -> Word | None:
+        """Return one of the user's words."""
+        ...
+
+    async def search(
+        self, user_id: UUID, word_filter: WordFilter, limit: int, after: WordCursor | None
+    ) -> list[Word]:
+        """Return a user's matching words newest first, starting after the cursor."""
+        ...
+
+    async def update(self, word: Word) -> None:
+        """Store an edited word; raise `WordAlreadyExistsError` for a case-insensitive duplicate."""
+        ...
+
+    async def delete(self, user_id: UUID, word_id: UUID) -> bool:
+        """Delete one of the user's words with its reviews; return whether it existed."""
         ...
 
 
@@ -125,7 +197,87 @@ async def add_word(
     return word
 
 
-async def recent_words(user: User, limit: int, unit_of_work: WordsUnitOfWork) -> list[Word]:
-    """Return the user's most recently saved words."""
+def word_status(schedule: Schedule) -> WordStatus:
+    """Classify a word by its review progress."""
+    if schedule.repetitions == 0:
+        return "new"
+    return "mature" if schedule.interval_days >= MATURE_INTERVAL_DAYS else "learning"
+
+
+async def search_words(
+    user: User,
+    word_filter: WordFilter,
+    limit: int,
+    unit_of_work: WordsUnitOfWork,
+    after: WordCursor | None = None,
+) -> WordPage:
+    """Return one page of the user's words, newest first."""
+    query = collapse_whitespace(word_filter.query or "") or None
+    word_filter = replace(word_filter, query=query)
     async with unit_of_work:
-        return await unit_of_work.words.recent(user.id, limit)
+        words = await unit_of_work.words.search(user.id, word_filter, limit + 1, after)
+    if len(words) <= limit:
+        return WordPage(words, None)
+    last = words[limit - 1]
+    return WordPage(words[:limit], WordCursor(last.created_at, last.id))
+
+
+async def get_word(user: User, word_id: UUID, unit_of_work: WordsUnitOfWork) -> Word:
+    """Return one of the user's words."""
+    async with unit_of_work:
+        word = await unit_of_work.words.get(user.id, word_id)
+    if word is None:
+        raise WordNotFoundError(word_id)
+    return word
+
+
+def apply_changes(word: Word, changes: WordChanges, now: datetime) -> Word:
+    """Validate and normalize changed fields the same way `add_word` does."""
+    text = word.text if isinstance(changes.text, Unset) else collapse_whitespace(changes.text)
+    translation = (
+        word.translation if isinstance(changes.translation, Unset) else changes.translation.strip()
+    )
+    if not text or not translation:
+        raise InvalidInputError("Word text and translation must not be blank")
+    context = word.context if isinstance(changes.context, Unset) else optional_text(changes.context)
+    source_url = (
+        word.source_url
+        if isinstance(changes.source_url, Unset)
+        else optional_text(changes.source_url)
+    )
+    entry = word.entry if isinstance(changes.entry, Unset) else changes.entry
+    return replace(
+        word,
+        text=text,
+        translation=translation,
+        context=context,
+        source_url=source_url,
+        entry=entry,
+        updated_at=now,
+    )
+
+
+async def update_word(
+    user: User,
+    word_id: UUID,
+    changes: WordChanges,
+    unit_of_work: WordsUnitOfWork,
+    now: datetime | None = None,
+) -> Word:
+    """Edit one of the user's words; its review schedule is kept."""
+    async with unit_of_work:
+        word = await unit_of_work.words.get(user.id, word_id)
+        if word is None:
+            raise WordNotFoundError(word_id)
+        updated = apply_changes(word, changes, now or datetime.now(UTC))
+        await unit_of_work.words.update(updated)
+        await unit_of_work.commit()
+    return updated
+
+
+async def delete_word(user: User, word_id: UUID, unit_of_work: WordsUnitOfWork) -> None:
+    """Delete one of the user's words together with its review history."""
+    async with unit_of_work:
+        if not await unit_of_work.words.delete(user.id, word_id):
+            raise WordNotFoundError(word_id)
+        await unit_of_work.commit()

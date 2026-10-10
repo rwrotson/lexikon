@@ -1,16 +1,22 @@
 from uuid import uuid4
 
 import pytest
+from argon2 import PasswordHasher
 from fastapi.testclient import TestClient
 from pydantic import SecretStr
 from sqlalchemy.ext.asyncio import AsyncSession, create_async_engine
 
+from app import main
 from app.config import PostgresOrmSettings, Settings
+from app.infra.security.passwords import Argon2PasswordHasher
 from app.infra.storage.repositories import PostgresUnitOfWork
 from app.main import create_app
-from app.services.accounts import create_user, issue_token
+from app.services.accounts import create_user, issue_token, set_password
 
 pytestmark = pytest.mark.integration
+
+PASSWORD = "correct horse battery"
+FAST_HASHER = Argon2PasswordHasher(PasswordHasher(time_cost=1, memory_cost=8, parallelism=1))
 
 
 @pytest.fixture
@@ -58,3 +64,46 @@ def test_words_persist_across_requests(postgres_dsn: str, token: str) -> None:
             client.get("/api/v1/words", headers={"Authorization": "Bearer lx_no"}).status_code
             == 401
         )
+
+
+@pytest.fixture
+async def email(postgres_dsn: str) -> str:
+    engine = create_async_engine(postgres_dsn)
+    async with AsyncSession(engine) as session:
+        user = await create_user(f"{uuid4()}@example.test", "ru", PostgresUnitOfWork(session))
+        await set_password(user.email, PASSWORD, FAST_HASHER, PostgresUnitOfWork(session))
+    await engine.dispose()
+    return user.email
+
+
+def test_browser_session_edits_and_deletes_words(
+    postgres_dsn: str, email: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(main, "Argon2PasswordHasher", lambda: FAST_HASHER)
+    settings = Settings(
+        environment="test", postgres_orm=PostgresOrmSettings(dsn=SecretStr(postgres_dsn))
+    )
+    with TestClient(
+        create_app(settings), base_url="http://localhost", headers={"Origin": "http://localhost"}
+    ) as client:
+        login = client.post("/api/v1/auth/login", json={"email": email, "password": PASSWORD})
+        assert login.status_code == 200
+        assert client.get("/api/v1/auth/me").json()["email"] == email
+
+        for text in ("Haus", "Baum", "Hausaufgabe"):
+            word = {"text": text, "language": "de", "translation": f"{text} (ru)"}
+            assert client.post("/api/v1/words", json=word).status_code == 201
+        page = client.get("/api/v1/words", params={"q": "haus", "limit": 1})
+        cursor = page.headers["X-Next-Cursor"]
+        rest = client.get("/api/v1/words", params={"q": "haus", "cursor": cursor})
+        assert [w["text"] for w in [*page.json(), *rest.json()]] == ["Hausaufgabe", "Haus"]
+
+        url = f"/api/v1/words/{rest.json()[0]['id']}"
+        edited = client.patch(url, json={"translation": "дом", "context": "Das Haus ist alt."})
+        assert (edited.status_code, edited.json()["translation"]) == (200, "дом")
+        assert client.patch(url, json={"text": "BAUM"}).status_code == 409
+        assert client.delete(url).status_code == 204
+        assert client.get(url).status_code == 404
+
+        assert client.post("/api/v1/auth/logout").status_code == 204
+        assert client.get("/api/v1/auth/me").status_code == 401

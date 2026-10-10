@@ -1,4 +1,5 @@
 from collections.abc import Callable
+from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 from typing import Protocol
 from uuid import uuid4
@@ -13,7 +14,14 @@ from app.services.accounts import (
     WebSession,
 )
 from app.services.dictionary import DictionaryEntry, Lexeme, Sense
-from app.services.words import Schedule, Word, WordAlreadyExistsError, WordsUnitOfWork
+from app.services.words import (
+    Schedule,
+    Word,
+    WordAlreadyExistsError,
+    WordCursor,
+    WordFilter,
+    WordsUnitOfWork,
+)
 
 START = datetime(2026, 1, 1, 12, tzinfo=UTC)
 
@@ -180,7 +188,9 @@ class LexikonUnitOfWorkContract:
             await unit_of_work.commit()
 
         async with unit_of_work_factory() as unit_of_work:
-            assert await unit_of_work.words.recent(user.id, 10) == [word]
+            assert await unit_of_work.words.search(user.id, WordFilter(), 10, None) == [word]
+            assert await unit_of_work.words.get(user.id, word.id) == word
+            assert await unit_of_work.words.get(uuid4(), word.id) is None
 
     async def test_duplicate_word_is_rejected_ignoring_case(
         self, unit_of_work_factory: UnitOfWorkFactory
@@ -198,16 +208,106 @@ class LexikonUnitOfWorkContract:
                 await unit_of_work.words.add(make_word(user, "haus", "de"))
         assert (raised.value.text, raised.value.language) == ("haus", "de")
 
-    async def test_recent_words_are_newest_first_limited_and_per_user(
+    async def test_search_pages_newest_first_per_user(
         self, unit_of_work_factory: UnitOfWorkFactory
     ) -> None:
         user = await save_user(unit_of_work_factory)
         other = await save_user(unit_of_work_factory)
         words = [make_word(user, f"word-{minutes}", minutes=minutes) for minutes in range(3)]
+        # Same timestamp as words[1]: the id breaks the tie.
+        twin = make_word(user, "twin", minutes=1)
         async with unit_of_work_factory() as unit_of_work:
-            for word in [*words, make_word(other, "foreign", minutes=10)]:
+            for word in [*words, twin, make_word(other, "foreign", minutes=10)]:
                 await unit_of_work.words.add(word)
             await unit_of_work.commit()
 
+        tied = sorted([words[1], twin], key=lambda word: word.id, reverse=True)
+        everything = [words[2], *tied, words[0]]
         async with unit_of_work_factory() as unit_of_work:
-            assert await unit_of_work.words.recent(user.id, 2) == [words[2], words[1]]
+            search = unit_of_work.words.search
+            assert await search(user.id, WordFilter(), 10, None) == everything
+            assert await search(user.id, WordFilter(), 2, None) == everything[:2]
+            after = WordCursor(everything[1].created_at, everything[1].id)
+            assert await search(user.id, WordFilter(), 10, after) == everything[2:]
+
+    async def test_search_filters_by_text_language_and_status(
+        self, unit_of_work_factory: UnitOfWorkFactory
+    ) -> None:
+        user = await save_user(unit_of_work_factory)
+        haus = replace(make_word(user, "Haus", "de", minutes=1), translation="дом")
+        percent = replace(make_word(user, "100%", "en", minutes=2), translation="полностью")
+        learning = replace(
+            make_word(user, "learning", "en", minutes=3),
+            schedule=Schedule(due_at=START, interval_days=6, repetitions=2),
+        )
+        mature = replace(
+            make_word(user, "mature", "en", minutes=4),
+            schedule=Schedule(due_at=START, interval_days=21, repetitions=5),
+        )
+        async with unit_of_work_factory() as unit_of_work:
+            for word in (haus, percent, learning, mature):
+                await unit_of_work.words.add(word)
+            await unit_of_work.commit()
+
+        async def texts(word_filter: WordFilter) -> list[str]:
+            async with unit_of_work_factory() as unit_of_work:
+                found = await unit_of_work.words.search(user.id, word_filter, 10, None)
+            return [word.text for word in found]
+
+        assert await texts(WordFilter(query="hau")) == ["Haus"]
+        assert await texts(WordFilter(query="ДОМ")) == ["Haus"]
+        assert await texts(WordFilter(query="%")) == ["100%"]
+        assert await texts(WordFilter(query="_")) == []
+        assert await texts(WordFilter(language="de")) == ["Haus"]
+        assert await texts(WordFilter(status="new")) == ["100%", "Haus"]
+        assert await texts(WordFilter(status="learning")) == ["learning"]
+        assert await texts(WordFilter(status="mature")) == ["mature"]
+        assert await texts(WordFilter(query="a", language="en", status="mature")) == ["mature"]
+
+    async def test_update_replaces_editable_fields(
+        self, unit_of_work_factory: UnitOfWorkFactory
+    ) -> None:
+        user = await save_user(unit_of_work_factory)
+        word = make_word(user, "Haus", "de")
+        other = make_word(user, "Baum", "de")
+        async with unit_of_work_factory() as unit_of_work:
+            await unit_of_work.words.add(word)
+            await unit_of_work.words.add(other)
+            await unit_of_work.commit()
+
+        edited = replace(
+            word,
+            text="haus",
+            translation="здание",
+            context=None,
+            source_url=None,
+            entry=None,
+            updated_at=START + timedelta(days=1),
+        )
+        async with unit_of_work_factory() as unit_of_work:
+            await unit_of_work.words.update(edited)
+            await unit_of_work.commit()
+
+        async with unit_of_work_factory() as unit_of_work:
+            assert await unit_of_work.words.get(user.id, word.id) == edited
+            with pytest.raises(WordAlreadyExistsError):
+                await unit_of_work.words.update(replace(other, text="HAUS"))
+
+    async def test_delete_removes_only_the_owners_word(
+        self, unit_of_work_factory: UnitOfWorkFactory
+    ) -> None:
+        user = await save_user(unit_of_work_factory)
+        stranger = await save_user(unit_of_work_factory)
+        word = make_word(user, "Haus", "de")
+        async with unit_of_work_factory() as unit_of_work:
+            await unit_of_work.words.add(word)
+            await unit_of_work.commit()
+
+        async with unit_of_work_factory() as unit_of_work:
+            assert not await unit_of_work.words.delete(stranger.id, word.id)
+            assert await unit_of_work.words.delete(user.id, word.id)
+            await unit_of_work.commit()
+
+        async with unit_of_work_factory() as unit_of_work:
+            assert await unit_of_work.words.get(user.id, word.id) is None
+            assert not await unit_of_work.words.delete(user.id, word.id)

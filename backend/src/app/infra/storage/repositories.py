@@ -4,7 +4,7 @@ from types import TracebackType
 from typing import Any, Self
 from uuid import UUID
 
-from sqlalchemy import delete, select, update
+from sqlalchemy import ColumnElement, and_, delete, or_, select, true, tuple_, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession, AsyncSessionTransaction
 
@@ -25,7 +25,15 @@ from app.services.accounts import (
     WebSession,
 )
 from app.services.dictionary import DictionaryEntry, Lexeme, Sense
-from app.services.words import Schedule, Word, WordAlreadyExistsError
+from app.services.words import (
+    MATURE_INTERVAL_DAYS,
+    Schedule,
+    Word,
+    WordAlreadyExistsError,
+    WordCursor,
+    WordFilter,
+    WordStatus,
+)
 
 BACKEND = "postgres_orm"
 USER_EMAIL_UNIQUE_CONSTRAINT = "users_email_key"
@@ -116,6 +124,53 @@ def to_word(row: WordRow) -> Word:
         ),
         entry=entry_from_json(row.entry),
     )
+
+
+def like_pattern(text: str) -> str:
+    """Build an ILIKE pattern that matches the text literally anywhere in a value."""
+    escaped = text.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+    return f"%{escaped}%"
+
+
+def status_condition(status: WordStatus) -> ColumnElement[bool]:
+    """Express `app.services.words.word_status` as a SQL condition."""
+    match status:
+        case "new":
+            return WordRow.repetitions == 0
+        case "learning":
+            return and_(WordRow.repetitions > 0, WordRow.interval_days < MATURE_INTERVAL_DAYS)
+        case "mature":
+            return and_(WordRow.repetitions > 0, WordRow.interval_days >= MATURE_INTERVAL_DAYS)
+
+
+def filter_condition(word_filter: WordFilter) -> ColumnElement[bool]:
+    """Combine the filter's fields; an empty filter matches every word."""
+    conditions: list[ColumnElement[bool]] = []
+    if word_filter.query:
+        pattern = like_pattern(word_filter.query)
+        conditions.append(
+            or_(
+                WordRow.text.ilike(pattern, escape="\\"),
+                WordRow.translation.ilike(pattern, escape="\\"),
+            )
+        )
+    if word_filter.language:
+        conditions.append(WordRow.language == word_filter.language)
+    if word_filter.status:
+        conditions.append(status_condition(word_filter.status))
+    return and_(true(), *conditions)
+
+
+def word_values(word: Word) -> dict[str, Any]:
+    """Return the editable columns of a word row."""
+    return {
+        "text": word.text,
+        "translation": word.translation,
+        "context": word.context,
+        "source_url": word.source_url,
+        "entry": entry_to_json(word.entry),
+        "updated_at": word.updated_at,
+    }
 
 
 class PostgresUserRepository:
@@ -291,17 +346,52 @@ class PostgresWordRepository:
                     raise WordAlreadyExistsError(word.text, word.language) from exc
                 raise
 
-    async def recent(self, user_id: UUID, limit: int) -> list[Word]:
-        """Read a user's newest words."""
-        query = (
-            select(WordRow)
-            .where(WordRow.user_id == user_id)
-            .order_by(WordRow.created_at.desc(), WordRow.id.desc())
-            .limit(limit)
-        )
-        async with observe_database_operation(BACKEND, "words.recent"):
+    async def get(self, user_id: UUID, word_id: UUID) -> Word | None:
+        """Read one of a user's words."""
+        query = select(WordRow).where(WordRow.user_id == user_id, WordRow.id == word_id)
+        async with observe_database_operation(BACKEND, "words.get"):
+            row = await self._session.scalar(query)
+        return to_word(row) if row is not None else None
+
+    async def search(
+        self, user_id: UUID, word_filter: WordFilter, limit: int, after: WordCursor | None
+    ) -> list[Word]:
+        """Read a user's matching words newest first, using the cursor as a keyset."""
+        query = select(WordRow).where(WordRow.user_id == user_id, filter_condition(word_filter))
+        if after is not None:
+            query = query.where(
+                tuple_(WordRow.created_at, WordRow.id) < tuple_(after.created_at, after.id)
+            )
+        query = query.order_by(WordRow.created_at.desc(), WordRow.id.desc()).limit(limit)
+        async with observe_database_operation(BACKEND, "words.search"):
             rows = await self._session.scalars(query)
         return [to_word(row) for row in rows]
+
+    async def update(self, word: Word) -> None:
+        """Write a word's editable columns, translating a duplicate into a service error."""
+        statement = (
+            update(WordRow)
+            .where(WordRow.user_id == word.user_id, WordRow.id == word.id)
+            .values(**word_values(word))
+        )
+        async with observe_database_operation(BACKEND, "words.update"):
+            try:
+                await self._session.execute(statement)
+            except IntegrityError as exc:
+                if violated_constraint(exc) == WORD_TEXT_UNIQUE_INDEX:
+                    raise WordAlreadyExistsError(word.text, word.language) from exc
+                raise
+
+    async def delete(self, user_id: UUID, word_id: UUID) -> bool:
+        """Delete a word; the foreign key cascades to its reviews."""
+        statement = (
+            delete(WordRow)
+            .where(WordRow.user_id == user_id, WordRow.id == word_id)
+            .returning(WordRow.id)
+        )
+        async with observe_database_operation(BACKEND, "words.delete"):
+            deleted = await self._session.scalar(statement)
+        return deleted is not None
 
 
 class PostgresUnitOfWork:

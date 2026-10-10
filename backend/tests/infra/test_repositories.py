@@ -14,6 +14,8 @@ from app.infra.storage.repositories import (
     PostgresWordRepository,
     entry_from_json,
     entry_to_json,
+    filter_condition,
+    like_pattern,
 )
 from app.infra.storage.tables import (
     WORD_TEXT_UNIQUE_INDEX,
@@ -23,7 +25,7 @@ from app.infra.storage.tables import (
     WordRow,
 )
 from app.services.accounts import ApiToken, UserAlreadyExistsError, WebSession
-from app.services.words import WordAlreadyExistsError
+from app.services.words import WordAlreadyExistsError, WordCursor, WordFilter, WordStatus
 from tests.contracts.unit_of_work import START, make_user, make_word
 
 # Behaviour against a real database is covered by tests/integration/test_unit_of_work.py.
@@ -167,8 +169,51 @@ async def test_word_repository_round_trips_rows(session: MagicMock) -> None:
     row = session.add.call_args.args[0]
     assert isinstance(row, WordRow)
     session.scalars.return_value = [row]
+    session.scalar.return_value = row
 
-    assert await words.recent(word.user_id, 5) == [word]
+    assert await words.search(word.user_id, WordFilter(), 5, None) == [word]
+    after = WordCursor(word.created_at, word.id)
+    assert await words.search(word.user_id, WordFilter(query="x"), 5, after) == [word]
+    assert await words.get(word.user_id, word.id) == word
+    session.scalar.return_value = None
+    assert await words.get(word.user_id, word.id) is None
+
+
+async def test_word_update_and_delete_execute_statements(session: MagicMock) -> None:
+    word = make_word(make_user(), "Haus")
+    words = PostgresWordRepository(session)
+
+    await words.update(word)
+    session.execute.assert_awaited_once()
+    session.scalar.return_value = word.id
+    assert await words.delete(word.user_id, word.id)
+    session.scalar.return_value = None
+    assert not await words.delete(word.user_id, word.id)
+
+
+async def test_word_update_translates_duplicate(session: MagicMock) -> None:
+    session.execute.side_effect = violation(WORD_TEXT_UNIQUE_INDEX)
+    word = make_word(make_user(), "Haus")
+
+    with pytest.raises(WordAlreadyExistsError):
+        await PostgresWordRepository(session).update(word)
+    session.execute.side_effect = violation("some_other_constraint")
+    with pytest.raises(IntegrityError):
+        await PostgresWordRepository(session).update(word)
+
+
+def test_like_pattern_matches_wildcards_literally() -> None:
+    assert like_pattern("100%_a\\b") == "%100\\%\\_a\\\\b%"
+
+
+@pytest.mark.parametrize("status", ["new", "learning", "mature"])
+def test_filter_condition_covers_every_field(status: WordStatus) -> None:
+    condition = filter_condition(WordFilter(query="haus", language="de", status=status))
+
+    sql = str(condition.compile(compile_kwargs={"literal_binds": True}))
+    assert "lower(words.text) LIKE lower('%haus%')" in sql
+    assert "words.language = 'de'" in sql
+    assert "words.repetitions" in sql
 
 
 async def test_word_add_translates_duplicate(session: MagicMock) -> None:

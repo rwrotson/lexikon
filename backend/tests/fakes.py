@@ -17,7 +17,13 @@ from app.services.accounts import (
 )
 from app.services.dictionary import DictionaryEntry, DictionaryUnavailableError, Lexeme, Sense
 from app.services.translation import TranslationRequest, TranslationUnavailableError
-from app.services.words import Word, WordAlreadyExistsError
+from app.services.words import (
+    Word,
+    WordAlreadyExistsError,
+    WordCursor,
+    WordFilter,
+    word_status,
+)
 
 
 @dataclass
@@ -128,21 +134,55 @@ class FakeWords:
     def __init__(self, database: FakeDatabase) -> None:
         self._database = database
 
+    def _is_duplicate(self, word: Word) -> bool:
+        return any(
+            (existing.user_id, existing.language, existing.text.lower())
+            == (word.user_id, word.language, word.text.lower())
+            for existing in self._database.words.values()
+            if existing.id != word.id
+        )
+
     async def add(self, word: Word) -> None:
         """Stage a word unless the user already saved it in that language."""
-        for existing in self._database.words.values():
-            if (existing.user_id, existing.language, existing.text.lower()) == (
-                word.user_id,
-                word.language,
-                word.text.lower(),
-            ):
-                raise WordAlreadyExistsError(word.text, word.language)
+        if self._is_duplicate(word):
+            raise WordAlreadyExistsError(word.text, word.language)
         self._database.words[word.id] = word
 
-    async def recent(self, user_id: UUID, limit: int) -> list[Word]:
-        """Return the user's newest words first."""
-        words = [word for word in self._database.words.values() if word.user_id == user_id]
-        return sorted(words, key=lambda word: word.created_at, reverse=True)[:limit]
+    async def get(self, user_id: UUID, word_id: UUID) -> Word | None:
+        """Find one of the user's words."""
+        word = self._database.words.get(word_id)
+        return word if word is not None and word.user_id == user_id else None
+
+    async def search(
+        self, user_id: UUID, word_filter: WordFilter, limit: int, after: WordCursor | None
+    ) -> list[Word]:
+        """Filter like the SQL query: substring in text or translation, language, status."""
+        query = (word_filter.query or "").lower()
+        words = [
+            word
+            for word in self._database.words.values()
+            if word.user_id == user_id
+            and (query in word.text.lower() or query in word.translation.lower())
+            and word_filter.language in (None, word.language)
+            and word_filter.status in (None, word_status(word.schedule))
+            and (after is None or (word.created_at, word.id) < (after.created_at, after.id))
+        ]
+        words.sort(key=lambda word: (word.created_at, word.id), reverse=True)
+        return words[:limit]
+
+    async def update(self, word: Word) -> None:
+        """Replace a stored word unless the new text duplicates another word."""
+        if self._is_duplicate(word):
+            raise WordAlreadyExistsError(word.text, word.language)
+        if word.id in self._database.words:
+            self._database.words[word.id] = word
+
+    async def delete(self, user_id: UUID, word_id: UUID) -> bool:
+        """Remove one of the user's words."""
+        if await self.get(user_id, word_id) is None:
+            return False
+        del self._database.words[word_id]
+        return True
 
 
 class FakeUnitOfWork:

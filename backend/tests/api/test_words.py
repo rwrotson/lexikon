@@ -1,7 +1,7 @@
 import re
 from collections.abc import Iterator
 from datetime import UTC, datetime, timedelta, timezone
-from uuid import UUID
+from uuid import UUID, uuid4
 
 import pytest
 from fastapi import FastAPI
@@ -9,7 +9,9 @@ from fastapi.testclient import TestClient
 
 from app.api.dependencies.lexikon import get_translator, get_unit_of_work
 from app.api.v1.schemas import format_timestamp
+from app.api.v1.words import NEXT_CURSOR_HEADER, decode_cursor, encode_cursor
 from app.services.accounts import create_user, issue_token
+from app.services.words import WordCursor
 from tests.fakes import FakeDatabase, FakeTranslator, FakeUnitOfWork
 
 WORD = {
@@ -55,11 +57,12 @@ def test_create_word_returns_contract_shape(api: TestClient, database: FakeDatab
 
     assert response.status_code == 201
     body = response.json()
-    assert set(body) == {*WORD, "id", "entry", "created_at"}
-    assert body["entry"] is None
+    assert set(body) == {*WORD, "id", "entry", "created_at", "updated_at", "status", "due_at"}
+    assert (body["entry"], body["status"]) == (None, "new")
     assert {key: body[key] for key in WORD} == WORD
     assert UUID(body["id"]) in database.words
-    assert re.fullmatch(r"\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ", body["created_at"])
+    for key in ("created_at", "updated_at", "due_at"):
+        assert re.fullmatch(r"\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ", body[key])
 
 
 def test_optional_fields_may_be_omitted(api: TestClient) -> None:
@@ -250,7 +253,17 @@ def test_openapi_documents_routes_and_bearer_auth(client: TestClient) -> None:
         operation["operationId"] for path in schema["paths"].values() for operation in path.values()
     }
 
-    assert {"words-create", "words-list_recent", "translations-suggest"} <= operations
+    assert {
+        "auth-login",
+        "auth-logout",
+        "auth-me",
+        "words-create",
+        "words-list_words",
+        "words-read",
+        "words-edit",
+        "words-remove",
+        "translations-suggest",
+    } <= operations
     assert schema["components"]["securitySchemes"]["HTTPBearer"]["scheme"] == "bearer"
 
 
@@ -260,3 +273,138 @@ def test_timestamps_are_utc_whole_seconds() -> None:
 
     assert format_timestamp(value) == "2026-01-01T12:04:05Z"
     assert format_timestamp(datetime(2026, 1, 1, tzinfo=UTC)) == "2026-01-01T00:00:00Z"
+
+
+def add(api: TestClient, text: str, **fields: object) -> dict[str, object]:
+    response = api.post("/api/v1/words", json={**WORD, "text": text, **fields})
+    assert response.status_code == 201
+    body: dict[str, object] = response.json()
+    return body
+
+
+def texts(api: TestClient, **params: str) -> list[object]:
+    response = api.get("/api/v1/words", params=params)
+    assert response.status_code == 200
+    return [word["text"] for word in response.json()]
+
+
+def test_list_filters_by_text_language_and_status(api: TestClient) -> None:
+    add(api, "Haus", language="de", translation="дом")
+    add(api, "house", translation="дом")
+    add(api, "tree", translation="дерево")
+
+    assert texts(api, q="ДОМ") == ["house", "Haus"]
+    assert texts(api, q="ДОМ", language="de") == ["Haus"]
+    assert texts(api, status="new") == ["tree", "house", "Haus"]
+    assert texts(api, status="mature") == []
+
+
+@pytest.mark.parametrize("params", [{"status": "known"}, {"language": "German"}])
+def test_invalid_filters_are_422(api: TestClient, params: dict[str, str]) -> None:
+    assert api.get("/api/v1/words", params=params).status_code == 422
+
+
+def test_list_pages_with_the_next_cursor_header(api: TestClient) -> None:
+    for text in ("one", "two", "three"):
+        add(api, text)
+
+    first = api.get("/api/v1/words", params={"limit": 2})
+    cursor = first.headers[NEXT_CURSOR_HEADER]
+    second = api.get("/api/v1/words", params={"limit": 2, "cursor": cursor})
+
+    assert [word["text"] for word in first.json()] == ["three", "two"]
+    assert [word["text"] for word in second.json()] == ["one"]
+    assert NEXT_CURSOR_HEADER not in second.headers
+
+
+@pytest.mark.parametrize("cursor", ["not base64!", "bm90IGEgY3Vyc29y", "eA"])
+def test_invalid_cursor_is_422_problem(api: TestClient, cursor: str) -> None:
+    response = api.get("/api/v1/words", params={"cursor": cursor})
+
+    assert response.status_code == 422
+    assert response.json()["detail"] == "Invalid cursor"
+
+
+def test_cursor_round_trips() -> None:
+    cursor = WordCursor(datetime(2026, 1, 1, 12, 0, 0, 123456, tzinfo=UTC), uuid4())
+
+    assert decode_cursor(encode_cursor(cursor)) == cursor
+
+
+def test_read_returns_one_word(api: TestClient) -> None:
+    created = add(api, "Haus", language="de")
+
+    response = api.get(f"/api/v1/words/{created['id']}")
+
+    assert response.status_code == 200
+    assert response.json() == created
+
+
+async def test_other_users_words_are_404(api: TestClient, database: FakeDatabase) -> None:
+    created = add(api, "Haus")
+    other = await create_user("bob@example.test", "de", FakeUnitOfWork(database))
+    secret = (await issue_token(other.email, "laptop", FakeUnitOfWork(database))).secret
+    headers = {"Authorization": f"Bearer {secret}"}
+    url = f"/api/v1/words/{created['id']}"
+
+    assert api.get(url, headers=headers).status_code == 404
+    assert api.patch(url, json={"translation": "x"}, headers=headers).status_code == 404
+    assert api.delete(url, headers=headers).status_code == 404
+    assert api.get(url).status_code == 200
+
+
+def test_patch_changes_only_sent_fields(api: TestClient) -> None:
+    created = add(api, "Haus", language="de")
+
+    response = api.patch(
+        f"/api/v1/words/{created['id']}",
+        json={"translation": "здание", "context": None, "entry": ENTRY},
+    )
+
+    assert response.status_code == 200
+    body = response.json()
+    assert (body["text"], body["translation"], body["context"]) == ("Haus", "здание", None)
+    assert (body["source_url"], body["entry"]) == (WORD["source_url"], ENTRY)
+    assert body["created_at"] == created["created_at"]
+    assert api.get(f"/api/v1/words/{created['id']}").json() == body
+
+
+def test_patch_can_clear_the_entry(api: TestClient) -> None:
+    created = add(api, "Häuser", entry=ENTRY)
+
+    response = api.patch(f"/api/v1/words/{created['id']}", json={"entry": None})
+
+    assert response.json()["entry"] is None
+
+
+@pytest.mark.parametrize(
+    "change", [{"text": None}, {"translation": None}, {"text": ""}, {"translation": " "}]
+)
+def test_patch_rejects_missing_required_values(api: TestClient, change: dict[str, object]) -> None:
+    created = add(api, "Haus")
+
+    response = api.patch(f"/api/v1/words/{created['id']}", json=change)
+
+    assert response.status_code == 422
+    assert response.headers["Content-Type"] == "application/problem+json"
+
+
+def test_patch_to_an_existing_text_is_409(api: TestClient) -> None:
+    add(api, "Haus")
+    created = add(api, "Baum")
+
+    response = api.patch(f"/api/v1/words/{created['id']}", json={"text": "HAUS"})
+
+    assert response.status_code == 409
+
+
+def test_delete_removes_the_word(api: TestClient, database: FakeDatabase) -> None:
+    created = add(api, "Haus")
+    url = f"/api/v1/words/{created['id']}"
+
+    response = api.delete(url)
+
+    assert response.status_code == 204
+    assert database.words == {}
+    assert api.delete(url).status_code == 404
+    assert api.get(url).status_code == 404
