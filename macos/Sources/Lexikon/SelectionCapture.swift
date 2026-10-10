@@ -18,12 +18,16 @@ enum SelectionCapture {
         )
     }
 
-    /// App that owns the selection; see `SourceAppResolver` for why the frontmost app is only a fallback.
+    /// App that owns the selection; see `SourceAppResolver` for the order of candidates.
     private static func sourceApplication() -> NSRunningApplication? {
-        let frontmost = NSWorkspace.shared.frontmostApplication
+        let workspace = NSWorkspace.shared
+        let identity = { (app: NSRunningApplication) in
+            AppIdentity(processID: app.processIdentifier, name: app.localizedName)
+        }
         let resolved = SourceAppResolver.resolve(
             focused: AccessibilityContext.focusedProcessID().map { AppIdentity(processID: $0, name: nil) },
-            frontmost: frontmost.map { AppIdentity(processID: $0.processIdentifier, name: $0.localizedName) },
+            frontmost: workspace.frontmostApplication.map(identity),
+            menuBarOwner: workspace.menuBarOwningApplication.map(identity),
             ownProcessID: ProcessInfo.processInfo.processIdentifier
         )
         return resolved.flatMap { NSRunningApplication(processIdentifier: $0.processID) }

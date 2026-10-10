@@ -144,19 +144,27 @@ private func temporaryDirectory() -> URL {
 @Suite struct SourceAppTests {
     private let own: Int32 = 100
     private let books = AppIdentity(processID: 200, name: "Books")
-    private let safari = AppIdentity(processID: 300, name: "Safari")
+    private let chrome = AppIdentity(processID: 300, name: "Google Chrome")
     private var lexikon: AppIdentity { AppIdentity(processID: own, name: "Lexikon") }
 
-    @Test func focusedElementOwnerWins() {
-        #expect(SourceAppResolver.resolve(focused: books, frontmost: safari, ownProcessID: own) == books)
+    private func resolve(_ focused: AppIdentity?, _ frontmost: AppIdentity?, _ menuBar: AppIdentity?) -> AppIdentity? {
+        SourceAppResolver.resolve(focused: focused, frontmost: frontmost, menuBarOwner: menuBar, ownProcessID: own)
     }
 
-    @Test func frontmostIsTheFallback() {
-        #expect(SourceAppResolver.resolve(focused: nil, frontmost: safari, ownProcessID: own) == safari)
+    @Test func focusedElementOwnerWins() {
+        #expect(resolve(books, chrome, chrome) == books)
+    }
+
+    @Test func frontmostComesBeforeMenuBarOwner() {
+        #expect(resolve(nil, chrome, books) == chrome)
+    }
+
+    @Test func menuBarOwnerCoversActivatedLexikon() {
+        #expect(resolve(nil, lexikon, chrome) == chrome)
     }
 
     @Test func lexikonIsNeverTheSource() {
-        #expect(SourceAppResolver.resolve(focused: nil, frontmost: lexikon, ownProcessID: own) == nil)
-        #expect(SourceAppResolver.resolve(focused: lexikon, frontmost: books, ownProcessID: own) == books)
+        #expect(resolve(lexikon, lexikon, lexikon) == nil)
+        #expect(resolve(nil, nil, nil) == nil)
     }
 }
