@@ -38,9 +38,10 @@ public struct WordDraft: Codable, Equatable, Sendable {
     public var context: String?
     public var sourceApp: String?
     public var sourceURL: URL?
+    public var entry: DictionaryEntry?
 
     enum CodingKeys: String, CodingKey {
-        case text, language, translation, context
+        case text, language, translation, context, entry
         case sourceApp = "source_app"
         case sourceURL = "source_url"
     }
@@ -51,7 +52,8 @@ public struct WordDraft: Codable, Equatable, Sendable {
         translation: String,
         context: String? = nil,
         sourceApp: String? = nil,
-        sourceURL: URL? = nil
+        sourceURL: URL? = nil,
+        entry: DictionaryEntry? = nil
     ) {
         self.text = text
         self.language = language
@@ -59,6 +61,7 @@ public struct WordDraft: Codable, Equatable, Sendable {
         self.context = context
         self.sourceApp = sourceApp
         self.sourceURL = sourceURL
+        self.entry = entry
     }
 }
 
@@ -71,10 +74,11 @@ public struct SavedWord: Codable, Equatable, Sendable, Identifiable {
     public var context: String?
     public var sourceApp: String?
     public var sourceURL: URL?
+    public var entry: DictionaryEntry?
     public var createdAt: Date
 
     enum CodingKeys: String, CodingKey {
-        case id, text, language, translation, context
+        case id, text, language, translation, context, entry
         case sourceApp = "source_app"
         case sourceURL = "source_url"
         case createdAt = "created_at"
@@ -88,6 +92,7 @@ public struct SavedWord: Codable, Equatable, Sendable, Identifiable {
         context = draft.context
         sourceApp = draft.sourceApp
         sourceURL = draft.sourceURL
+        entry = draft.entry
         self.createdAt = createdAt
     }
 }

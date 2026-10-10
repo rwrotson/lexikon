@@ -1,6 +1,6 @@
 # Lexikon for macOS
 
-A menu bar app that adds `Lex → <Language>` items to the context menu of selected text in any app. Choosing one opens a panel with the word, a suggested translation you can edit, the sentence around the selection, and the source app or browser URL.
+A menu bar app that adds `Lex → <Language>` items to the context menu of selected text in any app. Choosing one opens a panel with the word, a suggested translation you can edit, a dictionary entry (lemma, parts of speech, English definitions from Wiktionary, saved with the word), the sentence around the selection, and the source app or browser URL.
 
 Requires macOS 14+ and Swift 6 (Command Line Tools are enough; Xcode is not required).
 
@@ -33,7 +33,7 @@ Some apps, such as Apple Books, draw their own selection menu without Services. 
 
 - `languages` defines the context menu items, one `Lex → <Language>` per entry. macOS reads Services only from the bundle's Info.plist, so run `make install` after changing this list. Other settings apply after **Reload Config** in the menu.
 - `apiToken` (optional) is sent as a Bearer token to the backend.
-- With `useStubs: true`, translations are placeholders like `«Haus» [de→ru]` and saved words are appended to `stub-words.jsonl` next to the config. Set it to `false` to use the backend API described in `docs/architecture.md`.
+- With `useStubs: true`, translations and dictionary entries are placeholders like `«Haus» [de→ru]` and saved words are appended to `stub-words.jsonl` next to the config. Set it to `false` to use the backend API described in `docs/architecture.md`.
 
 ## Context menu: Lex at the top level
 

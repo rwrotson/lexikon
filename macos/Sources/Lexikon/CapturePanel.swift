@@ -19,7 +19,7 @@ final class CaptureController {
             self?.panel = nil
         }
         let panel = NSPanel(
-            contentRect: NSRect(x: 0, y: 0, width: 440, height: 320),
+            contentRect: NSRect(x: 0, y: 0, width: 440, height: 520),
             styleMask: [.titled, .closable, .fullSizeContentView],
             backing: .buffered,
             defer: false
@@ -36,6 +36,7 @@ final class CaptureController {
         NSApp.activate()
         panel.makeKeyAndOrderFront(nil)
         viewModel.requestTranslation()
+        viewModel.requestEntry()
     }
 }
 
@@ -46,6 +47,10 @@ final class CaptureViewModel: ObservableObject {
     @Published var translation = ""
     @Published var context: String
     @Published private(set) var isTranslating = false
+    @Published private(set) var entry: DictionaryEntry?
+    @Published private(set) var isLookingUp = false
+    /// Why there is no entry; shown quietly because saving works without one.
+    @Published private(set) var entryNote: String?
     @Published private(set) var isSaving = false
     @Published private(set) var error: String?
 
@@ -56,6 +61,7 @@ final class CaptureViewModel: ObservableObject {
     private let close: () -> Void
     private var suggested = ""
     private var translationTask: Task<Void, Never>?
+    private var entryTask: Task<Void, Never>?
 
     init(captured: CapturedWord, model: AppModel, close: @escaping () -> Void) {
         text = captured.text
@@ -107,6 +113,30 @@ final class CaptureViewModel: ObservableObject {
         }
     }
 
+    /// Fetches the dictionary entry for the current word and language.
+    func requestEntry() {
+        entryTask?.cancel()
+        entry = nil
+        entryNote = nil
+        isLookingUp = true
+        let (text, language) = (text.trimmingCharacters(in: .whitespacesAndNewlines), language)
+        let dictionary = model.dictionary
+        entryTask = Task {
+            do {
+                let result = try await dictionary.lookup(text: text, language: language)
+                guard !Task.isCancelled else { return }
+                entry = result
+                entryNote = result == nil ? "No dictionary entry." : nil
+            } catch is CancellationError {
+                return
+            } catch {
+                guard !Task.isCancelled else { return }
+                entryNote = "Dictionary: \(error.localizedDescription)"
+            }
+            isLookingUp = false
+        }
+    }
+
     func save() {
         let draft = WordDraft(
             text: text.trimmingCharacters(in: .whitespacesAndNewlines),
@@ -114,7 +144,8 @@ final class CaptureViewModel: ObservableObject {
             translation: translation.trimmingCharacters(in: .whitespacesAndNewlines),
             context: context.isEmpty ? nil : context,
             sourceApp: sourceApp,
-            sourceURL: sourceURL
+            sourceURL: sourceURL,
+            entry: entry
         )
         isSaving = true
         error = nil
@@ -132,6 +163,7 @@ final class CaptureViewModel: ObservableObject {
 
     func cancel() {
         translationTask?.cancel()
+        entryTask?.cancel()
         close()
     }
 }
@@ -145,7 +177,10 @@ struct CaptureView: View {
             Picker("Language", selection: $viewModel.language) {
                 ForEach(viewModel.languages) { Text($0.name).tag($0.code) }
             }
-            .onChange(of: viewModel.language) { viewModel.requestTranslation() }
+            .onChange(of: viewModel.language) {
+                viewModel.requestTranslation()
+                viewModel.requestEntry()
+            }
             if let hint = viewModel.languageHint {
                 Text(hint).font(.caption).foregroundStyle(.orange)
             }
@@ -153,6 +188,9 @@ struct CaptureView: View {
                 TextField("Translation", text: $viewModel.translation)
                 if viewModel.isTranslating { ProgressView().controlSize(.small) }
             }
+            DictionarySection(
+                entry: viewModel.entry, isLookingUp: viewModel.isLookingUp, note: viewModel.entryNote
+            )
             TextField("Context", text: $viewModel.context, axis: .vertical)
                 .lineLimit(2...4)
             if let app = viewModel.sourceApp {
@@ -174,5 +212,72 @@ struct CaptureView: View {
         }
         .formStyle(.grouped)
         .frame(width: 440)
+    }
+}
+
+/// Dictionary form, parts of speech and meanings of the captured word.
+struct DictionarySection: View {
+    let entry: DictionaryEntry?
+    let isLookingUp: Bool
+    let note: String?
+
+    var body: some View {
+        LabeledContent("Dictionary") {
+            if let entry {
+                EntryView(entry: entry)
+            } else if isLookingUp {
+                ProgressView().controlSize(.small)
+            } else if let note {
+                Text(note).font(.caption).foregroundStyle(.secondary)
+            }
+        }
+    }
+}
+
+private struct EntryView: View {
+    let entry: DictionaryEntry
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            if let formOf = entry.formOf {
+                Text(formOf).font(.callout).italic().foregroundStyle(.secondary)
+            }
+            ScrollView {
+                VStack(alignment: .leading, spacing: 8) {
+                    ForEach(Array(entry.lexemes.enumerated()), id: \.offset) { _, lexeme in
+                        VStack(alignment: .leading, spacing: 4) {
+                            Text(lexeme.partOfSpeech).font(.caption.weight(.semibold)).foregroundStyle(.secondary)
+                            ForEach(Array(lexeme.senses.enumerated()), id: \.offset) { index, sense in
+                                SenseView(number: index + 1, sense: sense)
+                            }
+                        }
+                    }
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .textSelection(.enabled)
+            }
+            .frame(maxHeight: 180)
+            .fixedSize(horizontal: false, vertical: true)
+            if let url = entry.sourceURL {
+                Link("Wiktionary", destination: url).font(.caption)
+            }
+        }
+    }
+}
+
+private struct SenseView: View {
+    let number: Int
+    let sense: Sense
+
+    var body: some View {
+        HStack(alignment: .firstTextBaseline, spacing: 4) {
+            Text("\(number).").monospacedDigit().foregroundStyle(.secondary)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(sense.definition)
+                ForEach(sense.examples, id: \.self) { example in
+                    Text(example).font(.caption).italic().foregroundStyle(.secondary)
+                }
+            }
+        }
     }
 }

@@ -96,7 +96,7 @@ public actor StubLexikonClient: LexikonClient {
 }
 
 /// Talks to the Lexikon backend; see docs/architecture.md for the API contract.
-public struct HTTPLexikonClient: LexikonClient, TranslationProvider {
+public struct HTTPLexikonClient: LexikonClient, TranslationProvider, DictionaryProvider {
     public let baseURL: URL
     public let token: String?
     public let session: URLSession
@@ -123,6 +123,21 @@ public struct HTTPLexikonClient: LexikonClient, TranslationProvider {
         let request = SuggestRequest(text: text, sourceLanguage: source, targetLanguage: target, context: context)
         let response: SuggestResponse = try await send("api/v1/translations/suggest", method: "POST", body: request)
         return response.translation
+    }
+
+    public func lookup(text: String, language: String) async throws -> DictionaryEntry? {
+        do {
+            return try await send(
+                "api/v1/dictionary/lookup", method: "POST", body: LookupRequest(text: text, language: language)
+            )
+        } catch LexikonError.http(status: 404, _) {
+            return nil
+        }
+    }
+
+    private struct LookupRequest: Encodable {
+        let text: String
+        let language: String
     }
 
     // Encoded with snake_case keys by `send`.
@@ -181,15 +196,24 @@ public struct HTTPLexikonClient: LexikonClient, TranslationProvider {
     }
 }
 
+/// Word storage, translation and dictionary used by the app.
+public struct Clients: Sendable {
+    public var client: any LexikonClient
+    public var translator: any TranslationProvider
+    public var dictionary: any DictionaryProvider
+}
+
 public enum ClientFactory {
     /// Stub or HTTP implementations depending on `config.useStubs`.
-    public static func make(
-        config: AppConfig, store: ConfigStore
-    ) -> (client: any LexikonClient, translator: any TranslationProvider) {
+    public static func make(config: AppConfig, store: ConfigStore) -> Clients {
         if config.useStubs {
-            return (StubLexikonClient(fileURL: store.stubWordsURL), StubTranslationProvider())
+            return Clients(
+                client: StubLexikonClient(fileURL: store.stubWordsURL),
+                translator: StubTranslationProvider(),
+                dictionary: StubDictionaryProvider()
+            )
         }
         let http = HTTPLexikonClient(baseURL: config.apiBaseURL, token: config.apiToken)
-        return (http, http)
+        return Clients(client: http, translator: http, dictionary: http)
     }
 }

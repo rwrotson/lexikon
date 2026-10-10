@@ -145,6 +145,18 @@ private func temporaryDirectory() -> URL {
             .suggest(text: "Haus", from: "de", to: "ru", context: nil)
         #expect(translation == "«Haus» [de→ru]")
     }
+
+    @Test func stubDictionaryMarksLanguage() async throws {
+        let entry = try await StubDictionaryProvider(delay: .zero).lookup(text: "Haus", language: "de")
+        #expect(entry?.lexemes.first?.senses.first?.definition == "«Haus» [de]")
+    }
+
+    @Test func stubKeepsEntryOfSavedWord() async throws {
+        let client = StubLexikonClient(fileURL: temporaryDirectory().appending(path: "words.jsonl"))
+        let entry = DictionaryEntry(headword: "Haus", lexemes: [Lexeme(partOfSpeech: "Noun", senses: [])])
+        _ = try await client.save(WordDraft(text: "Haus", language: "de", translation: "дом", entry: entry))
+        #expect(try await client.recentWords(limit: 1).first?.entry == entry)
+    }
 }
 
 @Suite struct WireFormatTests {
@@ -158,6 +170,45 @@ private func temporaryDirectory() -> URL {
         )
         #expect(object["source_app"] as? String == "Safari")
         #expect(object["source_url"] as? String == "https://example.com")
+    }
+
+    @Test func entryDecodesFromBackendJSON() throws {
+        let json = Data("""
+        {"headword": "Häuser", "lemma": "Haus", "form_of": "plural of Haus",
+         "lexemes": [{"part_of_speech": "Noun",
+                      "senses": [{"definition": "house", "examples": ["Ein Haus."]}]}],
+         "source_url": "https://en.wiktionary.org/wiki/Haus#German"}
+        """.utf8)
+        let entry = try JSONDecoder().decode(DictionaryEntry.self, from: json)
+        #expect(entry.lemma == "Haus")
+        #expect(entry.formOf == "plural of Haus")
+        #expect(entry.lexemes == [Lexeme(partOfSpeech: "Noun", senses: [Sense(definition: "house", examples: ["Ein Haus."])])])
+        #expect(entry.sourceURL == URL(string: "https://en.wiktionary.org/wiki/Haus#German"))
+    }
+
+    @Test func draftEncodesEntryWithSnakeCaseKeys() throws {
+        let entry = DictionaryEntry(
+            headword: "Häuser", lemma: "Haus", formOf: "plural of Haus",
+            lexemes: [Lexeme(partOfSpeech: "Noun", senses: [Sense(definition: "house")])]
+        )
+        let draft = WordDraft(text: "Häuser", language: "de", translation: "дома", entry: entry)
+        let object = try #require(
+            try JSONSerialization.jsonObject(with: JSONEncoder().encode(draft)) as? [String: Any]
+        )
+        let encoded = try #require(object["entry"] as? [String: Any])
+        #expect(encoded["form_of"] as? String == "plural of Haus")
+        let lexeme = try #require((encoded["lexemes"] as? [[String: Any]])?.first)
+        #expect(lexeme["part_of_speech"] as? String == "Noun")
+    }
+
+    @Test func savedWordWithoutEntryStillDecodes() throws {
+        let json = Data("""
+        {"id": "1", "text": "Haus", "language": "de", "translation": "дом",
+         "created_at": "2026-01-01T12:04:05Z"}
+        """.utf8)
+        let decoder = JSONDecoder()
+        decoder.dateDecodingStrategy = .iso8601
+        #expect(try decoder.decode(SavedWord.self, from: json).entry == nil)
     }
 }
 

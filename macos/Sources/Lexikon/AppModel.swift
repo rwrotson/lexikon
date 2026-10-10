@@ -11,16 +11,19 @@ final class AppModel: ObservableObject {
     let store = ConfigStore()
     private(set) var client: any LexikonClient
     private(set) var translator: any TranslationProvider
+    private(set) var dictionary: any DictionaryProvider
     private lazy var capture = CaptureController(model: self)
 
     init() {
-        (client, translator) = ClientFactory.make(config: .default, store: store)
+        let clients = ClientFactory.make(config: .default, store: store)
+        (client, translator, dictionary) = (clients.client, clients.translator, clients.dictionary)
     }
 
     func reload() {
         do {
             config = try store.load()
-            (client, translator) = ClientFactory.make(config: config, store: store)
+            let clients = ClientFactory.make(config: config, store: store)
+            (client, translator, dictionary) = (clients.client, clients.translator, clients.dictionary)
             lastError = nil
         } catch {
             lastError = "Config: \(error.localizedDescription)"
