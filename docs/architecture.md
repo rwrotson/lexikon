@@ -22,7 +22,7 @@ Alternatives considered: SQLite needs a new storage backend in the template, a w
 
 ### Draft schema
 
-- `users(id, email, created_at)`
+- `users(id, email, native_language, created_at)` — `native_language` fills `words.native_language`, since the client does not send it.
 - `api_tokens(id, user_id, token_hash, name, created_at, last_used_at)` — the macOS app authenticates with one of these.
 - `words(id, user_id, language, text, translation, native_language, context, source_app, source_url, created_at, updated_at, due_at, interval_days, ease, repetitions)`, unique on `(user_id, language, lower(text))`, index on `(user_id, due_at)`.
 - `reviews(id, word_id, reviewed_at, exercise_type, grade)`.
@@ -39,4 +39,10 @@ All requests send `Authorization: Bearer <token>`. JSON keys are snake_case; err
 | `POST /api/v1/words` | `{text, language, translation, context?, source_app?, source_url?}` | `201 Word`; `409` when the word already exists in that language |
 | `GET /api/v1/words?limit=N` | — | `200 [Word]`, newest first |
 
-`Word` is the request plus `id` and `created_at` (ISO 8601). The client is `HTTPLexikonClient` in `macos/Sources/LexikonCore/Clients.swift`; the backend does not implement these routes yet.
+`Word` is the request plus `id` and `created_at` (ISO 8601 UTC with whole seconds, for example `2026-01-01T12:04:05Z`, because Swift's `.iso8601` decoder rejects fractions). The client is `HTTPLexikonClient` in `macos/Sources/LexikonCore/Clients.swift`.
+
+Other statuses: `401` without a valid token, `422` for invalid input (language codes look like `en` or `pt-BR`), `502` when the translation provider fails, and `503` when PostgreSQL is not configured or reachable. `limit` is 1–200 and defaults to 20. Translation suggestions come from a local stub unless DeepL is configured.
+
+## Local development
+
+PostgreSQL runs in Docker on `127.0.0.1:5433`; the app runs on the host with `uv run poe serve`, or in Docker as well. Users and API tokens are created with `lexikon-admin`; the macOS app takes the token as `apiToken` in its `config.json` with `useStubs: false`. See `backend/docs/getting_started.md`.

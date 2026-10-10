@@ -16,9 +16,13 @@ Lexikon saves unfamiliar words in several foreign languages, with translations, 
 # backend (run from backend/)
 uv sync --all-extras --all-groups
 uv run poe serve
+uv run poe db-up                     # PostgreSQL in Docker on 127.0.0.1:5433 (lexikon, lexikon_test)
+uv run poe migrate
+uv run lexikon-admin create-user EMAIL --native-language ru
+uv run lexikon-admin create-token EMAIL --name macbook   # token printed once; goes into the macOS config
 uv run poe check                     # fmt-check, lint, import contracts, mypy, tests with 95% coverage
 uv run pytest tests/api/test_app.py::test_name --no-cov
-uv run poe test-integration          # needs APP_POSTGRES_ORM__DSN and a migrated database
+APP_POSTGRES_ORM__DSN=postgresql+psycopg://lexikon:lexikon@localhost:5433/lexikon_test uv run poe test-integration
 
 # macOS app (run from macos/)
 make test                            # or: make test FILTER=InfoPlistTests
@@ -33,6 +37,7 @@ make context-menu                    # keep Services items out of the "Services"
 
 - The `Lex → <Language>` context menu items are `NSServices` entries in the bundle's Info.plist. `make bundle` generates that plist by running the built binary with `--emit-info-plist`, which reads the user's `~/Library/Application Support/Lexikon/config.json` (`InfoPlist` in `LexikonCore`). Changing `languages` requires `make install`; the language code reaches `ServiceProvider.addWord(_:userData:error:)` through `NSUserData`.
 - Two entry points share `SelectionCapture`: the Services items (language from `NSUserData`) and the global ⌥⌘L shortcut (`HotKey`, Carbon `RegisterEventHotKey`; selection via Accessibility or a simulated ⌘C; language guessed by `AppConfig.suggestedLanguage`). Both open the same capture panel. Apps like Apple Books show no Services in their selection menu, so the shortcut is the only path there.
+- The backend implements the macOS contract: `/api/v1/words` and `/api/v1/translations/suggest`, all behind `Authorization: Bearer <token>` from `lexikon-admin create-token`. `created_at` is whole-second UTC with `Z`, because Swift's `.iso8601` decoder rejects fractional seconds.
 - `config.useStubs` selects `StubLexikonClient`/`StubTranslationProvider` (local `stub-words.jsonl`) or `HTTPLexikonClient` via `ClientFactory`. When adding backend routes, keep them aligned with the contract table in `docs/architecture.md` and with `HTTPLexikonClient`. Wire keys are snake_case through explicit `CodingKeys`.
 
 ## macOS Services: where `Lex → …` appears

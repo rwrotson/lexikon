@@ -2,20 +2,44 @@
 
 ## Run locally
 
-Install uv (it provides the Python version in `.python-version`), then:
+Install uv (it provides the Python version in `.python-version`) and Docker, then:
 
 ```bash
-cp .env.example .env
+cp .env.example .env               # APP_POSTGRES_ORM__DSN points at localhost:5433
 uv sync --all-extras --all-groups
+uv run poe db-up                   # PostgreSQL in Docker; also creates lexikon_test
+uv run poe migrate
+uv run lexikon-admin create-user you@example.com --native-language ru
+uv run lexikon-admin create-token you@example.com --name macbook   # prints the token once
 uv run poe serve
 ```
 
-Open <http://127.0.0.1:8000/docs> or try:
+The dev database listens on `127.0.0.1:5433` (`POSTGRES_PORT` in `.env`) with user, password, and database `lexikon`; its data lives in the `lexikon_postgres-data` volume. `uv run poe db-psql` opens a shell and `uv run poe db-down` stops it. Open <http://127.0.0.1:8000/docs> or try:
 
 ```bash
-curl http://127.0.0.1:8000/live
+TOKEN=lx_...
 curl http://127.0.0.1:8000/ready
+curl -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' \
+  -d '{"text":"serendipity","language":"en","translation":"счастливая случайность"}' \
+  http://127.0.0.1:8000/api/v1/words
+curl -H "Authorization: Bearer $TOKEN" 'http://127.0.0.1:8000/api/v1/words?limit=5'
 ```
+
+`lexikon-admin list-users` lists accounts. Tokens are stored as SHA-256 hashes, so a lost token cannot be shown again; issue a new one.
+
+### Everything in Docker
+
+```bash
+docker compose -f compose.yml -f compose.dev.yml --profile postgres up -d --build --wait
+docker compose -f compose.yml -f compose.dev.yml --profile postgres --profile migrate run --rm migrate
+docker compose -f compose.yml -f compose.dev.yml --profile postgres --profile migrate run --rm migrate lexikon-admin list-users
+```
+
+The dev `api` and `migrate` services reach PostgreSQL as `postgres:5432` inside the Compose network; `compose.dev.yml` overrides the DSN from `.env`. The API is on `127.0.0.1:8000` with hot reload of `src/`.
+
+### Translation suggestions
+
+`POST /api/v1/translations/suggest` uses a local stub that returns `«text» [en→ru]`. Install the `deepl` extra and set `APP_DEEPL__API_KEY` to use DeepL; keys ending in `:fx` use the Free API. Provider failures return 502 with a problem detail that the macOS app shows.
 
 ## Quality checks
 
@@ -26,7 +50,14 @@ uv run --all-extras --group docs properdocs build --strict
 uv run pre-commit install
 ```
 
-Tests run in random order (pytest-randomly prints the seed; reproduce a failure with `uv run poe test-fast --randomly-seed=<seed>`). Integration tests need a migrated database. Run them with `APP_POSTGRES_ORM__DSN=... uv run poe test-integration`. Without the variable they are skipped in a normal run and fail fast when selected explicitly.
+Tests run in random order (pytest-randomly prints the seed; reproduce a failure with `uv run poe test-fast --randomly-seed=<seed>`). Integration tests need a migrated database. Against the dev container's test database:
+
+```bash
+export APP_POSTGRES_ORM__DSN=postgresql+psycopg://lexikon:lexikon@localhost:5433/lexikon_test
+uv run poe migrate && uv run poe test-integration
+```
+
+ Without the variable they are skipped in a normal run and fail fast when selected explicitly.
 
 ## Add a route
 

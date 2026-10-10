@@ -13,6 +13,8 @@ uv run poe check          # fmt-check, lint, lint-imports, typecheck, test
 uv run --all-extras --group docs properdocs build --strict
 ```
 
+Local PostgreSQL: `uv run poe db-up` (Docker, `127.0.0.1:5433`, databases `lexikon` and `lexikon_test`), `db-down`, `db-psql`. Users and tokens: `uv run lexikon-admin create-user|create-token|list-users`.
+
 Individual tasks: `fmt`, `fmt-check`, `lint`, `lint-imports`, `typecheck`, `test`, `test-fast` (no coverage), `test-integration`, `migrate`, `docs`, `audit`. CI runs formatting, lint, import-linter contracts, strict MyPy (including migrations), pytest with 95% coverage, tests against the lowest allowed direct dependencies, a migrated PostgreSQL integration test with `alembic check`, package/docs/container builds, dependency audit, and an image vulnerability scan (CRITICAL/HIGH with an available fix).
 
 ## Dependencies
@@ -26,11 +28,13 @@ Individual tasks: `fmt`, `fmt-check`, `lint`, `lint-imports`, `typecheck`, `test
 
 - `src/app/main.py` defines the `create_app()` factory (run with `uvicorn app.main:create_app --factory`) and owns lifespan startup and shutdown. Lifespan yields the `AppContainer` as request state.
 - `src/app/api/health.py` provides `/live` and dependency-aware `/ready`.
-- `src/app/services/` contains use cases, transport-independent types, errors (`NotFoundError`, `ConflictError`), and ports; it never imports FastAPI, settings, or database drivers.
-- `src/app/api/v1/` contains versioned routers and wire schemas, aggregated in `api/v1/__init__.py`. Keep routes thin; raise service errors instead of catching them, because `src/app/api/errors.py` renders them as RFC 9457 problem details. `src/app/api/dependencies/` wires adapters.
+- `src/app/services/` contains use cases, transport-independent types, errors (`NotFoundError`, `ConflictError`, `InvalidInputError`), and ports; it never imports FastAPI, settings, database drivers, or HTTP clients. `accounts.py` (users, hashed API tokens, `authenticate`), `words.py`, and `translation.py` each define a narrow unit-of-work or provider port.
+- `src/app/api/dependencies/auth.py` provides `CurrentUser` (Bearer API token, 401 otherwise); `lexikon.py` provides the request-scoped unit of work, shared by auth and the route, and the translator.
+- `src/app/api/v1/` contains versioned routers and wire schemas (`words.py`, `translations.py`; timestamps are serialized as whole-second UTC with `Z` for the Swift client), aggregated in `api/v1/__init__.py`. Keep routes thin; raise service errors instead of catching them, because `src/app/api/errors.py` renders them as RFC 9457 problem details. `src/app/api/dependencies/` wires adapters.
 - `src/app/config/` contains Pydantic Settings, `APP_*` environment loading, and defaults in code. Storage settings are nested models (`APP_REDIS__DSN`) with `SecretStr` secrets. `create_app()` owns one settings instance and lifespan binds it through a FastAPI dependency provider. Every setting must appear in `.env.example`; a test enforces it, and the docs configuration page is generated from `Settings`.
 - `src/app/core/` contains logging, request middleware (request IDs, access log, unhandled errors), problem details, metrics, and optional tracing.
-- `src/app/infra/storage/` contains optional async clients, readiness checks, and adapters for service ports. Backends are registered as `BackendSpec` entries in `base.py`; HTTP code gets clients with `require(SPEC)` or `acquire(storage, SPEC)`. No storage service is required by default. A configured backend requires its matching project extra.
+- `src/app/infra/storage/` contains optional async clients, readiness checks, and adapters for service ports. Backends are registered as `BackendSpec` entries in `base.py`; HTTP code gets clients with `require(SPEC)` or `acquire(storage, SPEC)`. `tables.py` holds the ORM tables and `repositories.py` the PostgreSQL unit of work, which maps unique violations to service errors by constraint name. `src/app/infra/translation/` holds the stub (default) and DeepL providers, created in lifespan. No storage service is required by default. A configured backend requires its matching project extra.
+- `src/app/cli.py` is the `lexikon-admin` console script; nothing else imports it.
 - `migrations/` is the optional Alembic environment for the `postgres-orm` extra.
 - `tests/` mirrors the layers (`services/`, `api/`, `infra/`, `core/`, `config/`). Shared fakes live in `tests/fakes.py` and shared fixtures in `tests/conftest.py`. Use `fake_backends` to stub storage clients. Behaviour that every port adapter must share belongs in `tests/contracts/`. Run it against the fake in unit tests and against the real backend in `tests/integration/`; contract subclasses provide a `unit_of_work_factory` fixture whose instances share storage. Integration tests skip without `APP_POSTGRES_ORM__DSN` and fail when selected with `-m integration`.
 

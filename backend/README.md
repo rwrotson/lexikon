@@ -17,12 +17,14 @@ Requires [uv](https://docs.astral.sh/uv/); it installs the Python version from `
 ```bash
 cp .env.example .env
 uv sync --all-extras --all-groups
+uv run poe db-up                     # PostgreSQL in Docker on 127.0.0.1:5433
+uv run poe migrate
+uv run lexikon-admin create-user you@example.com --native-language ru
+uv run lexikon-admin create-token you@example.com --name macbook
 uv run poe serve
-curl http://127.0.0.1:8000/live
-curl http://127.0.0.1:8000/ready
 ```
 
-`--all-extras` installs every optional integration. Install only the extras a service uses, for example `uv sync --extra postgres-orm`. Each enabled backend requires its matching extra; see [storage](docs/storage.md).
+The token is printed once; put it into the macOS app's `config.json` as `apiToken`. See [getting started](docs/getting_started.md) for curl examples, the all-Docker setup, and DeepL. Lexikon needs the `postgres-orm` extra; `deepl` is optional, and the remaining storage extras come from the template.
 
 ```bash
 uv run poe check        # format check, lint, import contracts, type check, tests
@@ -63,12 +65,12 @@ For a VPS, set `IMAGE_REF=ghcr.io/OWNER/REPO:0.1.0` and the production settings 
 ```text
 src/app/services/       use cases, service types, errors, and ports for external services
 src/app/api/            HTTP routes, schemas, error handlers, auth and dependency wiring
-src/app/infra/storage/  optional client and repository adapters
+src/app/infra/storage/  optional clients, tables, and PostgreSQL repositories
+src/app/infra/translation/  stub and DeepL translation providers
+src/app/cli.py          lexikon-admin: users and API tokens
 src/app/config/         Pydantic Settings with environment overrides and code defaults
 src/app/core/           logs, middleware, problem details, metrics, tracing
 migrations/             optional PostgreSQL ORM Alembic environment
 compose.yml             production VPS service and migration job
 compose.dev.yml         development override with hot reload and database profiles
 ```
-
-The `BackgroundTasks` example runs in process; queued work can be lost when the process stops.

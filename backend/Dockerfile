@@ -30,6 +30,8 @@ COPY src ./src
 COPY migrations ./migrations
 RUN --mount=type=cache,target=/root/.cache/uv \
     uv sync --locked --all-extras
+# Lets one-off commands such as the migrate service run alembic and lexikon-admin.
+ENV PATH="/app/.venv/bin:$PATH"
 CMD ["/app/.venv/bin/uvicorn", "app.main:create_app", "--factory", "--host", "0.0.0.0", "--port", "8000", "--reload", "--reload-dir", "/app/src", "--no-access-log"]
 
 FROM ${PYTHON_IMAGE} AS production
