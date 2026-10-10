@@ -58,6 +58,16 @@ class RedisSettings(BaseModel):
     socket_connect_timeout: float = Field(default=5.0, gt=0, description="Seconds to connect")
 
 
+class DeepLSettings(BaseModel):
+    """DeepL API used for translation suggestions instead of the built-in stub."""
+
+    api_key: SecretStr = Field(description="DeepL authentication key; keys ending in :fx use Free")
+    base_url: str | None = Field(
+        default=None, description="API URL; chosen from the key type when unset"
+    )
+    timeout: float = Field(default=5.0, gt=0, description="Seconds per translation request")
+
+
 class Settings(BaseSettings):
     """Load application and optional storage settings from the environment."""
 
@@ -106,6 +116,7 @@ class Settings(BaseSettings):
     clickhouse: ClickHouseSettings | None = None
     mongodb: MongoDBSettings | None = None
     redis: RedisSettings | None = None
+    deepl: DeepLSettings | None = None
 
     @property
     def resolved_log_format(self) -> Literal["json", "console"]:

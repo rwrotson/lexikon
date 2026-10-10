@@ -43,6 +43,9 @@ mongodb = [
 redis = [
     "redis>=8.1.0",
 ]
+deepl = [
+    "httpx2>=2.13.1",
+]
 
 [dependency-groups]
 dev = [
@@ -211,7 +214,8 @@ type = "forbidden"
 source_modules = ["app.services"]
 forbidden_modules = [
     "fastapi", "starlette", "pydantic_settings", "sqlalchemy", "psycopg", "psycopg_pool",
-    "redis", "pymongo", "clickhouse_connect", "app.api", "app.infra", "app.core", "app.config",
+    "redis", "pymongo", "clickhouse_connect", "httpx2", "app.api", "app.infra", "app.core",
+    "app.config",
 ]
 
 [[tool.importlinter.contracts]]

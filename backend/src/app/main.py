@@ -22,6 +22,7 @@ from app.core.logging import configure_logging
 from app.core.middleware import RequestMiddleware
 from app.core.telemetry import configure_tracing
 from app.infra.storage.base import StorageManager
+from app.infra.translation.factory import create_translator
 
 DISTRIBUTION = "lexikon-backend"
 
@@ -55,8 +56,14 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                 )
                 await storage.open(config)
                 cleanup.push_async_callback(storage.close)
+                translator = create_translator(config.deepl)
+                cleanup.push_async_callback(translator.close)
                 structlog.get_logger().info("application_started", environment=config.environment)
-                yield {"container": AppContainer(settings=config, storage=storage)}
+                yield {
+                    "container": AppContainer(
+                        settings=config, storage=storage, translator=translator
+                    )
+                }
         finally:
             structlog.get_logger().info("application_stopped")
 

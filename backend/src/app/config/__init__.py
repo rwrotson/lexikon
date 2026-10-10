@@ -1,5 +1,6 @@
 from app.config.settings import (
     ClickHouseSettings,
+    DeepLSettings,
     MongoDBSettings,
     PostgresOrmSettings,
     PostgresRawSettings,
@@ -10,6 +11,7 @@ from app.config.settings import (
 
 __all__ = [
     "ClickHouseSettings",
+    "DeepLSettings",
     "MongoDBSettings",
     "PostgresOrmSettings",
     "PostgresRawSettings",

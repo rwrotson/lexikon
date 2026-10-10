@@ -1,0 +1,219 @@
+from datetime import datetime
+from types import TracebackType
+from typing import Self
+from uuid import UUID
+
+from sqlalchemy import select, update
+from sqlalchemy.exc import IntegrityError
+from sqlalchemy.ext.asyncio import AsyncSession, AsyncSessionTransaction
+
+from app.core.metrics import observe_database_operation
+from app.infra.storage.tables import WORD_TEXT_UNIQUE_INDEX, ApiTokenRow, UserRow, WordRow
+from app.services.accounts import ApiToken, TokenOwner, User, UserAlreadyExistsError
+from app.services.words import Schedule, Word, WordAlreadyExistsError
+
+BACKEND = "postgres_orm"
+USER_EMAIL_UNIQUE_CONSTRAINT = "users_email_key"
+
+
+def violated_constraint(error: IntegrityError) -> str | None:
+    """Return the name of the constraint or unique index a PostgreSQL error reports."""
+    diagnostics = getattr(error.orig, "diag", None)
+    return getattr(diagnostics, "constraint_name", None)
+
+
+def to_user(row: UserRow) -> User:
+    """Map a user row to the service type."""
+    return User(
+        id=row.id, email=row.email, native_language=row.native_language, created_at=row.created_at
+    )
+
+
+def to_token(row: ApiTokenRow) -> ApiToken:
+    """Map a token row to the service type."""
+    return ApiToken(
+        id=row.id,
+        user_id=row.user_id,
+        name=row.name,
+        created_at=row.created_at,
+        last_used_at=row.last_used_at,
+    )
+
+
+def to_word(row: WordRow) -> Word:
+    """Map a word row to the service type."""
+    return Word(
+        id=row.id,
+        user_id=row.user_id,
+        text=row.text,
+        language=row.language,
+        translation=row.translation,
+        native_language=row.native_language,
+        context=row.context,
+        source_app=row.source_app,
+        source_url=row.source_url,
+        created_at=row.created_at,
+        updated_at=row.updated_at,
+        schedule=Schedule(
+            due_at=row.due_at,
+            interval_days=row.interval_days,
+            ease=row.ease,
+            repetitions=row.repetitions,
+        ),
+    )
+
+
+class PostgresUserRepository:
+    """Persist users through a request-scoped session."""
+
+    def __init__(self, session: AsyncSession) -> None:
+        self._session = session
+
+    async def add(self, user: User) -> None:
+        """Flush a new user, translating a taken email into a service error."""
+        row = UserRow(
+            id=user.id,
+            email=user.email,
+            native_language=user.native_language,
+            created_at=user.created_at,
+        )
+        async with observe_database_operation(BACKEND, "users.insert"):
+            self._session.add(row)
+            try:
+                await self._session.flush()
+            except IntegrityError as exc:
+                if violated_constraint(exc) == USER_EMAIL_UNIQUE_CONSTRAINT:
+                    raise UserAlreadyExistsError(user.email) from exc
+                raise
+
+    async def get_by_email(self, email: str) -> User | None:
+        """Read a user by email."""
+        async with observe_database_operation(BACKEND, "users.get_by_email"):
+            row = await self._session.scalar(select(UserRow).where(UserRow.email == email))
+        return to_user(row) if row is not None else None
+
+    async def list_all(self) -> list[User]:
+        """Read every user, oldest first."""
+        async with observe_database_operation(BACKEND, "users.list"):
+            rows = await self._session.scalars(select(UserRow).order_by(UserRow.created_at))
+        return [to_user(row) for row in rows]
+
+
+class PostgresApiTokenRepository:
+    """Persist API token hashes through a request-scoped session."""
+
+    def __init__(self, session: AsyncSession) -> None:
+        self._session = session
+
+    async def add(self, token: ApiToken, token_hash: str) -> None:
+        """Flush a new token."""
+        row = ApiTokenRow(
+            id=token.id,
+            user_id=token.user_id,
+            token_hash=token_hash,
+            name=token.name,
+            created_at=token.created_at,
+            last_used_at=token.last_used_at,
+        )
+        async with observe_database_operation(BACKEND, "api_tokens.insert"):
+            self._session.add(row)
+            await self._session.flush()
+
+    async def find_owner(self, token_hash: str) -> TokenOwner | None:
+        """Read a token and its user in one query."""
+        query = (
+            select(ApiTokenRow, UserRow)
+            .join(UserRow, UserRow.id == ApiTokenRow.user_id)
+            .where(ApiTokenRow.token_hash == token_hash)
+        )
+        async with observe_database_operation(BACKEND, "api_tokens.find_owner"):
+            result = (await self._session.execute(query)).one_or_none()
+        if result is None:
+            return None
+        return TokenOwner(token=to_token(result.ApiTokenRow), user=to_user(result.UserRow))
+
+    async def mark_used(self, token_id: UUID, used_at: datetime) -> None:
+        """Update a token's last use."""
+        statement = (
+            update(ApiTokenRow).where(ApiTokenRow.id == token_id).values(last_used_at=used_at)
+        )
+        async with observe_database_operation(BACKEND, "api_tokens.mark_used"):
+            await self._session.execute(statement)
+
+
+class PostgresWordRepository:
+    """Persist words through a request-scoped session."""
+
+    def __init__(self, session: AsyncSession) -> None:
+        self._session = session
+
+    async def add(self, word: Word) -> None:
+        """Flush a new word, translating a duplicate into a service error."""
+        row = WordRow(
+            id=word.id,
+            user_id=word.user_id,
+            language=word.language,
+            text=word.text,
+            translation=word.translation,
+            native_language=word.native_language,
+            context=word.context,
+            source_app=word.source_app,
+            source_url=word.source_url,
+            created_at=word.created_at,
+            updated_at=word.updated_at,
+            due_at=word.schedule.due_at,
+            interval_days=word.schedule.interval_days,
+            ease=word.schedule.ease,
+            repetitions=word.schedule.repetitions,
+        )
+        async with observe_database_operation(BACKEND, "words.insert"):
+            self._session.add(row)
+            try:
+                await self._session.flush()
+            except IntegrityError as exc:
+                if violated_constraint(exc) == WORD_TEXT_UNIQUE_INDEX:
+                    raise WordAlreadyExistsError(word.text, word.language) from exc
+                raise
+
+    async def recent(self, user_id: UUID, limit: int) -> list[Word]:
+        """Read a user's newest words."""
+        query = (
+            select(WordRow)
+            .where(WordRow.user_id == user_id)
+            .order_by(WordRow.created_at.desc(), WordRow.id.desc())
+            .limit(limit)
+        )
+        async with observe_database_operation(BACKEND, "words.recent"):
+            rows = await self._session.scalars(query)
+        return [to_word(row) for row in rows]
+
+
+class PostgresUnitOfWork:
+    """Commit changes explicitly and roll back uncommitted changes on exit."""
+
+    def __init__(self, session: AsyncSession) -> None:
+        self._session = session
+        self._transaction: AsyncSessionTransaction | None = None
+        self.users = PostgresUserRepository(session)
+        self.tokens = PostgresApiTokenRepository(session)
+        self.words = PostgresWordRepository(session)
+
+    async def __aenter__(self) -> Self:
+        self._transaction = await self._session.begin()
+        return self
+
+    async def __aexit__(
+        self,
+        exc_type: type[BaseException] | None,
+        exc: BaseException | None,
+        traceback: TracebackType | None,
+    ) -> None:
+        if self._transaction is not None and self._transaction.is_active:
+            await self._transaction.rollback()
+
+    async def commit(self) -> None:
+        """Commit the active transaction and record its metrics."""
+        if self._transaction is None:
+            raise RuntimeError("Transaction is not active")
+        async with observe_database_operation(BACKEND, "commit"):
+            await self._transaction.commit()
