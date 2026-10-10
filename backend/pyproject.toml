@@ -243,6 +243,9 @@ test = "pytest --cov=app"
 test-fast = "pytest"
 test-integration = "pytest --no-cov -m integration"
 migrate = "alembic upgrade head"
+db-up = "docker compose -f compose.yml -f compose.dev.yml --profile postgres up -d --wait postgres"
+db-down = "docker compose -f compose.yml -f compose.dev.yml --profile postgres stop postgres"
+db-psql = "docker compose -f compose.yml -f compose.dev.yml --profile postgres exec postgres psql -U lexikon -d lexikon"
 docs = "properdocs serve"
 check = ["fmt-check", "lint", "lint-imports", "typecheck", "test"]
 

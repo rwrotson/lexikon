@@ -1,3 +1,6 @@
+# Fixed project name keeps containers and volumes apart from other Compose projects.
+name: lexikon
+
 x-app: &app
   image: ${IMAGE_REF:-lexikon-backend:dev}
   init: true

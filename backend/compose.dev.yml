@@ -9,26 +9,32 @@ services:
       - ./src:/app/src
     environment:
       APP_ENVIRONMENT: development
+      # Inside the Compose network; .env points host processes at localhost:${POSTGRES_PORT}.
+      APP_POSTGRES_ORM__DSN: postgresql+psycopg://lexikon:lexikon@postgres:5432/lexikon
 
   migrate:
     build:
       context: .
       target: development
     image: lexikon-backend:dev
+    environment:
+      APP_POSTGRES_ORM__DSN: postgresql+psycopg://lexikon:lexikon@postgres:5432/lexikon
 
   postgres:
     image: postgres:18-alpine
     profiles: [postgres]
     environment:
-      POSTGRES_USER: app
-      POSTGRES_PASSWORD: app
-      POSTGRES_DB: app
+      POSTGRES_USER: lexikon
+      POSTGRES_PASSWORD: lexikon
+      POSTGRES_DB: lexikon
     ports:
-      - "127.0.0.1:5432:5432"
+      - "127.0.0.1:${POSTGRES_PORT:-5433}:5432"
     volumes:
       - postgres-data:/var/lib/postgresql
+      # Runs only when the data volume is empty; creates the integration test database.
+      - ./docker/postgres-init.sql:/docker-entrypoint-initdb.d/10-test-database.sql:ro
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U app -d app"]
+      test: ["CMD-SHELL", "pg_isready -U lexikon -d lexikon"]
       interval: 5s
       timeout: 3s
       retries: 10
