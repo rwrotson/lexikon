@@ -140,3 +140,23 @@ private func temporaryDirectory() -> URL {
         #expect(object["source_url"] as? String == "https://example.com")
     }
 }
+
+@Suite struct SourceAppTests {
+    private let own: Int32 = 100
+    private let books = AppIdentity(processID: 200, name: "Books")
+    private let safari = AppIdentity(processID: 300, name: "Safari")
+    private var lexikon: AppIdentity { AppIdentity(processID: own, name: "Lexikon") }
+
+    @Test func focusedElementOwnerWins() {
+        #expect(SourceAppResolver.resolve(focused: books, frontmost: safari, ownProcessID: own) == books)
+    }
+
+    @Test func frontmostIsTheFallback() {
+        #expect(SourceAppResolver.resolve(focused: nil, frontmost: safari, ownProcessID: own) == safari)
+    }
+
+    @Test func lexikonIsNeverTheSource() {
+        #expect(SourceAppResolver.resolve(focused: nil, frontmost: lexikon, ownProcessID: own) == nil)
+        #expect(SourceAppResolver.resolve(focused: lexikon, frontmost: books, ownProcessID: own) == books)
+    }
+}

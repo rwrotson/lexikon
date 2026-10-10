@@ -20,6 +20,14 @@ enum AccessibilityContext {
         return attribute(kAXSelectedTextAttribute, of: element) as? String
     }
 
+    /// Process that owns the focused element, which is where the selection and its sentence are read.
+    static func focusedProcessID() -> pid_t? {
+        guard let element = focusedElement() else { return nil }
+        var pid: pid_t = 0
+        guard AXUIElementGetPid(element, &pid) == .success else { return nil }
+        return pid
+    }
+
     static func sentenceAroundSelection() -> String? {
         guard let element = focusedElement() else { return nil }
         guard

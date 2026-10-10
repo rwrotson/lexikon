@@ -8,8 +8,7 @@ enum SelectionCapture {
     static func capture(text selection: String, language: String?, config: AppConfig) -> CapturedWord? {
         let text = CapturedWord.normalize(selection)
         guard !text.isEmpty else { return nil }
-        // Neither a service call nor the hotkey activates Lexikon, so the source app is still frontmost.
-        let source = NSWorkspace.shared.frontmostApplication
+        let source = sourceApplication()
         return CapturedWord(
             text: text,
             language: language ?? config.suggestedLanguage(for: text),
@@ -17,6 +16,17 @@ enum SelectionCapture {
             sourceApp: source?.localizedName,
             sourceURL: source.flatMap(BrowserURL.current(of:))
         )
+    }
+
+    /// App that owns the selection; see `SourceAppResolver` for why the frontmost app is only a fallback.
+    private static func sourceApplication() -> NSRunningApplication? {
+        let frontmost = NSWorkspace.shared.frontmostApplication
+        let resolved = SourceAppResolver.resolve(
+            focused: AccessibilityContext.focusedProcessID().map { AppIdentity(processID: $0, name: nil) },
+            frontmost: frontmost.map { AppIdentity(processID: $0.processIdentifier, name: $0.localizedName) },
+            ownProcessID: ProcessInfo.processInfo.processIdentifier
+        )
+        return resolved.flatMap { NSRunningApplication(processIdentifier: $0.processID) }
     }
 
     /// Selection of the frontmost app via Accessibility, falling back to a simulated ⌘C.
