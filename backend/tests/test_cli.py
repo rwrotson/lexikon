@@ -1,0 +1,77 @@
+import io
+from unittest.mock import AsyncMock, MagicMock
+
+import pytest
+
+from app import cli
+from app.infra.storage import repositories
+from app.infra.storage.base import StorageUnavailableError
+from app.services.accounts import TOKEN_PREFIX, UserAlreadyExistsError, hash_token
+from tests.fakes import FakeDatabase, FakeUnitOfWork, make_handle
+
+
+async def run(database: FakeDatabase, *argv: str) -> str:
+    out = io.StringIO()
+    await cli.run(cli.build_parser().parse_args(argv), FakeUnitOfWork(database), out)
+    return out.getvalue()
+
+
+async def test_commands_create_users_and_tokens() -> None:
+    database = FakeDatabase()
+
+    created = await run(database, "create-user", "Ada@Example.test", "--native-language", "de")
+    issued = await run(database, "create-token", "ada@example.test", "--name", "macbook")
+    listed = await run(database, "list-users")
+
+    assert created.startswith("Created user ada@example.test (")
+    secret = issued.splitlines()[-1]
+    assert secret.startswith(TOKEN_PREFIX)
+    assert "'macbook'" in issued
+    assert database.tokens[hash_token(secret)].name == "macbook"
+    assert listed.startswith("ada@example.test\tde\t")
+
+
+def test_command_is_required() -> None:
+    with pytest.raises(SystemExit):
+        cli.build_parser().parse_args([])
+
+
+def test_missing_database_setting_exits_with_hint(capsys: pytest.CaptureFixture[str]) -> None:
+    assert cli.main(["list-users"]) == 2
+    assert "APP_POSTGRES_ORM__DSN" in capsys.readouterr().err
+
+
+@pytest.mark.parametrize(
+    ("error", "status"),
+    [(UserAlreadyExistsError("ada@example.test"), 1), (StorageUnavailableError("postgres_orm"), 2)],
+)
+def test_failures_are_reported_on_stderr(
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    error: Exception,
+    status: int,
+) -> None:
+    monkeypatch.setattr(cli, "execute", AsyncMock(side_effect=error))
+
+    assert cli.main(["list-users"]) == status
+    assert str(error) in capsys.readouterr().err
+
+
+def test_main_runs_command_in_a_postgres_session(
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    fake_backends: AsyncMock,
+) -> None:
+    monkeypatch.setenv("APP_POSTGRES_ORM__DSN", "postgresql+psycopg://localhost/test")
+    sessions = MagicMock()
+    close = AsyncMock()
+    fake_backends.return_value = make_handle(sessions, close=close)
+    database = FakeDatabase()
+    monkeypatch.setattr(repositories, "PostgresUnitOfWork", lambda _: FakeUnitOfWork(database))
+
+    assert cli.main(["create-user", "ada@example.test"]) == 0
+
+    assert "Created user ada@example.test" in capsys.readouterr().out
+    assert len(database.users) == 1
+    sessions.return_value.__aexit__.assert_awaited_once()
+    close.assert_awaited_once()

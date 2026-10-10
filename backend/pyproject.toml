@@ -25,6 +25,9 @@ dependencies = [
     "opentelemetry-instrumentation-fastapi>=0.66b1",
 ]
 
+[project.scripts]
+lexikon-admin = "app.cli:main"
+
 [project.optional-dependencies]
 postgres-raw = [
     "psycopg[binary,pool]>=3.3.6",
@@ -217,6 +220,12 @@ forbidden_modules = [
     "redis", "pymongo", "clickhouse_connect", "httpx2", "app.api", "app.infra", "app.core",
     "app.config",
 ]
+
+[[tool.importlinter.contracts]]
+name = "Only the console script entry point imports the CLI"
+type = "forbidden"
+source_modules = ["app.api", "app.services", "app.infra", "app.core", "app.config", "app.main"]
+forbidden_modules = ["app.cli"]
 
 [[tool.importlinter.contracts]]
 name = "Infrastructure does not depend on HTTP"
