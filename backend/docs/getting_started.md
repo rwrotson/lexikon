@@ -15,13 +15,7 @@ Open <http://127.0.0.1:8000/docs> or try:
 ```bash
 curl http://127.0.0.1:8000/live
 curl http://127.0.0.1:8000/ready
-curl http://127.0.0.1:8000/api/v1/examples/Ada
-curl -X POST http://127.0.0.1:8000/api/v1/examples/tasks -H 'Content-Type: application/json' -d '{"message":"hello"}'
 ```
-
-The example task only logs the message after the response; it does not persist work.
-
-To try the persistent notes example, start PostgreSQL with `docker compose -f compose.yml -f compose.dev.yml --profile postgres up -d postgres`, install the `postgres-orm` extra, set `APP_POSTGRES_ORM__DSN=postgresql+psycopg://app:app@localhost:5432/app`, run `uv run poe migrate`, and start the app. `POST /api/v1/notes` accepts `{"content":"hello"}` and returns an ID for `GET /api/v1/notes/{note_id}`. These routes return 503 when PostgreSQL ORM is not configured, and an unknown ID returns a 404 problem response.
 
 ## Quality checks
 

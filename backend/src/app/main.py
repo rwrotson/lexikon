@@ -33,7 +33,7 @@ class State(TypedDict):
 
 
 def operation_id(route: APIRoute) -> str:
-    """Generate stable OpenAPI operation IDs such as `notes-create`."""
+    """Generate stable OpenAPI operation IDs such as `words-create`."""
     return f"{route.tags[0]}-{route.name}" if route.tags else route.name
 
 

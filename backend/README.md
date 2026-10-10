@@ -1,11 +1,11 @@
 # Lexikon backend
 
-A GitHub template for a typed FastAPI service. It starts without a database and provides optional async clients for PostgreSQL, ClickHouse, MongoDB, and Redis.
+API for Lexikon: users, API tokens, saved words, and translation suggestions. Created from a typed FastAPI service template; PostgreSQL (the `postgres-orm` extra) stores the data.
 
 ## What is included
 
 - FastAPI app factory, Pydantic Settings, JSON logs with request and trace IDs, Prometheus metrics, optional OpenTelemetry traces
-- `/api/v1` example routes, an optional transactional PostgreSQL notes example, `/live` and dependency-aware `/ready`, RFC 9457 problem details for errors, OpenAPI at `/docs` outside production
+- `/api/v1` routes, `/live` and dependency-aware `/ready`, RFC 9457 problem details for errors, OpenAPI at `/docs` outside production
 - Strict MyPy, Ruff, import-linter layer contracts, pytest with a 95% coverage gate and random test order, a lowest-dependency test job, uv, poethepoet, pre-commit, Commitizen
 - Multi-stage Docker image with cached dependency layers, hot reload Compose with optional database profiles, VPS Compose with log rotation and a migration service
 - Release images for amd64 and arm64 on GHCR, ProperDocs reference on GitHub Pages
@@ -20,7 +20,6 @@ uv sync --all-extras --all-groups
 uv run poe serve
 curl http://127.0.0.1:8000/live
 curl http://127.0.0.1:8000/ready
-curl http://127.0.0.1:8000/api/v1/examples/Ada
 ```
 
 `--all-extras` installs every optional integration. Install only the extras a service uses, for example `uv sync --extra postgres-orm`. Each enabled backend requires its matching extra; see [storage](docs/storage.md).
@@ -34,7 +33,7 @@ uv run pre-commit install
 
 ## Architecture
 
-HTTP routes call use cases in `app.services`; infrastructure implements service ports and is wired through HTTP dependencies. Import contracts enforce these boundaries. The notes example includes a port, PostgreSQL adapter, and transaction; see [architecture](docs/architecture.md).
+HTTP routes call use cases in `app.services`; infrastructure implements service ports and is wired through HTTP dependencies. Import contracts enforce these boundaries. See [architecture](docs/architecture.md).
 
 ## Docker
 
@@ -58,16 +57,6 @@ For a VPS, set `IMAGE_REF=ghcr.io/OWNER/REPO:0.1.0` and the production settings 
 2. Change the distribution name in `pyproject.toml` and `DISTRIBUTION` in `src/app/main.py`, the project title in README and `properdocs.yml`, `APP_NAME`, and the GitHub URLs. Rename the `app` package only if your project needs a unique import name, and then update `module-name`, imports, import-linter, coverage, MyPy, and documentation generation together.
 3. Choose storage extras, add your own API routers and models, and configure secrets in `.env` or your deployment secret store. Keep `.env` untracked.
 4. Configure GitHub Pages to use GitHub Actions. A `v*` tag runs CI, then publishes the docs and a GHCR image. The VPS pull and Compose restart are manual.
-
-### Remove the examples
-
-The examples are meant to be copied, then deleted. When your first real feature exists, remove:
-
-- greeting: `src/app/services/greeting.py`, `src/app/api/v1/examples.py`, its `include_router` line in `src/app/api/v1/__init__.py`, and the `/examples` assertions in `tests/api/test_app.py` and `tests/api/test_errors.py`
-- notes: `src/app/services/notes.py`, `src/app/infra/storage/notes.py`, `src/app/api/dependencies/notes.py`, `src/app/api/v1/notes.py`, its `include_router` line, `migrations/versions/0001_example_notes.py`, the `NoteRow` import in `migrations/env.py`, the note fakes in `tests/fakes.py`, `tests/contracts/note_unit_of_work.py`, the `test_notes.py` files under `tests/services/`, `tests/api/`, and `tests/infra/`, and the note tests in `tests/integration/`
-- the matching sections in `docs/architecture.md`, `docs/storage.md`, and `docs/getting_started.md`
-
-Then run `uv run poe check`.
 
 ## Project layout
 

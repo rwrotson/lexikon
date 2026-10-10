@@ -2,6 +2,7 @@ from unittest.mock import AsyncMock, MagicMock
 from uuid import uuid4
 
 import pytest
+from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
 from app import main
@@ -18,25 +19,23 @@ def test_ready_without_backends(client: TestClient) -> None:
     assert client.get("/ready").json() == {"status": "ok", "dependencies": {}}
 
 
-def test_greeting_example(client: TestClient) -> None:
-    assert client.get("/api/v1/examples/Ada").json() == {"name": "Ada", "message": "Hello, Ada!"}
-
-
-def test_background_task_example_is_accepted(client: TestClient) -> None:
-    assert client.post("/api/v1/examples/tasks", json={"message": "hello"}).status_code == 202
-
-
 @pytest.mark.parametrize(
     "expected",
     [
-        'route="/api/v1/examples/{name}"',
+        'route="/items/{name}"',
         "app_http_request_duration_seconds_bucket",
         "app_http_requests_in_progress",
         "app_database_operations_total",
     ],
 )
-def test_metrics_expose_http_and_database_series(client: TestClient, expected: str) -> None:
-    client.get("/api/v1/examples/Ada")
+def test_metrics_expose_http_and_database_series(
+    app: FastAPI, client: TestClient, expected: str
+) -> None:
+    @app.get("/items/{name}")
+    async def item(name: str) -> str:
+        return name
+
+    client.get("/items/Ada")
 
     metrics = client.get("/metrics")
 
@@ -79,7 +78,7 @@ def test_cors_preflight_allows_configured_origin_and_headers() -> None:
     settings = Settings(environment="test", cors_origins=["https://app.example"])
     with TestClient(create_app(settings), base_url="http://localhost") as client:
         response = client.options(
-            "/api/v1/examples/Ada",
+            "/live",
             headers={
                 "Origin": "https://app.example",
                 "Access-Control-Request-Method": "GET",
@@ -98,7 +97,7 @@ def test_docs_follow_environment(client: TestClient) -> None:
         for path in client.get("/openapi.json").json()["paths"].values()
         for operation in path.values()
     }
-    assert {"examples-greet", "notes-create", "notes-read", "health-live"} <= operations
+    assert {"health-live", "health-ready"} <= operations
 
     with TestClient(
         create_app(Settings(environment="production")), base_url="http://localhost"

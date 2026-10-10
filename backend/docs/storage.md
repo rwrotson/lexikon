@@ -20,18 +20,18 @@ To add a backend, define a settings model and optional `Settings` field, a modul
 
 ## ORM migrations
 
-Install `postgres-orm`, set `APP_POSTGRES_ORM__DSN`, and apply the included initial migration for the optional notes example:
+Install `postgres-orm`, set `APP_POSTGRES_ORM__DSN`, and apply the migrations:
 
 ```bash
 uv run poe migrate
 ```
 
-The migration creates `example_notes`. After it runs, `POST /api/v1/notes` accepts `{"content":"hello"}` and `GET /api/v1/notes/{note_id}` reads it. Without `APP_POSTGRES_ORM__DSN`, these routes return 503. For another ORM model, inherit from `app.infra.storage.models.Base`, import it in `migrations/env.py`, then generate a revision with `uv run alembic revision --autogenerate -m 'add model'`. CI runs `alembic check` after migrating. This Alembic setup covers only PostgreSQL ORM models.
+Routes that need PostgreSQL return 503 without `APP_POSTGRES_ORM__DSN`. For another ORM model, inherit from `app.infra.storage.models.Base`, import it in `migrations/env.py`, then generate a revision with `uv run alembic revision --autogenerate -m 'add model'`. CI runs `alembic check` after migrating. This Alembic setup covers only PostgreSQL ORM models.
 
-The PostgreSQL integration test uses the same `APP_POSTGRES_ORM__DSN`. Start a disposable PostgreSQL database, apply the migration, then run:
+The PostgreSQL integration test uses the same `APP_POSTGRES_ORM__DSN`. Start a disposable PostgreSQL database, apply the migrations, then run:
 
 ```bash
 uv run poe test-integration
 ```
 
-The test creates a note through HTTP and reads it in another request. It is skipped during ordinary local test runs when `APP_POSTGRES_ORM__DSN` is unset. CI starts PostgreSQL, applies the migration, and runs the integration test separately.
+Integration tests are skipped during ordinary local test runs when `APP_POSTGRES_ORM__DSN` is unset. CI starts PostgreSQL, applies the migrations, and runs the integration tests separately.

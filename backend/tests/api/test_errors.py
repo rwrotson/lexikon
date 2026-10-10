@@ -3,6 +3,7 @@ from uuid import uuid4
 import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
+from pydantic import BaseModel, Field
 
 from app.services.errors import ConflictError
 
@@ -12,13 +13,21 @@ def log_events(caplog: pytest.LogCaptureFixture) -> list[dict[str, object]]:
     return [record.msg for record in caplog.records if isinstance(record.msg, dict)]
 
 
-def test_validation_error_is_problem_json(client: TestClient) -> None:
-    response = client.post("/api/v1/examples/tasks", json={"message": ""})
+class Message(BaseModel):
+    message: str = Field(min_length=1)
+
+
+def test_validation_error_is_problem_json(app: FastAPI, client: TestClient) -> None:
+    @app.post("/messages")
+    async def post_message(payload: Message) -> Message:
+        return payload
+
+    response = client.post("/messages", json={"message": ""})
     assert response.status_code == 422
     assert response.headers["Content-Type"] == "application/problem+json"
     problem = response.json()
     assert problem["title"] == "Unprocessable Content"
-    assert problem["instance"] == "/api/v1/examples/tasks"
+    assert problem["instance"] == "/messages"
     assert problem["request_id"] == response.headers["X-Request-ID"]
     assert problem["errors"][0]["loc"] == ["body", "message"]
 
@@ -62,13 +71,17 @@ def test_unhandled_error_is_logged_once_with_request_id(
 
 
 def test_access_log_skips_probes_and_records_client(
-    client: TestClient, caplog: pytest.LogCaptureFixture
+    app: FastAPI, client: TestClient, caplog: pytest.LogCaptureFixture
 ) -> None:
+    @app.get("/items/{name}")
+    async def item(name: str) -> str:
+        return name
+
     caplog.clear()
     client.get("/live")
     client.get("/ready")
-    client.get("/api/v1/examples/Ada")
+    client.get("/items/Ada")
 
     access = [e for e in log_events(caplog) if e["event"] == "http_request"]
-    assert [event["route"] for event in access] == ["/api/v1/examples/{name}"]
+    assert [event["route"] for event in access] == ["/items/{name}"]
     assert access[0]["client"] == "testclient"
