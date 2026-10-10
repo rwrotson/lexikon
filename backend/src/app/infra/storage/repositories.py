@@ -4,7 +4,7 @@ from types import TracebackType
 from typing import Any, Self
 from uuid import UUID
 
-from sqlalchemy import ColumnElement, and_, delete, or_, select, true, tuple_, update
+from sqlalchemy import ColumnElement, and_, delete, func, or_, select, true, tuple_, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession, AsyncSessionTransaction
 
@@ -12,6 +12,7 @@ from app.core.metrics import observe_database_operation
 from app.infra.storage.tables import (
     WORD_TEXT_UNIQUE_INDEX,
     ApiTokenRow,
+    ReviewRow,
     UserRow,
     WebSessionRow,
     WordRow,
@@ -25,6 +26,7 @@ from app.services.accounts import (
     WebSession,
 )
 from app.services.dictionary import DictionaryEntry, Lexeme, Sense
+from app.services.reviews import QueueCounts, Review
 from app.services.words import (
     MATURE_INTERVAL_DAYS,
     Schedule,
@@ -136,11 +138,11 @@ def status_condition(status: WordStatus) -> ColumnElement[bool]:
     """Express `app.services.words.word_status` as a SQL condition."""
     match status:
         case "new":
-            return WordRow.repetitions == 0
+            return WordRow.interval_days == 0
         case "learning":
-            return and_(WordRow.repetitions > 0, WordRow.interval_days < MATURE_INTERVAL_DAYS)
+            return and_(WordRow.interval_days > 0, WordRow.interval_days < MATURE_INTERVAL_DAYS)
         case "mature":
-            return and_(WordRow.repetitions > 0, WordRow.interval_days >= MATURE_INTERVAL_DAYS)
+            return WordRow.interval_days >= MATURE_INTERVAL_DAYS
 
 
 def filter_condition(word_filter: WordFilter) -> ColumnElement[bool]:
@@ -162,7 +164,7 @@ def filter_condition(word_filter: WordFilter) -> ColumnElement[bool]:
 
 
 def word_values(word: Word) -> dict[str, Any]:
-    """Return the editable columns of a word row."""
+    """Return the columns of a word row that edits and reviews change."""
     return {
         "text": word.text,
         "translation": word.translation,
@@ -170,6 +172,10 @@ def word_values(word: Word) -> dict[str, Any]:
         "source_url": word.source_url,
         "entry": entry_to_json(word.entry),
         "updated_at": word.updated_at,
+        "due_at": word.schedule.due_at,
+        "interval_days": word.schedule.interval_days,
+        "ease": word.schedule.ease,
+        "repetitions": word.schedule.repetitions,
     }
 
 
@@ -368,7 +374,7 @@ class PostgresWordRepository:
         return [to_word(row) for row in rows]
 
     async def update(self, word: Word) -> None:
-        """Write a word's editable columns, translating a duplicate into a service error."""
+        """Write a word's editable and schedule columns, translating a duplicate into an error."""
         statement = (
             update(WordRow)
             .where(WordRow.user_id == word.user_id, WordRow.id == word.id)
@@ -394,6 +400,90 @@ class PostgresWordRepository:
         return deleted is not None
 
 
+def to_review(row: ReviewRow) -> Review:
+    """Map a review row to the service type."""
+    return Review(
+        id=row.id,
+        word_id=row.word_id,
+        reviewed_at=row.reviewed_at,
+        exercise_type=row.exercise_type,
+        grade=row.grade,
+    )
+
+
+def queue_scope(user_id: UUID, language: str | None) -> ColumnElement[bool]:
+    """Select a user's words, optionally in one language."""
+    condition = WordRow.user_id == user_id
+    return and_(condition, WordRow.language == language) if language else condition
+
+
+class PostgresReviewRepository:
+    """Persist reviews and select words for review through a request-scoped session."""
+
+    def __init__(self, session: AsyncSession) -> None:
+        self._session = session
+
+    async def add(self, review: Review) -> None:
+        """Flush a new review."""
+        row = ReviewRow(
+            id=review.id,
+            word_id=review.word_id,
+            reviewed_at=review.reviewed_at,
+            exercise_type=review.exercise_type,
+            grade=review.grade,
+        )
+        async with observe_database_operation(BACKEND, "reviews.insert"):
+            self._session.add(row)
+            await self._session.flush()
+
+    async def for_word(self, word_id: UUID) -> list[Review]:
+        """Read a word's reviews, newest first."""
+        query = (
+            select(ReviewRow)
+            .where(ReviewRow.word_id == word_id)
+            .order_by(ReviewRow.reviewed_at.desc(), ReviewRow.id.desc())
+        )
+        async with observe_database_operation(BACKEND, "reviews.for_word"):
+            rows = await self._session.scalars(query)
+        return [to_review(row) for row in rows]
+
+    async def due(
+        self, user_id: UUID, language: str | None, now: datetime, limit: int
+    ) -> list[Word]:
+        """Read reviewed words due by `now`, most overdue first."""
+        query = (
+            select(WordRow)
+            .where(queue_scope(user_id, language), WordRow.interval_days > 0, WordRow.due_at <= now)
+            .order_by(WordRow.due_at, WordRow.id)
+            .limit(limit)
+        )
+        async with observe_database_operation(BACKEND, "reviews.due"):
+            rows = await self._session.scalars(query)
+        return [to_word(row) for row in rows]
+
+    async def new(self, user_id: UUID, language: str | None, limit: int) -> list[Word]:
+        """Read never-reviewed words, oldest first."""
+        query = (
+            select(WordRow)
+            .where(queue_scope(user_id, language), WordRow.interval_days == 0)
+            .order_by(WordRow.created_at, WordRow.id)
+            .limit(limit)
+        )
+        async with observe_database_operation(BACKEND, "reviews.new"):
+            rows = await self._session.scalars(query)
+        return [to_word(row) for row in rows]
+
+    async def counts(self, user_id: UUID, language: str | None, now: datetime) -> QueueCounts:
+        """Count due and never-reviewed words in one query."""
+        due = and_(WordRow.interval_days > 0, WordRow.due_at <= now)
+        query = select(
+            func.count().filter(due), func.count().filter(WordRow.interval_days == 0)
+        ).where(queue_scope(user_id, language))
+        async with observe_database_operation(BACKEND, "reviews.counts"):
+            result = (await self._session.execute(query)).one()
+        return QueueCounts(due=result[0], new=result[1])
+
+
 class PostgresUnitOfWork:
     """Commit changes explicitly and roll back uncommitted changes on exit."""
 
@@ -404,6 +494,7 @@ class PostgresUnitOfWork:
         self.tokens = PostgresApiTokenRepository(session)
         self.sessions = PostgresSessionRepository(session)
         self.words = PostgresWordRepository(session)
+        self.reviews = PostgresReviewRepository(session)
 
     async def __aenter__(self) -> Self:
         self._transaction = await self._session.begin()

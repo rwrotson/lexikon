@@ -262,6 +262,9 @@ def test_openapi_documents_routes_and_bearer_auth(client: TestClient) -> None:
         "words-read",
         "words-edit",
         "words-remove",
+        "reviews-queue",
+        "reviews-create",
+        "reviews-history",
         "translations-suggest",
     } <= operations
     assert schema["components"]["securitySchemes"]["HTTPBearer"]["scheme"] == "bearer"

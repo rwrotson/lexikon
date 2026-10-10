@@ -8,6 +8,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, AsyncSessionTransaction
 from app.infra.storage.repositories import (
     USER_EMAIL_UNIQUE_CONSTRAINT,
     PostgresApiTokenRepository,
+    PostgresReviewRepository,
     PostgresSessionRepository,
     PostgresUnitOfWork,
     PostgresUserRepository,
@@ -20,11 +21,13 @@ from app.infra.storage.repositories import (
 from app.infra.storage.tables import (
     WORD_TEXT_UNIQUE_INDEX,
     ApiTokenRow,
+    ReviewRow,
     UserRow,
     WebSessionRow,
     WordRow,
 )
 from app.services.accounts import ApiToken, UserAlreadyExistsError, WebSession
+from app.services.reviews import QueueCounts, Review
 from app.services.words import WordAlreadyExistsError, WordCursor, WordFilter, WordStatus
 from tests.contracts.unit_of_work import START, make_user, make_word
 
@@ -213,7 +216,7 @@ def test_filter_condition_covers_every_field(status: WordStatus) -> None:
     sql = str(condition.compile(compile_kwargs={"literal_binds": True}))
     assert "lower(words.text) LIKE lower('%haus%')" in sql
     assert "words.language = 'de'" in sql
-    assert "words.repetitions" in sql
+    assert "words.interval_days" in sql
 
 
 async def test_word_add_translates_duplicate(session: MagicMock) -> None:
@@ -256,3 +259,25 @@ def test_entries_saved_before_synonyms_still_load() -> None:
     saved = entry_to_json(entry)
     assert saved is not None
     assert saved["synonyms"] == ()
+
+
+async def test_review_repository_maps_rows_and_queue_queries(session: MagicMock) -> None:
+    word = make_word(make_user(), "Haus")
+    review = Review(make_user().id, word.id, START, "flashcard", 4)
+    reviews = PostgresReviewRepository(session)
+
+    await reviews.add(review)
+    stored = session.add.call_args.args[0]
+    assert isinstance(stored, ReviewRow)
+    session.scalars.return_value = [stored]
+    assert await reviews.for_word(word.id) == [review]
+
+    await PostgresWordRepository(session).add(word)
+    session.scalars.return_value = [session.add.call_args.args[0]]
+    assert await reviews.due(word.user_id, "en", START, 5) == [word]
+    assert await reviews.new(word.user_id, None, 5) == [word]
+
+    result = MagicMock()
+    result.one.return_value = (2, 3)
+    session.execute.return_value = result
+    assert await reviews.counts(word.user_id, None, START) == QueueCounts(due=2, new=3)

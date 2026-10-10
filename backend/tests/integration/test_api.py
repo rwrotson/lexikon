@@ -99,6 +99,12 @@ def test_browser_session_edits_and_deletes_words(
         assert [w["text"] for w in [*page.json(), *rest.json()]] == ["Hausaufgabe", "Haus"]
 
         url = f"/api/v1/words/{rest.json()[0]['id']}"
+        queue = client.get("/api/v1/reviews/queue", params={"language": "de"}).json()
+        assert (queue["due"], queue["new"], len(queue["words"])) == (0, 3, 3)
+        graded = client.post(f"{url}/reviews", json={"exercise_type": "flashcard", "grade": 4})
+        assert (graded.status_code, graded.json()["status"]) == (201, "learning")
+        assert [r["grade"] for r in client.get(f"{url}/reviews").json()] == [4]
+        assert client.get("/api/v1/reviews/queue").json()["new"] == 2
         edited = client.patch(url, json={"translation": "дом", "context": "Das Haus ist alt."})
         assert (edited.status_code, edited.json()["translation"]) == (200, "дом")
         assert client.patch(url, json={"text": "BAUM"}).status_code == 409

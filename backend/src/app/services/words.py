@@ -138,7 +138,7 @@ class WordRepository(Protocol):
         ...
 
     async def update(self, word: Word) -> None:
-        """Store an edited word; raise `WordAlreadyExistsError` for a case-insensitive duplicate."""
+        """Store an edited word and its schedule; raise `WordAlreadyExistsError` for a duplicate."""
         ...
 
     async def delete(self, user_id: UUID, word_id: UUID) -> bool:
@@ -198,8 +198,8 @@ async def add_word(
 
 
 def word_status(schedule: Schedule) -> WordStatus:
-    """Classify a word by its review progress."""
-    if schedule.repetitions == 0:
+    """Classify a word by its review interval; every review sets an interval of a day or more."""
+    if schedule.interval_days == 0:
         return "new"
     return "mature" if schedule.interval_days >= MATURE_INTERVAL_DAYS else "learning"
 

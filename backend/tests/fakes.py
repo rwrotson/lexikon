@@ -16,6 +16,7 @@ from app.services.accounts import (
     WebSession,
 )
 from app.services.dictionary import DictionaryEntry, DictionaryUnavailableError, Lexeme, Sense
+from app.services.reviews import QueueCounts, Review
 from app.services.translation import TranslationRequest, TranslationUnavailableError
 from app.services.words import (
     Word,
@@ -35,6 +36,7 @@ class FakeDatabase:
     words: dict[UUID, Word] = field(default_factory=dict)
     password_hashes: dict[UUID, str] = field(default_factory=dict)
     sessions: dict[str, WebSession] = field(default_factory=dict)
+    reviews: dict[UUID, Review] = field(default_factory=dict)
 
     def copy(self) -> FakeDatabase:
         """Snapshot the tables for a transaction."""
@@ -44,6 +46,7 @@ class FakeDatabase:
             dict(self.words),
             dict(self.password_hashes),
             dict(self.sessions),
+            dict(self.reviews),
         )
 
 
@@ -182,7 +185,54 @@ class FakeWords:
         if await self.get(user_id, word_id) is None:
             return False
         del self._database.words[word_id]
+        for review_id in [r.id for r in self._database.reviews.values() if r.word_id == word_id]:
+            del self._database.reviews[review_id]
         return True
+
+
+class FakeReviews:
+    """Mirror the PostgreSQL review repository and its queue queries."""
+
+    def __init__(self, database: FakeDatabase) -> None:
+        self._database = database
+
+    def _scope(self, user_id: UUID, language: str | None) -> list[Word]:
+        return [
+            word
+            for word in self._database.words.values()
+            if word.user_id == user_id and language in (None, word.language)
+        ]
+
+    async def add(self, review: Review) -> None:
+        """Stage a review."""
+        self._database.reviews[review.id] = review
+
+    async def for_word(self, word_id: UUID) -> list[Review]:
+        """Return a word's reviews, newest first."""
+        reviews = [r for r in self._database.reviews.values() if r.word_id == word_id]
+        return sorted(reviews, key=lambda review: (review.reviewed_at, review.id), reverse=True)
+
+    async def due(
+        self, user_id: UUID, language: str | None, now: datetime, limit: int
+    ) -> list[Word]:
+        """Return reviewed words due by `now`, most overdue first."""
+        words = [
+            word
+            for word in self._scope(user_id, language)
+            if word.schedule.interval_days > 0 and word.schedule.due_at <= now
+        ]
+        return sorted(words, key=lambda word: (word.schedule.due_at, word.id))[:limit]
+
+    async def new(self, user_id: UUID, language: str | None, limit: int) -> list[Word]:
+        """Return never-reviewed words, oldest first."""
+        words = [w for w in self._scope(user_id, language) if w.schedule.interval_days == 0]
+        return sorted(words, key=lambda word: (word.created_at, word.id))[:limit]
+
+    async def counts(self, user_id: UUID, language: str | None, now: datetime) -> QueueCounts:
+        """Count due and never-reviewed words."""
+        words = self._scope(user_id, language)
+        due = sum(1 for w in words if w.schedule.interval_days > 0 and w.schedule.due_at <= now)
+        return QueueCounts(due=due, new=sum(1 for w in words if w.schedule.interval_days == 0))
 
 
 class FakeUnitOfWork:
@@ -213,6 +263,11 @@ class FakeUnitOfWork:
         """Words in the current transaction."""
         return FakeWords(self._working)
 
+    @property
+    def reviews(self) -> FakeReviews:
+        """Reviews in the current transaction."""
+        return FakeReviews(self._working)
+
     async def __aenter__(self) -> Self:
         self._working = self.database.copy()
         return self
@@ -232,6 +287,7 @@ class FakeUnitOfWork:
         self.database.words = dict(self._working.words)
         self.database.password_hashes = dict(self._working.password_hashes)
         self.database.sessions = dict(self._working.sessions)
+        self.database.reviews = dict(self._working.reviews)
         self.commits += 1
 
 

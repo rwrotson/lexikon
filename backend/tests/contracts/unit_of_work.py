@@ -14,19 +14,19 @@ from app.services.accounts import (
     WebSession,
 )
 from app.services.dictionary import DictionaryEntry, Lexeme, Sense
+from app.services.reviews import QueueCounts, Review, ReviewsUnitOfWork
 from app.services.words import (
     Schedule,
     Word,
     WordAlreadyExistsError,
     WordCursor,
     WordFilter,
-    WordsUnitOfWork,
 )
 
 START = datetime(2026, 1, 1, 12, tzinfo=UTC)
 
 
-class LexikonUnitOfWork(AccountsUnitOfWork, WordsUnitOfWork, Protocol):
+class LexikonUnitOfWork(AccountsUnitOfWork, ReviewsUnitOfWork, Protocol):
     """Combine every repository, as the PostgreSQL unit of work does."""
 
 
@@ -311,3 +311,64 @@ class LexikonUnitOfWorkContract:
         async with unit_of_work_factory() as unit_of_work:
             assert await unit_of_work.words.get(user.id, word.id) is None
             assert not await unit_of_work.words.delete(user.id, word.id)
+
+    async def test_reviews_are_stored_newest_first_and_deleted_with_the_word(
+        self, unit_of_work_factory: UnitOfWorkFactory
+    ) -> None:
+        user = await save_user(unit_of_work_factory)
+        word, other = make_word(user, "Haus", "de"), make_word(user, "Baum", "de")
+        reviews = [
+            Review(uuid4(), word.id, START + timedelta(days=day), "flashcard", grade)
+            for day, grade in ((0, 4), (2, 1))
+        ]
+        async with unit_of_work_factory() as unit_of_work:
+            await unit_of_work.words.add(word)
+            await unit_of_work.words.add(other)
+            for review in reviews:
+                await unit_of_work.reviews.add(review)
+            await unit_of_work.commit()
+
+        async with unit_of_work_factory() as unit_of_work:
+            assert await unit_of_work.reviews.for_word(word.id) == reviews[::-1]
+            assert await unit_of_work.reviews.for_word(other.id) == []
+            await unit_of_work.words.delete(user.id, word.id)
+            await unit_of_work.commit()
+
+        async with unit_of_work_factory() as unit_of_work:
+            assert await unit_of_work.reviews.for_word(word.id) == []
+
+    async def test_queue_selects_due_and_new_words(
+        self, unit_of_work_factory: UnitOfWorkFactory
+    ) -> None:
+        user = await save_user(unit_of_work_factory)
+        stranger = await save_user(unit_of_work_factory)
+        now = START + timedelta(days=10)
+
+        def reviewed(text: str, language: str, due_in_days: int) -> Word:
+            schedule = Schedule(
+                due_at=now + timedelta(days=due_in_days), interval_days=3, repetitions=2
+            )
+            return replace(make_word(user, text, language), schedule=schedule)
+
+        overdue = reviewed("overdue", "en", -2)
+        due_now = reviewed("due-now", "en", 0)
+        due_german = reviewed("fällig", "de", -1)
+        later = reviewed("later", "en", 1)
+        new_first = make_word(user, "new-first", "en", minutes=1)
+        new_second = make_word(user, "new-second", "en", minutes=2)
+        new_german = make_word(user, "neu", "de", minutes=3)
+        async with unit_of_work_factory() as unit_of_work:
+            for word in (overdue, due_now, due_german, later, new_second, new_first, new_german):
+                await unit_of_work.words.add(word)
+            foreign = replace(make_word(stranger, "foreign"), schedule=overdue.schedule)
+            await unit_of_work.words.add(foreign)
+            await unit_of_work.commit()
+
+        async with unit_of_work_factory() as unit_of_work:
+            reviews = unit_of_work.reviews
+            assert await reviews.due(user.id, None, now, 10) == [overdue, due_german, due_now]
+            assert await reviews.due(user.id, "en", now, 1) == [overdue]
+            assert await reviews.new(user.id, None, 10) == [new_first, new_second, new_german]
+            assert await reviews.new(user.id, "de", 10) == [new_german]
+            assert await reviews.counts(user.id, None, now) == QueueCounts(due=3, new=3)
+            assert await reviews.counts(user.id, "de", now) == QueueCounts(due=1, new=1)

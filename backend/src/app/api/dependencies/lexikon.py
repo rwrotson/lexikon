@@ -9,11 +9,11 @@ from app.container import AppContainer
 from app.infra.storage.base import POSTGRES_ORM
 from app.services.accounts import AccountsUnitOfWork, PasswordHasher
 from app.services.dictionary import DictionaryProvider
+from app.services.reviews import ReviewsUnitOfWork
 from app.services.translation import TranslationProvider
-from app.services.words import WordsUnitOfWork
 
 
-class LexikonUnitOfWork(AccountsUnitOfWork, WordsUnitOfWork, Protocol):
+class LexikonUnitOfWork(AccountsUnitOfWork, ReviewsUnitOfWork, Protocol):
     """Expose every repository in one request-scoped transaction."""
 
 
