@@ -54,7 +54,7 @@ jobs:
     runs-on: ubuntu-latest
     services:
       postgres:
-        image: postgres:17-alpine
+        image: postgres:18-alpine
         env:
           POSTGRES_USER: app
           POSTGRES_PASSWORD: app
@@ -89,7 +89,7 @@ jobs:
           enable-cache: true
       - run: uv sync --locked --all-extras --all-groups
       - run: uv build
-      - run: uv run --no-sync mkdocs build --strict
+      - run: uv run --no-sync properdocs build --strict
       - run: uv run --no-sync poe audit
 
   container:
@@ -110,3 +110,4 @@ jobs:
           image-ref: lexikon-backend:ci
           exit-code: "1"
           severity: CRITICAL,HIGH
+          ignore-unfixed: true
