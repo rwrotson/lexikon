@@ -1,5 +1,9 @@
 from fastapi import APIRouter
 
 from app.api.errors import PROBLEM_RESPONSES
+from app.api.v1.translations import router as translations_router
+from app.api.v1.words import router as words_router
 
 router = APIRouter(prefix="/api/v1", responses=PROBLEM_RESPONSES)
+router.include_router(words_router)
+router.include_router(translations_router)

@@ -3,6 +3,7 @@ from unittest.mock import AsyncMock, MagicMock
 import pytest
 from fastapi import HTTPException
 
+from app.api.dependencies.lexikon import get_translator, get_unit_of_work
 from app.api.dependencies.storage import (
     get_clickhouse,
     get_mongodb,
@@ -10,8 +11,11 @@ from app.api.dependencies.storage import (
     get_postgres_session,
     get_redis,
 )
-from app.api.v1.auth import get_current_principal
+from app.config import Settings
+from app.container import AppContainer
 from app.infra.storage.base import StorageHandle, StorageManager
+from app.infra.storage.repositories import PostgresUnitOfWork
+from app.infra.translation.stub import StubTranslationProvider
 from tests.fakes import make_handle
 
 
@@ -62,7 +66,20 @@ async def test_orm_session_dependency() -> None:
         await anext(dependency)
 
 
-async def test_auth_extension_is_closed_by_default() -> None:
-    with pytest.raises(HTTPException) as error:
-        await get_current_principal()
-    assert error.value.status_code == 401
+async def test_unit_of_work_dependency_wraps_a_session() -> None:
+    manager = StorageManager()
+    factory = MagicMock()
+    manager.handles["postgres_orm"] = make_handle(factory)
+    dependency = get_unit_of_work(manager)
+    assert isinstance(await anext(dependency), PostgresUnitOfWork)
+    with pytest.raises(StopAsyncIteration):
+        await anext(dependency)
+    factory.return_value.__aexit__.assert_awaited_once()
+
+
+def test_translator_dependency_returns_lifespan_provider() -> None:
+    translator = StubTranslationProvider()
+    container = AppContainer(
+        settings=Settings(environment="test"), storage=StorageManager(), translator=translator
+    )
+    assert get_translator(container) is translator

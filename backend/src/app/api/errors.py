@@ -8,7 +8,8 @@ from starlette.exceptions import HTTPException
 from starlette.responses import Response
 
 from app.core.problems import PROBLEM_MEDIA_TYPE, Problem, problem_response
-from app.services.errors import ConflictError, NotFoundError
+from app.services.errors import ConflictError, InvalidInputError, NotFoundError
+from app.services.translation import TranslationUnavailableError
 
 
 def problem_responses(*statuses: int) -> dict[int | str, dict[str, Any]]:
@@ -54,9 +55,21 @@ async def conflict(request: Request, exc: Exception) -> Response:
     return problem_response(409, detail=str(exc), instance=request.url.path)
 
 
+async def invalid_input(request: Request, exc: Exception) -> Response:
+    """Render input that breaks a business rule as a problem response."""
+    return problem_response(422, detail=str(exc), instance=request.url.path)
+
+
+async def bad_gateway(request: Request, exc: Exception) -> Response:
+    """Render an upstream provider failure as a problem response."""
+    return problem_response(502, detail=str(exc), instance=request.url.path)
+
+
 def register_error_handlers(application: FastAPI) -> None:
     """Render HTTP, validation and use-case errors as RFC 9457 problem details."""
     application.add_exception_handler(HTTPException, http_error)
     application.add_exception_handler(RequestValidationError, validation_error)
     application.add_exception_handler(NotFoundError, not_found)
     application.add_exception_handler(ConflictError, conflict)
+    application.add_exception_handler(InvalidInputError, invalid_input)
+    application.add_exception_handler(TranslationUnavailableError, bad_gateway)

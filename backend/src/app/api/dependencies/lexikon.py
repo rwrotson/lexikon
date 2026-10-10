@@ -1,0 +1,38 @@
+from collections.abc import AsyncIterator
+from typing import Annotated, Protocol
+
+from fastapi import Depends
+
+from app.api.dependencies.container import get_container
+from app.api.dependencies.storage import Storage, acquire
+from app.container import AppContainer
+from app.infra.storage.base import POSTGRES_ORM
+from app.services.accounts import AccountsUnitOfWork
+from app.services.translation import TranslationProvider
+from app.services.words import WordsUnitOfWork
+
+
+class LexikonUnitOfWork(AccountsUnitOfWork, WordsUnitOfWork, Protocol):
+    """Expose every repository in one request-scoped transaction."""
+
+
+async def get_unit_of_work(storage: Storage) -> AsyncIterator[LexikonUnitOfWork]:
+    """Yield a unit of work backed by a request-scoped ORM session."""
+    factory = await acquire(storage, POSTGRES_ORM)
+    from app.infra.storage.repositories import PostgresUnitOfWork  # noqa: PLC0415 - optional extra
+
+    async with factory() as session:
+        yield PostgresUnitOfWork(session)
+
+
+def get_translator(
+    container: Annotated[AppContainer, Depends(get_container)],
+) -> TranslationProvider:
+    """Return the translation provider created during lifespan."""
+    return container.translator
+
+
+# The function scope closes the session before the response is sent; the dependency is cached
+# per request, so authentication and the route share one session.
+UnitOfWork = Annotated[LexikonUnitOfWork, Depends(get_unit_of_work, scope="function")]
+Translator = Annotated[TranslationProvider, Depends(get_translator)]

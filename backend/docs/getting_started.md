@@ -32,4 +32,4 @@ Tests run in random order (pytest-randomly prints the seed; reproduce a failure 
 
 Put transport-independent business rules, types, and use cases in `src/app/services/`. Create a thin router under `src/app/api/v1/` with Pydantic request and response models, then include it in the versioned router in `src/app/api/v1/__init__.py`. If the use case needs storage, define its port beside the use case and wire an infrastructure adapter through `src/app/api/dependencies/`. Raise a service error such as `NotFoundError` for expected failures; the error handlers turn it into a problem response. See the [architecture guide](architecture.md) for the import rules and request flow.
 
-The `get_current_principal` dependency in `src/app/api/v1/auth.py` returns 401 until you implement authentication. Use it on protected routes only after defining a real identity provider and authorization rules.
+Protect a route with the `CurrentUser` dependency from `src/app/api/dependencies/auth.py`. It authenticates `Authorization: Bearer <token>` against the hashed API tokens and returns 401 with `WWW-Authenticate: Bearer` otherwise.
