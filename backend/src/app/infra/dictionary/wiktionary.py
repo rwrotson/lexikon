@@ -8,6 +8,7 @@ from urllib.parse import quote
 import httpx2
 
 from app.config import WiktionarySettings
+from app.infra.http import create_client
 from app.services.dictionary import DictionaryEntry, DictionaryUnavailableError, Lexeme, Sense
 
 logger = logging.getLogger(__name__)
@@ -150,10 +151,10 @@ class WiktionaryDictionaryProvider:
     @classmethod
     def from_settings(cls, settings: WiktionarySettings) -> WiktionaryDictionaryProvider:
         """Create a provider with its own connection pool."""
-        client = httpx2.AsyncClient(
-            base_url=settings.base_url,
-            headers={"User-Agent": settings.user_agent, "Accept": "application/json"},
-            timeout=settings.timeout,
+        client = create_client(
+            settings.base_url,
+            {"User-Agent": settings.user_agent, "Accept": "application/json"},
+            settings.timeout,
             follow_redirects=True,
         )
         return cls(client)

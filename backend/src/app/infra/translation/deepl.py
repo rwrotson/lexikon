@@ -3,6 +3,7 @@ import logging
 import httpx2
 
 from app.config import DeepLSettings
+from app.infra.http import create_client
 from app.services.translation import TranslationRequest, TranslationUnavailableError
 
 logger = logging.getLogger(__name__)
@@ -46,10 +47,8 @@ class DeepLTranslationProvider:
     def from_settings(cls, settings: DeepLSettings) -> DeepLTranslationProvider:
         """Create a provider with its own connection pool."""
         key = settings.api_key.get_secret_value()
-        client = httpx2.AsyncClient(
-            base_url=api_url(settings),
-            headers={"Authorization": f"DeepL-Auth-Key {key}"},
-            timeout=settings.timeout,
+        client = create_client(
+            api_url(settings), {"Authorization": f"DeepL-Auth-Key {key}"}, settings.timeout
         )
         return cls(client)
 

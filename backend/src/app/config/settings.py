@@ -65,7 +65,7 @@ class DeepLSettings(BaseModel):
     base_url: str | None = Field(
         default=None, description="API URL; chosen from the key type when unset"
     )
-    timeout: float = Field(default=5.0, gt=0, description="Seconds per translation request")
+    timeout: float = Field(default=10.0, gt=0, description="Seconds per translation request")
 
 
 class WiktionarySettings(BaseModel):
@@ -78,7 +78,7 @@ class WiktionarySettings(BaseModel):
     base_url: str = Field(
         default="https://en.wiktionary.org", description="Wiktionary with the definition API"
     )
-    timeout: float = Field(default=5.0, gt=0, description="Seconds per dictionary request")
+    timeout: float = Field(default=10.0, gt=0, description="Seconds per dictionary request")
 
 
 class Settings(BaseSettings):
