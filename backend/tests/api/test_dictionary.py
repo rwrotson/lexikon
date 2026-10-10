@@ -54,6 +54,7 @@ def test_lookup_returns_entry(api: TestClient, dictionary: FakeDictionary) -> No
             }
         ],
         "source_url": None,
+        "synonyms": [],
     }
     assert dictionary.requests == [("Haus", "de")]
 

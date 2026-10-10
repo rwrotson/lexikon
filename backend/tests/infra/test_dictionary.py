@@ -166,12 +166,15 @@ async def test_page_without_language_section_is_missing() -> None:
 
 
 async def test_lexemes_and_senses_are_capped() -> None:
-    lexeme = {
-        "partOfSpeech": "Noun",
-        "language": "German",
-        "definitions": [{"definition": f"sense {n}"} for n in range(9)],
-    }
-    dictionary, _ = provider({"Haus": {"de": [lexeme] * 6}})
+    lexemes = [
+        {
+            "partOfSpeech": f"Part {part}",
+            "language": "German",
+            "definitions": [{"definition": f"sense {n}"} for n in range(9)],
+        }
+        for part in range(6)
+    ]
+    dictionary, _ = provider({"Haus": {"de": lexemes}})
 
     entry = await dictionary.lookup("Haus", "de")
 
@@ -238,3 +241,115 @@ def test_factory_does_not_hide_other_import_errors(monkeypatch: pytest.MonkeyPat
 
     with pytest.raises(ModuleNotFoundError):
         create_dictionary(WiktionarySettings(user_agent="Lexikon"))
+
+
+def test_synonym_of_is_a_plain_sense() -> None:
+    html = (
+        '<span class="form-of-definition use-with-mention">Synonym of '
+        '<span class="form-of-definition-link"><a href="/wiki/language_arts">language arts</a>'
+        "</span></span>"
+    )
+
+    definition = parse_definition(html)
+
+    assert (definition.text, definition.lemma, definition.is_form_of) == (
+        "Synonym of language arts",
+        None,
+        False,
+    )
+
+
+class FailingSynonyms:
+    async def synonyms(self, word: str, language: str) -> tuple[str, ...]:
+        raise httpx2.ConnectError("refused")
+
+
+class RecordingSynonyms:
+    def __init__(self) -> None:
+        self.words: list[tuple[str, str]] = []
+
+    async def synonyms(self, word: str, language: str) -> tuple[str, ...]:
+        self.words.append((word, language))
+        return ("Gebäude",)
+
+
+async def test_synonyms_come_from_the_lemma_page() -> None:
+    synonyms = RecordingSynonyms()
+    pages = {"Häuser": HAEUSER_PAGE, "Haus": HAUS_PAGE}
+    dictionary = WiktionaryDictionaryProvider(provider(pages)[0]._client, synonyms)
+
+    entry = await dictionary.lookup("Häuser", "de")
+
+    assert entry is not None
+    assert entry.synonyms == ("Gebäude",)
+    assert synonyms.words == [("Haus", "de")]
+
+
+async def test_synonym_failure_keeps_the_entry() -> None:
+    dictionary = WiktionaryDictionaryProvider(
+        provider({"Haus": HAUS_PAGE})[0]._client, FailingSynonyms()
+    )
+
+    entry = await dictionary.lookup("Haus", "de")
+
+    assert entry is not None
+    assert entry.synonyms == ()
+    assert entry.lexemes == HAUS_LEXEMES
+
+
+async def test_factory_closes_every_client() -> None:
+    dictionary = create_dictionary(WiktionarySettings(user_agent="Lexikon"))
+    assert isinstance(dictionary, WiktionaryDictionaryProvider)
+
+    await dictionary.close()
+
+    assert all(client.is_closed for client in (dictionary._client, *dictionary._extra_clients))
+
+
+def test_parse_definition_skips_inline_styles() -> None:
+    html = 'a result. <style data-mw="x">.mw-parser-output .defdate{font-size:smaller}</style>'
+
+    assert parse_definition(html).text == "a result."
+
+
+async def test_word_with_own_meanings_merges_parts_of_speech_and_keeps_form_line() -> None:
+    plural = HAEUSER_PLURAL.replace("Haus", "mean").replace("nominative", "")
+    means = {
+        "en": [
+            {
+                "partOfSpeech": "Noun",
+                "language": "English",
+                "definitions": [{"definition": plural}],
+            },
+            {
+                "partOfSpeech": "Noun",
+                "language": "English",
+                "definitions": [{"definition": "a way"}],
+            },
+            {
+                "partOfSpeech": "Noun",
+                "language": "English",
+                "definitions": [{"definition": "wealth"}],
+            },
+            {
+                "partOfSpeech": "Verb",
+                "language": "English",
+                "definitions": [{"definition": "x of y"}],
+            },
+        ]
+    }
+    dictionary, requested = provider({"means": means})
+
+    entry = await dictionary.lookup("means", "en")
+
+    assert entry == DictionaryEntry(
+        headword="means",
+        lexemes=(
+            Lexeme("Noun", (Sense("a way"), Sense("wealth"))),
+            Lexeme("Verb", (Sense("x of y"),)),
+        ),
+        lemma="mean",
+        form_of="plural of mean",
+        source_url=f"{BASE_URL}/wiki/means#English",
+    )
+    assert requested == ["means"]

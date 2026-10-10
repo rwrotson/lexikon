@@ -78,6 +78,7 @@ ENTRY = {
     "form_of": "plural of Haus",
     "lexemes": [LEXEME],
     "source_url": "https://en.wiktionary.org/wiki/Haus#German",
+    "synonyms": ["Gebäude"],
 }
 
 
@@ -110,6 +111,17 @@ def test_invalid_entry_is_422(api: TestClient, entry: dict[str, object]) -> None
     )
 
     assert response.status_code == 422
+
+
+def test_entry_without_synonyms_defaults_to_empty(api: TestClient) -> None:
+    entry = {key: value for key, value in ENTRY.items() if key != "synonyms"}
+
+    response = api.post(
+        "/api/v1/words",
+        json={"text": "Häuser", "language": "de", "translation": "дома", "entry": entry},
+    )
+
+    assert response.json()["entry"]["synonyms"] == []
 
 
 def test_duplicate_word_is_409_problem(api: TestClient) -> None:

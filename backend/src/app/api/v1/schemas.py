@@ -38,13 +38,16 @@ class Lexeme(BaseModel):
 
 
 class DictionaryEntry(BaseModel):
-    """Dictionary form, parts of speech and meanings of a word."""
+    """Dictionary form, parts of speech, meanings and synonyms of a word."""
 
     headword: str = Field(min_length=1, max_length=200)
     lemma: str | None = Field(default=None, max_length=200)
     form_of: str | None = Field(default=None, max_length=1000)
     lexemes: list[Lexeme] = Field(max_length=10)
     source_url: str | None = Field(default=None, max_length=2048)
+    synonyms: list[Annotated[str, Field(min_length=1, max_length=200)]] = Field(
+        default=[], max_length=30
+    )
 
     @classmethod
     def from_entry(cls, entry: dictionary.DictionaryEntry) -> DictionaryEntry:
@@ -64,6 +67,7 @@ class DictionaryEntry(BaseModel):
                 for lexeme in entry.lexemes
             ],
             source_url=entry.source_url,
+            synonyms=list(entry.synonyms),
         )
 
     def to_entry(self) -> dictionary.DictionaryEntry:
@@ -83,4 +87,5 @@ class DictionaryEntry(BaseModel):
                 for lexeme in self.lexemes
             ),
             source_url=self.source_url,
+            synonyms=tuple(self.synonyms),
         )

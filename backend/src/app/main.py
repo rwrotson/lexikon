@@ -22,6 +22,7 @@ from app.core.logging import configure_logging
 from app.core.middleware import RequestMiddleware
 from app.core.telemetry import configure_tracing
 from app.infra.dictionary.factory import create_dictionary
+from app.infra.security.passwords import Argon2PasswordHasher
 from app.infra.storage.base import StorageManager
 from app.infra.translation.factory import create_translator
 
@@ -68,6 +69,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                         storage=storage,
                         translator=translator,
                         dictionary=dictionary,
+                        passwords=Argon2PasswordHasher(),
                     )
                 }
         finally:

@@ -5,6 +5,9 @@ import SwiftUI
 /// Owns the floating panel where a captured word is reviewed before saving.
 @MainActor
 final class CaptureController {
+    private static let sizeKey = "CapturePanelSize"
+    private static let defaultSize = NSSize(width: 520, height: 720)
+
     private unowned let model: AppModel
     private var panel: NSPanel?
 
@@ -15,12 +18,16 @@ final class CaptureController {
     func present(_ captured: CapturedWord) {
         panel?.close()
         let viewModel = CaptureViewModel(captured: captured, model: model) { [weak self] in
+            if let size = self?.panel?.frame.size {
+                UserDefaults.standard.set(NSStringFromSize(size), forKey: Self.sizeKey)
+            }
             self?.panel?.close()
             self?.panel = nil
         }
+        let size = UserDefaults.standard.string(forKey: Self.sizeKey).map(NSSizeFromString) ?? Self.defaultSize
         let panel = NSPanel(
-            contentRect: NSRect(x: 0, y: 0, width: 440, height: 520),
-            styleMask: [.titled, .closable, .fullSizeContentView],
+            contentRect: NSRect(origin: .zero, size: size),
+            styleMask: [.titled, .closable, .resizable, .fullSizeContentView],
             backing: .buffered,
             defer: false
         )
@@ -30,7 +37,11 @@ final class CaptureController {
         panel.hidesOnDeactivate = false  // NSPanel hides when Lexikon loses focus by default.
         panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]  // Also over full-screen apps such as Books.
         panel.isReleasedWhenClosed = false
-        panel.contentView = NSHostingView(rootView: CaptureView(viewModel: viewModel))
+        panel.minSize = NSSize(width: 440, height: 480)
+        let hostingView = NSHostingView(rootView: CaptureView(viewModel: viewModel))
+        hostingView.sizingOptions = []  // The user resizes the panel; SwiftUI does not dictate its size.
+        panel.contentView = hostingView
+        panel.setContentSize(size)
         panel.center()
         self.panel = panel
         NSApp.activate()
@@ -47,10 +58,12 @@ final class CaptureViewModel: ObservableObject {
     @Published var translation = ""
     @Published var context: String
     @Published private(set) var isTranslating = false
+    @Published private(set) var translationError: String?
     @Published private(set) var entry: DictionaryEntry?
     @Published private(set) var isLookingUp = false
     /// Why there is no entry; shown quietly because saving works without one.
     @Published private(set) var entryNote: String?
+    @Published private(set) var entryFailed = false
     @Published private(set) var isSaving = false
     @Published private(set) var error: String?
 
@@ -62,6 +75,10 @@ final class CaptureViewModel: ObservableObject {
     private var suggested = ""
     private var translationTask: Task<Void, Never>?
     private var entryTask: Task<Void, Never>?
+    private var editTask: Task<Void, Never>?
+    private var wordEdited = false
+    /// The lemma the panel put into the word field, so that change is not treated as an edit.
+    private var appliedLemma: String?
 
     init(captured: CapturedWord, model: AppModel, close: @escaping () -> Void) {
         text = captured.text
@@ -94,6 +111,7 @@ final class CaptureViewModel: ObservableObject {
         guard translation.isEmpty || translation == suggested else { return }
         translationTask?.cancel()
         isTranslating = true
+        translationError = nil
         let (text, language, context) = (text, language, context)
         let native = model.config.nativeLanguage
         let translator = model.translator
@@ -108,7 +126,8 @@ final class CaptureViewModel: ObservableObject {
                 translation = result
             } catch is CancellationError {
             } catch {
-                self.error = "Translation: \(error.localizedDescription)"
+                guard !Task.isCancelled else { return }
+                translationError = error.localizedDescription
             }
         }
     }
@@ -118,6 +137,7 @@ final class CaptureViewModel: ObservableObject {
         entryTask?.cancel()
         entry = nil
         entryNote = nil
+        entryFailed = false
         isLookingUp = true
         let (text, language) = (text.trimmingCharacters(in: .whitespacesAndNewlines), language)
         let dictionary = model.dictionary
@@ -127,13 +147,40 @@ final class CaptureViewModel: ObservableObject {
                 guard !Task.isCancelled else { return }
                 entry = result
                 entryNote = result == nil ? "No dictionary entry." : nil
+                if let lemma = result?.lemma { applyLemma(lemma) }
             } catch is CancellationError {
                 return
             } catch {
                 guard !Task.isCancelled else { return }
-                entryNote = "Dictionary: \(error.localizedDescription)"
+                entryNote = error.localizedDescription
+                entryFailed = true
             }
             isLookingUp = false
+        }
+    }
+
+    /// Saves the dictionary form ("quotation" for "quotations") unless the user has edited the word.
+    private func applyLemma(_ lemma: String) {
+        guard !wordEdited, lemma != text else { return }
+        appliedLemma = lemma
+        text = lemma
+        requestTranslation()
+    }
+
+    /// Refreshes the translation and the entry shortly after the user stops typing.
+    func textChanged() {
+        if let appliedLemma, text == appliedLemma {
+            self.appliedLemma = nil
+            return
+        }
+        appliedLemma = nil
+        wordEdited = true
+        editTask?.cancel()
+        editTask = Task {
+            try? await Task.sleep(for: .milliseconds(600))
+            guard !Task.isCancelled, !text.trimmingCharacters(in: .whitespaces).isEmpty else { return }
+            requestTranslation()
+            requestEntry()
         }
     }
 
@@ -164,6 +211,7 @@ final class CaptureViewModel: ObservableObject {
     func cancel() {
         translationTask?.cancel()
         entryTask?.cancel()
+        editTask?.cancel()
         close()
     }
 }
@@ -172,8 +220,27 @@ struct CaptureView: View {
     @ObservedObject var viewModel: CaptureViewModel
 
     var body: some View {
+        VStack(spacing: 0) {
+            form
+            Divider()
+            // Outside the scrolling form, so the buttons stay visible with a long dictionary entry.
+            HStack {
+                Spacer()
+                Button("Cancel", role: .cancel) { viewModel.cancel() }
+                    .keyboardShortcut(.cancelAction)
+                Button("Save") { viewModel.save() }
+                    .keyboardShortcut(.defaultAction)
+                    .disabled(viewModel.isSaving || viewModel.text.isEmpty || viewModel.translation.isEmpty)
+            }
+            .padding(12)
+        }
+        .frame(minWidth: 440, maxWidth: .infinity, minHeight: 480, maxHeight: .infinity)
+    }
+
+    private var form: some View {
         Form {
             TextField("Word", text: $viewModel.text)
+                .onChange(of: viewModel.text) { viewModel.textChanged() }
             Picker("Language", selection: $viewModel.language) {
                 ForEach(viewModel.languages) { Text($0.name).tag($0.code) }
             }
@@ -188,11 +255,24 @@ struct CaptureView: View {
                 TextField("Translation", text: $viewModel.translation)
                 if viewModel.isTranslating { ProgressView().controlSize(.small) }
             }
+            if let error = viewModel.translationError {
+                RetryNote(message: "Translation: \(error)") { viewModel.requestTranslation() }
+            }
             DictionarySection(
-                entry: viewModel.entry, isLookingUp: viewModel.isLookingUp, note: viewModel.entryNote
+                entry: viewModel.entry,
+                isLookingUp: viewModel.isLookingUp,
+                note: viewModel.entryNote,
+                retry: viewModel.entryFailed ? { viewModel.requestEntry() } : nil
             )
+            if let synonyms = viewModel.entry?.synonyms, !synonyms.isEmpty {
+                Section("Synonyms") {
+                    Text(synonyms.joined(separator: ", "))
+                        .textSelection(.enabled)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                }
+            }
             TextField("Context", text: $viewModel.context, axis: .vertical)
-                .lineLimit(2...4)
+                .lineLimit(2...6)
             if let app = viewModel.sourceApp {
                 LabeledContent("Source", value: viewModel.sourceURL?.absoluteString ?? app)
                     .lineLimit(1)
@@ -201,17 +281,8 @@ struct CaptureView: View {
             if let error = viewModel.error {
                 Text(error).foregroundStyle(.red)
             }
-            HStack {
-                Spacer()
-                Button("Cancel", role: .cancel) { viewModel.cancel() }
-                    .keyboardShortcut(.cancelAction)
-                Button("Save") { viewModel.save() }
-                    .keyboardShortcut(.defaultAction)
-                    .disabled(viewModel.isSaving || viewModel.text.isEmpty || viewModel.translation.isEmpty)
-            }
         }
         .formStyle(.grouped)
-        .frame(width: 440)
     }
 }
 
@@ -220,22 +291,44 @@ struct DictionarySection: View {
     let entry: DictionaryEntry?
     let isLookingUp: Bool
     let note: String?
+    let retry: (() -> Void)?
 
     var body: some View {
-        LabeledContent("Dictionary") {
+        Section("Dictionary") {
             if let entry {
                 EntryView(entry: entry)
             } else if isLookingUp {
                 ProgressView().controlSize(.small)
             } else if let note {
-                Text(note).font(.caption).foregroundStyle(.secondary)
+                if let retry {
+                    RetryNote(message: "Dictionary: \(note)", retry: retry)
+                } else {
+                    Text(note).font(.caption).foregroundStyle(.secondary)
+                }
             }
         }
     }
 }
 
+/// A failed request's message with a button to send it again.
+private struct RetryNote: View {
+    let message: String
+    let retry: () -> Void
+
+    var body: some View {
+        HStack {
+            Text(message).font(.caption).foregroundStyle(.secondary)
+            Spacer()
+            Button("Retry", action: retry).controlSize(.small)
+        }
+    }
+}
+
 private struct EntryView: View {
+    private static let maxHeight: CGFloat = 320
+
     let entry: DictionaryEntry
+    @State private var contentHeight: CGFloat = 0
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
@@ -255,9 +348,10 @@ private struct EntryView: View {
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .textSelection(.enabled)
+                .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { contentHeight = $0 }
             }
-            .frame(maxHeight: 180)
-            .fixedSize(horizontal: false, vertical: true)
+            // A ScrollView has no height of its own; size it to the content up to the cap.
+            .frame(height: min(contentHeight, Self.maxHeight))
             if let url = entry.sourceURL {
                 Link("Wiktionary", destination: url).font(.caption)
             }

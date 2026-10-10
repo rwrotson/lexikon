@@ -20,6 +20,7 @@ uv run poe db-up                     # PostgreSQL in Docker on 127.0.0.1:5433 (l
 uv run poe migrate
 uv run lexikon-admin create-user EMAIL --native-language ru
 uv run lexikon-admin create-token EMAIL --name macbook   # token printed once; goes into the macOS config
+uv run lexikon-admin set-password EMAIL                   # web interface login (prompts twice)
 uv run poe check                     # fmt-check, lint, import contracts, mypy, tests with 95% coverage
 uv run pytest tests/api/test_app.py::test_name --no-cov
 APP_POSTGRES_ORM__DSN=postgresql+psycopg://lexikon:lexikon@localhost:5433/lexikon_test uv run poe test-integration
@@ -44,7 +45,7 @@ make context-menu                    # keep Services items out of the "Services"
 ## Accessibility: selection, sentence, source app
 
 - TCC keys the Accessibility permission to the code signature's designated requirement. Ad-hoc signatures change with every build, so the permission silently stopped applying after each `make install`. `make bundle` signs with the `Lexikon Local Signing` certificate from `make signing-identity` when it exists (untrusted is fine for codesign), and the requirement stays `identifier … and certificate leaf = H"…"`.
-- Text fields expose `AXValue` + `AXSelectedTextRange`. Web pages do not (Chrome's `AXWebArea` value is empty), so the sentence comes from text markers: `AXSelectedTextMarkerRange` → `AXParagraphTextMarkerRangeForTextMarker` → `AXStringForTextMarkerRange`, split by `SentenceExtractor` because Chrome's `AXSentenceTextMarkerRangeForTextMarker` cuts sentences short.
+- Text fields expose `AXValue` + `AXSelectedTextRange`. Web pages do not (Chrome's `AXWebArea` value is empty), so the sentence comes from text markers: `AXSelectedTextMarkerRange` → `AXParagraphTextMarkerRangeForTextMarker` → `AXStringForTextMarkerRange`, split by `SentenceExtractor` because Chrome's `AXSentenceTextMarkerRangeForTextMarker` cuts sentences short. Chrome also ends the paragraph range at every link, so adjacent ranges are joined (`AXNext`/`AXPreviousTextMarkerForTextMarker`) until a line break.
 - Chromium builds its tree only after `AXEnhancedUserInterface = true` on the app element (`AXManualAccessibility` is Electron-only and Chrome rejects it). The set call returns kAXErrorNotImplemented but takes effect, and the tree appears asynchronously, so the app sets it at launch and whenever a browser activates.
 - After a Services request Lexikon is frontmost (it is activated), while the menu bar stays with the source app; `SourceAppResolver` therefore tries the focused element's process, the frontmost app, then the menu bar owner, never Lexikon itself. Context is read from the source app's own focused element, not the system-wide one.
 - Debug logs: `log stream --level debug --predicate 'subsystem == "dev.rwrotson.lexikon"'`.

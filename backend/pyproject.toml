@@ -23,6 +23,7 @@ dependencies = [
     "opentelemetry-sdk>=1.45.1",
     "opentelemetry-exporter-otlp-proto-http>=1.45.1",
     "opentelemetry-instrumentation-fastapi>=0.66b1",
+    "argon2-cffi>=25.1.0",
 ]
 
 [project.scripts]
@@ -220,8 +221,8 @@ type = "forbidden"
 source_modules = ["app.services"]
 forbidden_modules = [
     "fastapi", "starlette", "pydantic_settings", "sqlalchemy", "psycopg", "psycopg_pool",
-    "redis", "pymongo", "clickhouse_connect", "httpx2", "app.api", "app.infra", "app.core",
-    "app.config",
+    "redis", "pymongo", "clickhouse_connect", "httpx2", "argon2", "app.api", "app.infra",
+    "app.core", "app.config",
 ]
 
 [[tool.importlinter.contracts]]

@@ -11,6 +11,7 @@ uv run poe db-up                   # PostgreSQL in Docker; also creates lexikon_
 uv run poe migrate
 uv run lexikon-admin create-user you@example.com --native-language ru
 uv run lexikon-admin create-token you@example.com --name macbook   # prints the token once
+uv run lexikon-admin set-password you@example.com                  # web interface login
 uv run poe serve
 ```
 
@@ -26,6 +27,14 @@ curl -H "Authorization: Bearer $TOKEN" 'http://127.0.0.1:8000/api/v1/words?limit
 ```
 
 `lexikon-admin list-users` lists accounts. Tokens are stored as SHA-256 hashes, so a lost token cannot be shown again; issue a new one.
+
+The web interface signs in with the email and the password from `set-password` (at least 10 characters, stored as an Argon2id hash). `POST /api/v1/auth/login` sets the `lexikon_session` cookie (HttpOnly, SameSite=Lax, path `/api`, 30 days; `Secure` in production or with `APP_SESSION_COOKIE_SECURE=true`). Every route accepts either the cookie or a bearer token. Writes authenticated by the cookie must send an `Origin` header that matches `Host`, which browsers do; the web interface and the API therefore share one origin, with the dev server or the reverse proxy forwarding `/api`.
+
+```bash
+curl -c cookies.txt -H 'Content-Type: application/json' \
+  -d '{"email":"you@example.com","password":"..."}' http://127.0.0.1:8000/api/v1/auth/login
+curl -b cookies.txt http://127.0.0.1:8000/api/v1/auth/me
+```
 
 ### Everything in Docker
 
@@ -43,7 +52,7 @@ The dev `api` and `migrate` services reach PostgreSQL as `postgres:5432` inside 
 
 ### Dictionary entries
 
-`POST /api/v1/dictionary/lookup` with `{"text": "Häuser", "language": "de"}` returns the dictionary form, parts of speech, definitions and examples; 404 means the dictionary has no entry. Without configuration a local stub answers. Install the `wiktionary` extra and set `APP_WIKTIONARY__USER_AGENT` to a User-Agent with contact details (Wikimedia's API policy requires one) to use English Wiktionary's definition API. Definitions are in English. An inflected form such as `Häuser` returns the lemma's entry (`Haus`) with `lemma` and `form_of` set. The macOS app saves the entry with the word in `words.entry`.
+`POST /api/v1/dictionary/lookup` with `{"text": "Häuser", "language": "de"}` returns the dictionary form, parts of speech, definitions and examples; 404 means the dictionary has no entry. Without configuration a local stub answers. Install the `wiktionary` extra and set `APP_WIKTIONARY__USER_AGENT` to a User-Agent with contact details (Wikimedia's API policy requires one) to use English Wiktionary's definition API. Definitions are in English. An inflected form such as `Häuser` returns the lemma's entry (`Haus`) with `lemma` and `form_of` set; only definitions that link grammatical terms to Wiktionary's glossary count as inflections, so "synonym of" does not. `synonyms` come from Datamuse (English, no key) or the Wiktionary page (other languages); a synonym failure leaves the list empty. The macOS app saves the entry with the word in `words.entry`.
 
 ## Quality checks
 

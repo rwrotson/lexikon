@@ -3,7 +3,12 @@ from unittest.mock import AsyncMock, MagicMock
 import pytest
 from fastapi import HTTPException
 
-from app.api.dependencies.lexikon import get_dictionary, get_translator, get_unit_of_work
+from app.api.dependencies.lexikon import (
+    get_dictionary,
+    get_password_hasher,
+    get_translator,
+    get_unit_of_work,
+)
 from app.api.dependencies.storage import (
     get_clickhouse,
     get_mongodb,
@@ -17,7 +22,7 @@ from app.infra.dictionary.stub import StubDictionaryProvider
 from app.infra.storage.base import StorageHandle, StorageManager
 from app.infra.storage.repositories import PostgresUnitOfWork
 from app.infra.translation.stub import StubTranslationProvider
-from tests.fakes import make_handle
+from tests.fakes import FakePasswordHasher, make_handle
 
 
 async def test_unconfigured_storage_returns_503() -> None:
@@ -81,11 +86,14 @@ async def test_unit_of_work_dependency_wraps_a_session() -> None:
 def test_provider_dependencies_return_lifespan_providers() -> None:
     translator = StubTranslationProvider()
     dictionary = StubDictionaryProvider()
+    passwords = FakePasswordHasher()
     container = AppContainer(
         settings=Settings(environment="test"),
         storage=StorageManager(),
         translator=translator,
         dictionary=dictionary,
+        passwords=passwords,
     )
     assert get_translator(container) is translator
     assert get_dictionary(container) is dictionary
+    assert get_password_hasher(container) is passwords

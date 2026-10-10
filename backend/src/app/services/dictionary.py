@@ -22,13 +22,14 @@ class Lexeme:
 
 @dataclass(frozen=True, slots=True)
 class DictionaryEntry:
-    """Describe a word as a dictionary does: dictionary form, parts of speech and meanings."""
+    """Describe a word as a dictionary does: lemma, parts of speech, meanings, synonyms."""
 
     headword: str
     lexemes: tuple[Lexeme, ...]
     lemma: str | None = None
     form_of: str | None = None
     source_url: str | None = None
+    synonyms: tuple[str, ...] = ()
 
 
 class DictionaryUnavailableError(ServiceError):

@@ -1,18 +1,27 @@
 import argparse
 import asyncio
+import getpass
 import sys
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from typing import TextIO
 
 from app.config import load_settings
+from app.infra.security.passwords import Argon2PasswordHasher
 from app.infra.storage.base import (
     POSTGRES_ORM,
     StorageManager,
     StorageNotConfiguredError,
     StorageUnavailableError,
 )
-from app.services.accounts import AccountsUnitOfWork, create_user, issue_token, list_users
-from app.services.errors import ServiceError
+from app.services.accounts import (
+    AccountsUnitOfWork,
+    PasswordHasher,
+    create_user,
+    issue_token,
+    list_users,
+    set_password,
+)
+from app.services.errors import InvalidInputError, ServiceError
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -28,11 +37,28 @@ def build_parser() -> argparse.ArgumentParser:
     token.add_argument("email")
     token.add_argument("--name", default="default", help="label such as the device name")
 
+    password = commands.add_parser("set-password", help="set the web interface password")
+    password.add_argument("email")
+
     commands.add_parser("list-users", help="list users")
     return parser
 
 
-async def run(args: argparse.Namespace, unit_of_work: AccountsUnitOfWork, out: TextIO) -> None:
+def prompt_password() -> str:
+    """Ask for a new password twice without echoing it."""
+    password = getpass.getpass("New password: ")
+    if getpass.getpass("Repeat password: ") != password:
+        raise InvalidInputError("Passwords do not match")
+    return password
+
+
+async def run(
+    args: argparse.Namespace,
+    unit_of_work: AccountsUnitOfWork,
+    out: TextIO,
+    passwords: PasswordHasher | None = None,
+    read_password: Callable[[], str] = prompt_password,
+) -> None:
     """Execute one parsed command."""
     match args.command:
         case "create-user":
@@ -42,6 +68,10 @@ async def run(args: argparse.Namespace, unit_of_work: AccountsUnitOfWork, out: T
             issued = await issue_token(args.email, args.name, unit_of_work)
             out.write(f"Token '{issued.token.name}' for {args.email} (shown only once):\n")
             out.write(f"{issued.secret}\n")
+        case "set-password":
+            hasher = passwords or Argon2PasswordHasher()
+            await set_password(args.email, read_password(), hasher, unit_of_work)
+            out.write(f"Password set for {args.email}\n")
         case _:
             for user in await list_users(unit_of_work):
                 created = user.created_at.date().isoformat()

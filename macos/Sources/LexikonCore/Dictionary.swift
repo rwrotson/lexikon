@@ -27,28 +27,46 @@ public struct Lexeme: Codable, Equatable, Sendable {
     }
 }
 
-/// Dictionary form, parts of speech and meanings of a word; for an inflected form it describes the lemma.
+/// Dictionary form, parts of speech, meanings and synonyms of a word; for an inflected form it describes the lemma.
 public struct DictionaryEntry: Codable, Equatable, Sendable {
     public var headword: String
     public var lemma: String?
     public var formOf: String?
     public var lexemes: [Lexeme]
     public var sourceURL: URL?
+    public var synonyms: [String]
 
     enum CodingKeys: String, CodingKey {
-        case headword, lemma, lexemes
+        case headword, lemma, lexemes, synonyms
         case formOf = "form_of"
         case sourceURL = "source_url"
     }
 
     public init(
-        headword: String, lemma: String? = nil, formOf: String? = nil, lexemes: [Lexeme], sourceURL: URL? = nil
+        headword: String,
+        lemma: String? = nil,
+        formOf: String? = nil,
+        lexemes: [Lexeme],
+        sourceURL: URL? = nil,
+        synonyms: [String] = []
     ) {
         self.headword = headword
         self.lemma = lemma
         self.formOf = formOf
         self.lexemes = lexemes
         self.sourceURL = sourceURL
+        self.synonyms = synonyms
+    }
+
+    /// Entries saved before synonyms existed have no `synonyms` key.
+    public init(from decoder: any Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        headword = try container.decode(String.self, forKey: .headword)
+        lemma = try container.decodeIfPresent(String.self, forKey: .lemma)
+        formOf = try container.decodeIfPresent(String.self, forKey: .formOf)
+        lexemes = try container.decode([Lexeme].self, forKey: .lexemes)
+        sourceURL = try container.decodeIfPresent(URL.self, forKey: .sourceURL)
+        synonyms = try container.decodeIfPresent([String].self, forKey: .synonyms) ?? []
     }
 }
 
@@ -69,6 +87,10 @@ public struct StubDictionaryProvider: DictionaryProvider {
     public func lookup(text: String, language: String) async throws -> DictionaryEntry? {
         try await Task.sleep(for: delay)
         let sense = Sense(definition: "«\(text)» [\(language)]", examples: ["An example with «\(text)»."])
-        return DictionaryEntry(headword: text, lexemes: [Lexeme(partOfSpeech: "Stub", senses: [sense])])
+        return DictionaryEntry(
+            headword: text,
+            lexemes: [Lexeme(partOfSpeech: "Stub", senses: [sense])],
+            synonyms: ["«\(text)» synonym 1", "«\(text)» synonym 2"]
+        )
     }
 }

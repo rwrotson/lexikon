@@ -23,8 +23,9 @@ Alternatives considered: SQLite needs a new storage backend in the template, a w
 
 ### Draft schema
 
-- `users(id, email, native_language, created_at)` — `native_language` fills `words.native_language`, since the client does not send it.
+- `users(id, email, native_language, created_at, password_hash)` — `native_language` fills `words.native_language`, since the client does not send it. `password_hash` (Argon2id, nullable) is set with `lexikon-admin set-password` for the web interface.
 - `api_tokens(id, user_id, token_hash, name, created_at, last_used_at)` — the macOS app authenticates with one of these.
+- `web_sessions(id, user_id, token_hash, created_at, expires_at, last_used_at)` — browser sessions behind the `lexikon_session` cookie; they expire 30 days after login.
 - `words(id, user_id, language, text, translation, native_language, context, source_app, source_url, entry, created_at, updated_at, due_at, interval_days, ease, repetitions)`, unique on `(user_id, language, lower(text))`, index on `(user_id, due_at)`. `entry` is the JSONB dictionary entry shown at capture time.
 - `reviews(id, word_id, reviewed_at, exercise_type, grade)`.
 
@@ -32,18 +33,21 @@ The scheduling columns follow SM-2 and can be replaced by FSRS later.
 
 ## API contract used by the macOS app
 
-All requests send `Authorization: Bearer <token>`. JSON keys are snake_case; errors are RFC 9457 problem details, and the app shows their `detail`.
+The macOS app sends `Authorization: Bearer <token>`; the web interface uses the session cookie from `/auth/login`. Every route accepts either, so both clients share the same API. JSON keys are snake_case; errors are RFC 9457 problem details, and the app shows their `detail`.
 
 | Method and path | Request | Response |
 | --- | --- | --- |
+| `POST /api/v1/auth/login` | `{email, password}` | `200 User` and the `lexikon_session` cookie; `401` for wrong credentials |
+| `POST /api/v1/auth/logout` | — | `204`, session deleted and cookie cleared |
+| `GET /api/v1/auth/me` | — | `200 User` |
 | `POST /api/v1/translations/suggest` | `{text, source_language, target_language, context?}` | `200 {translation}` |
 | `POST /api/v1/dictionary/lookup` | `{text, language}` | `200 DictionaryEntry`; `404` when the dictionary has no entry |
 | `POST /api/v1/words` | `{text, language, translation, context?, source_app?, source_url?, entry?}` | `201 Word`; `409` when the word already exists in that language |
 | `GET /api/v1/words?limit=N` | — | `200 [Word]`, newest first |
 
-`DictionaryEntry` is `{headword, lemma?, form_of?, lexemes: [{part_of_speech, senses: [{definition, examples}]}], source_url?}`; for an inflected form such as `Häuser` it describes the lemma (`Haus`) and `form_of` names the form. Definitions come from English Wiktionary, so they are in English. `Word` is the request plus `id` and `created_at` (ISO 8601 UTC with whole seconds, for example `2026-01-01T12:04:05Z`, because Swift's `.iso8601` decoder rejects fractions). The client is `HTTPLexikonClient` in `macos/Sources/LexikonCore/Clients.swift`.
+`DictionaryEntry` is `{headword, lemma?, form_of?, lexemes: [{part_of_speech, senses: [{definition, examples}]}], source_url?, synonyms}`; for an inflected form such as `Häuser` it describes the lemma (`Haus`), `form_of` names the form, and the macOS app saves the lemma as the word. Definitions come from English Wiktionary, so they are in English. Synonyms come from Datamuse for English and from the Wiktionary page for other languages, where they are often missing. `Word` is the request plus `id` and `created_at` (ISO 8601 UTC with whole seconds, for example `2026-01-01T12:04:05Z`, because Swift's `.iso8601` decoder rejects fractions). The client is `HTTPLexikonClient` in `macos/Sources/LexikonCore/Clients.swift`.
 
-Other statuses: `401` without a valid token, `422` for invalid input (language codes look like `en` or `pt-BR`), `502` when the translation or dictionary provider fails, and `503` when PostgreSQL is not configured or reachable. `limit` is 1–200 and defaults to 20. Translation suggestions and dictionary entries come from local stubs unless DeepL and Wiktionary are configured.
+`User` is `{id, email, native_language, created_at}`. Other statuses: `401` without a valid token or session, `403` for a cookie-authenticated write whose `Origin` does not match the API's host, `422` for invalid input (language codes look like `en` or `pt-BR`), `502` when the translation or dictionary provider fails, and `503` when PostgreSQL is not configured or reachable. `limit` is 1–200 and defaults to 20. Translation suggestions and dictionary entries come from local stubs unless DeepL and Wiktionary are configured.
 
 ## Local development
 

@@ -1,5 +1,5 @@
 import logging
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from html.parser import HTMLParser
 from http import HTTPStatus
 from typing import Any
@@ -8,6 +8,13 @@ from urllib.parse import quote
 import httpx2
 
 from app.config import WiktionarySettings
+from app.infra.dictionary.synonyms import (
+    DATAMUSE_URL,
+    CombinedSynonyms,
+    DatamuseSynonyms,
+    SynonymSource,
+    WiktionarySynonyms,
+)
 from app.infra.http import create_client
 from app.services.dictionary import DictionaryEntry, DictionaryUnavailableError, Lexeme, Sense
 
@@ -18,6 +25,11 @@ MAX_SENSES = 5
 MAX_EXAMPLES = 2
 FORM_OF_CLASS = "form-of-definition"
 FORM_OF_LINK_CLASS = "form-of-definition-link"
+# Inflections ("plural of", "simple past of") link grammatical terms to the glossary; "synonym of"
+# and "alternative form of" use the same form-of markup without such links.
+GLOSSARY_LINK = "Appendix:Glossary"
+# Wiktionary inlines TemplateStyles CSS into definitions.
+HIDDEN_TAGS = frozenset({"style", "script"})
 
 
 @dataclass(slots=True)
@@ -37,10 +49,18 @@ class _DefinitionParser(HTMLParser):
         self.parts: list[str] = []
         self.lemma_parts: list[str] = []
         self.is_form_of = False
+        self.links_glossary = False
         self._lemma_depth = 0
+        self._hidden_depth = 0
 
-    def handle_starttag(self, _tag: str, attrs: list[tuple[str, str | None]]) -> None:
-        classes = (dict(attrs).get("class") or "").split()
+    def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
+        if tag in HIDDEN_TAGS:
+            self._hidden_depth += 1
+            return
+        attributes = dict(attrs)
+        classes = (attributes.get("class") or "").split()
+        if GLOSSARY_LINK in (attributes.get("href") or ""):
+            self.links_glossary = True
         if FORM_OF_CLASS in classes:
             self.is_form_of = True
         if self._lemma_depth:
@@ -48,11 +68,15 @@ class _DefinitionParser(HTMLParser):
         elif FORM_OF_LINK_CLASS in classes and not self.lemma_parts:
             self._lemma_depth = 1
 
-    def handle_endtag(self, _tag: str) -> None:
-        if self._lemma_depth:
+    def handle_endtag(self, tag: str) -> None:
+        if tag in HIDDEN_TAGS:
+            self._hidden_depth = max(self._hidden_depth - 1, 0)
+        elif self._lemma_depth:
             self._lemma_depth -= 1
 
     def handle_data(self, data: str) -> None:
+        if self._hidden_depth:
+            return
         self.parts.append(data)
         if self._lemma_depth:
             self.lemma_parts.append(data)
@@ -64,12 +88,15 @@ def collapse(text: str) -> str:
 
 
 def parse_definition(html: str) -> Definition:
-    """Convert definition HTML to plain text and find the lemma of a form-of definition."""
+    """Convert definition HTML to plain text and find the lemma of an inflected form."""
     parser = _DefinitionParser()
     parser.feed(html)
     parser.close()
     lemma = collapse("".join(parser.lemma_parts)) or None
-    return Definition(collapse("".join(parser.parts)), lemma, parser.is_form_of and bool(lemma))
+    is_inflection = parser.is_form_of and parser.links_glossary and bool(lemma)
+    return Definition(
+        collapse("".join(parser.parts)), lemma if is_inflection else None, is_inflection
+    )
 
 
 def plain_text(html: str) -> str:
@@ -116,8 +143,8 @@ class ParsedSection:
 
 
 def parse_section(section: list[dict[str, Any]]) -> ParsedSection:
-    """Convert a language section of the definition API into lexemes."""
-    lexemes: list[Lexeme] = []
+    """Convert a language section into lexemes, one per part of speech across etymologies."""
+    senses_by_part: dict[str, list[Sense]] = {}
     form_of: Definition | None = None
     only_forms = True
     language_name: str | None = None
@@ -138,29 +165,63 @@ def parse_section(section: list[dict[str, Any]]) -> ParsedSection:
                 Sense(definition.text, tuple(text for text in rendered if text)[:MAX_EXAMPLES])
             )
         if senses:
-            lexemes.append(Lexeme(str(raw_lexeme["partOfSpeech"]), tuple(senses[:MAX_SENSES])))
+            senses_by_part.setdefault(str(raw_lexeme["partOfSpeech"]), []).extend(senses)
+    lexemes = [Lexeme(part, tuple(senses[:MAX_SENSES])) for part, senses in senses_by_part.items()]
     return ParsedSection(lexemes[:MAX_LEXEMES], language_name, form_of, only_forms)
+
+
+def without_sense(lexemes: list[Lexeme], definition: str) -> list[Lexeme]:
+    """Drop a sense shown elsewhere and lexemes left empty; keep everything if none would remain."""
+    kept = [
+        Lexeme(lexeme.part_of_speech, senses)
+        for lexeme in lexemes
+        if (senses := tuple(s for s in lexeme.senses if s.definition != definition))
+    ]
+    return kept or lexemes
 
 
 class WiktionaryDictionaryProvider:
     """Look words up with English Wiktionary's definition API, following word forms to lemmas."""
 
-    def __init__(self, client: httpx2.AsyncClient) -> None:
+    def __init__(
+        self,
+        client: httpx2.AsyncClient,
+        synonyms: SynonymSource | None = None,
+        extra_clients: tuple[httpx2.AsyncClient, ...] = (),
+    ) -> None:
         self._client = client
+        self._synonyms = synonyms
+        self._extra_clients = extra_clients
 
     @classmethod
     def from_settings(cls, settings: WiktionarySettings) -> WiktionaryDictionaryProvider:
         """Create a provider with its own connection pool."""
-        client = create_client(
-            settings.base_url,
-            {"User-Agent": settings.user_agent, "Accept": "application/json"},
-            settings.timeout,
-            follow_redirects=True,
-        )
-        return cls(client)
+        headers = {"User-Agent": settings.user_agent}
+        client = create_client(settings.base_url, headers, settings.timeout, follow_redirects=True)
+        datamuse = create_client(DATAMUSE_URL, headers, settings.timeout)
+        synonyms = CombinedSynonyms(DatamuseSynonyms(datamuse), WiktionarySynonyms(client))
+        return cls(client, synonyms, extra_clients=(datamuse,))
 
     async def lookup(self, text: str, language: str) -> DictionaryEntry | None:
         """Find the entry for a word or its lemma; raise `DictionaryUnavailableError` on failure."""
+        found = await self._entry(text, language)
+        if found is None:
+            return None
+        entry, title = found
+        return replace(entry, synonyms=await self._find_synonyms(title, language))
+
+    async def _find_synonyms(self, title: str, language: str) -> tuple[str, ...]:
+        """Synonyms of the page's word; a failure leaves the entry without them."""
+        if self._synonyms is None:
+            return ()
+        try:
+            return await self._synonyms.synonyms(title, language)
+        except (httpx2.HTTPError, ValueError, KeyError, TypeError) as exc:
+            logger.warning("Synonyms are unavailable: %s", type(exc).__name__)
+            return ()
+
+    async def _entry(self, text: str, language: str) -> tuple[DictionaryEntry, str] | None:
+        """The entry and the title of the page it describes."""
         key = section_key(language)
         for title in title_variants(text):
             parsed = await self._section(title, key)
@@ -170,20 +231,23 @@ class WiktionaryDictionaryProvider:
             if form_of is not None and form_of.lemma and parsed.only_forms:
                 lemma_section = await self._section(form_of.lemma, key)
                 if lemma_section is not None:
-                    return DictionaryEntry(
+                    entry = DictionaryEntry(
                         headword=text,
                         lexemes=tuple(lemma_section.lexemes),
                         lemma=form_of.lemma,
                         form_of=form_of.text,
                         source_url=self._url(form_of.lemma, lemma_section.language_name),
                     )
-            return DictionaryEntry(
+                    return entry, form_of.lemma
+            lexemes = without_sense(parsed.lexemes, form_of.text) if form_of else parsed.lexemes
+            entry = DictionaryEntry(
                 headword=text,
-                lexemes=tuple(parsed.lexemes),
+                lexemes=tuple(lexemes),
                 lemma=form_of.lemma if form_of else None,
                 form_of=form_of.text if form_of else None,
                 source_url=self._url(title, parsed.language_name),
             )
+            return entry, title
         return None
 
     async def _section(self, title: str, key: str) -> ParsedSection | None:
@@ -212,5 +276,6 @@ class WiktionaryDictionaryProvider:
         return page_url(str(self._client.base_url), title, language_name)
 
     async def close(self) -> None:
-        """Close the connection pool."""
-        await self._client.aclose()
+        """Close the connection pools."""
+        for client in (self._client, *self._extra_clients):
+            await client.aclose()

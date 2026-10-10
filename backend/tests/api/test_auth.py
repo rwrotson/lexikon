@@ -1,0 +1,165 @@
+import re
+from collections.abc import Iterator
+
+import pytest
+from fastapi import FastAPI
+from fastapi.testclient import TestClient
+
+from app.api.dependencies.auth import SESSION_COOKIE
+from app.api.dependencies.lexikon import get_password_hasher, get_unit_of_work
+from app.config import Settings
+from app.services.accounts import create_user, hash_token, issue_token, set_password
+from tests.fakes import FakeDatabase, FakePasswordHasher, FakeUnitOfWork
+
+PASSWORD = "correct horse battery"
+CREDENTIALS = {"email": "Ada@example.test", "password": PASSWORD}
+SAME_ORIGIN = {"Origin": "http://localhost"}
+WORD = {"text": "Haus", "language": "de", "translation": "дом"}
+
+
+@pytest.fixture
+async def database() -> FakeDatabase:
+    database = FakeDatabase()
+    await create_user("ada@example.test", "ru", FakeUnitOfWork(database))
+    await set_password("ada@example.test", PASSWORD, FakePasswordHasher(), FakeUnitOfWork(database))
+    return database
+
+
+@pytest.fixture
+def api(app: FastAPI, database: FakeDatabase) -> Iterator[TestClient]:
+    app.dependency_overrides[get_unit_of_work] = lambda: FakeUnitOfWork(database)
+    app.dependency_overrides[get_password_hasher] = FakePasswordHasher
+    with TestClient(app, base_url="http://localhost") as client:
+        yield client
+
+
+def log_in(api: TestClient) -> str:
+    response = api.post("/api/v1/auth/login", json=CREDENTIALS)
+    assert response.status_code == 200
+    return response.cookies[SESSION_COOKIE]
+
+
+def test_login_sets_an_http_only_session_cookie(api: TestClient, database: FakeDatabase) -> None:
+    response = api.post("/api/v1/auth/login", json=CREDENTIALS)
+
+    assert response.status_code == 200
+    body = response.json()
+    assert set(body) == {"id", "email", "native_language", "created_at"}
+    assert (body["email"], body["native_language"]) == ("ada@example.test", "ru")
+    assert re.fullmatch(r"\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ", body["created_at"])
+    cookie = response.headers["set-cookie"]
+    assert cookie.startswith(f"{SESSION_COOKIE}=lxs_")
+    for attribute in ("HttpOnly", "Max-Age=2592000", "Path=/api", "SameSite=lax"):
+        assert attribute in cookie
+    assert "Secure" not in cookie
+    assert hash_token(response.cookies[SESSION_COOKIE]) in database.sessions
+
+
+def test_cookie_is_secure_in_production(database: FakeDatabase) -> None:
+    from app.main import create_app  # noqa: PLC0415 - needs settings different from the fixture
+
+    app = create_app(Settings(environment="production", allowed_hosts=["localhost"]))
+    app.dependency_overrides[get_unit_of_work] = lambda: FakeUnitOfWork(database)
+    app.dependency_overrides[get_password_hasher] = FakePasswordHasher
+    with TestClient(app, base_url="http://localhost") as client:
+        response = client.post("/api/v1/auth/login", json=CREDENTIALS)
+
+    assert "Secure" in response.headers["set-cookie"]
+
+
+@pytest.mark.parametrize(
+    "credentials",
+    [
+        {"email": "ada@example.test", "password": "wrong password"},
+        {"email": "nobody@example.test", "password": PASSWORD},
+    ],
+)
+def test_bad_credentials_are_a_401_problem(api: TestClient, credentials: dict[str, str]) -> None:
+    response = api.post("/api/v1/auth/login", json=credentials)
+
+    assert response.status_code == 401
+    assert response.headers["content-type"] == "application/problem+json"
+    assert response.json()["detail"] == "Invalid email or password"
+    assert SESSION_COOKIE not in response.cookies
+
+
+def test_empty_password_is_a_validation_problem(api: TestClient) -> None:
+    response = api.post("/api/v1/auth/login", json={"email": "ada@example.test", "password": ""})
+
+    assert response.status_code == 422
+
+
+def test_session_cookie_authenticates_reads(api: TestClient) -> None:
+    log_in(api)
+
+    response = api.get("/api/v1/auth/me")
+
+    assert response.status_code == 200
+    assert response.json()["email"] == "ada@example.test"
+    assert api.get("/api/v1/words").status_code == 200
+
+
+@pytest.fixture
+async def token(database: FakeDatabase) -> str:
+    return (await issue_token("ada@example.test", "macbook", FakeUnitOfWork(database))).secret
+
+
+def test_bearer_token_also_identifies_the_user(api: TestClient, token: str) -> None:
+    response = api.get("/api/v1/auth/me", headers={"Authorization": f"Bearer {token}"})
+
+    assert response.status_code == 200
+    assert response.json()["email"] == "ada@example.test"
+
+
+def test_cookie_writes_require_the_same_origin(api: TestClient) -> None:
+    log_in(api)
+
+    missing = api.post("/api/v1/words", json=WORD)
+    foreign = api.post("/api/v1/words", json=WORD, headers={"Origin": "https://evil.example"})
+    same = api.post("/api/v1/words", json=WORD, headers=SAME_ORIGIN)
+
+    assert (missing.status_code, foreign.status_code, same.status_code) == (403, 403, 201)
+    assert missing.json()["detail"] == "Cross-origin request rejected"
+
+
+def test_unknown_session_is_rejected(api: TestClient) -> None:
+    api.cookies.set(SESSION_COOKIE, "lxs_unknown", domain="localhost.local", path="/api")
+
+    response = api.get("/api/v1/auth/me")
+
+    assert response.status_code == 401
+    assert response.json()["detail"] == "Session expired"
+
+
+def test_missing_credentials_are_rejected(api: TestClient) -> None:
+    assert api.get("/api/v1/auth/me").status_code == 401
+
+
+def test_logout_ends_the_session_and_clears_the_cookie(
+    api: TestClient, database: FakeDatabase
+) -> None:
+    secret = log_in(api)
+
+    response = api.post("/api/v1/auth/logout", headers=SAME_ORIGIN)
+
+    assert response.status_code == 204
+    assert 'lexikon_session=""' in response.headers["set-cookie"]
+    assert "Max-Age=0" in response.headers["set-cookie"]
+    assert hash_token(secret) not in database.sessions
+    assert api.get("/api/v1/auth/me").status_code == 401
+
+
+def test_logout_from_another_origin_is_rejected(api: TestClient, database: FakeDatabase) -> None:
+    secret = log_in(api)
+
+    response = api.post("/api/v1/auth/logout", headers={"Origin": "https://evil.example"})
+
+    assert response.status_code == 403
+    assert hash_token(secret) in database.sessions
+
+
+def test_logout_without_a_session_still_clears_the_cookie(api: TestClient) -> None:
+    response = api.post("/api/v1/auth/logout")
+
+    assert response.status_code == 204
+    assert "Max-Age=0" in response.headers["set-cookie"]

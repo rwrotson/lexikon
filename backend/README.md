@@ -21,6 +21,7 @@ uv run poe db-up                     # PostgreSQL in Docker on 127.0.0.1:5433
 uv run poe migrate
 uv run lexikon-admin create-user you@example.com --native-language ru
 uv run lexikon-admin create-token you@example.com --name macbook
+uv run lexikon-admin set-password you@example.com   # web interface login
 uv run poe serve
 ```
 
@@ -67,7 +68,8 @@ src/app/services/       use cases, service types, errors, and ports for external
 src/app/api/            HTTP routes, schemas, error handlers, auth and dependency wiring
 src/app/infra/storage/  optional clients, tables, and PostgreSQL repositories
 src/app/infra/translation/  stub and DeepL translation providers
-src/app/cli.py          lexikon-admin: users and API tokens
+src/app/infra/security/ Argon2id password hashing
+src/app/cli.py          lexikon-admin: users, API tokens and web passwords
 src/app/config/         Pydantic Settings with environment overrides and code defaults
 src/app/core/           logs, middleware, problem details, metrics, tracing
 migrations/             optional PostgreSQL ORM Alembic environment

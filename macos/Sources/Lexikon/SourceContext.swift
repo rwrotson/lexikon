@@ -89,10 +89,8 @@ enum AccessibilityContext {
     private static func sentenceFromTextMarkers(_ element: AXUIElement, selection: String) -> String? {
         guard
             let selected = textMarkerRange(attribute("AXSelectedTextMarkerRange", of: element)),
-            let paragraphRange = textMarkerRange(
-                parameterized("AXParagraphTextMarkerRangeForTextMarker", of: element, AXTextMarkerRangeCopyStartMarker(selected))
-            ),
-            let paragraph = parameterized("AXStringForTextMarkerRange", of: element, paragraphRange) as? String
+            let paragraphRange = paragraphRange(around: AXTextMarkerRangeCopyStartMarker(selected), in: element),
+            let paragraph = string(for: paragraphRange, in: element)
         else { return nil }
         let prefix = AXTextMarkerRangeCreate(
             kCFAllocatorDefault,
@@ -102,6 +100,73 @@ enum AccessibilityContext {
         let offset = (parameterized("AXStringForTextMarkerRange", of: element, prefix) as? String)
             .map { ($0 as NSString).length }
         return SentenceExtractor.sentence(in: paragraph, selection: selection, offset: offset)
+    }
+
+    private static let maxParagraphSegments = 20
+    private static let maxParagraphLength = 4000
+
+    /// Chrome ends a paragraph range at every link or other inline element, so adjacent ranges are
+    /// joined until a line break, which separates real paragraphs.
+    private static func paragraphRange(around marker: AXTextMarker, in element: AXUIElement) -> AXTextMarkerRange? {
+        guard var range = paragraph(at: marker, in: element) else { return nil }
+        var segments = 1
+        for forward in [false, true] {
+            while segments < maxParagraphSegments {
+                guard
+                    let joined = adjacentParagraph(of: range, forward: forward, in: element),
+                    let text = string(for: joined, in: element),
+                    (text as NSString).length <= maxParagraphLength
+                else { break }
+                range = joined
+                segments += 1
+            }
+        }
+        logger.debug("Paragraph from \(segments) text marker segments")
+        return range
+    }
+
+    /// `range` joined with the paragraph range before or after it, unless a line break separates them.
+    private static func adjacentParagraph(
+        of range: AXTextMarkerRange, forward: Bool, in element: AXUIElement
+    ) -> AXTextMarkerRange? {
+        let edge = forward ? AXTextMarkerRangeCopyEndMarker(range) : AXTextMarkerRangeCopyStartMarker(range)
+        let step = forward ? "AXNextTextMarkerForTextMarker" : "AXPreviousTextMarkerForTextMarker"
+        guard
+            let neighbour = textMarker(parameterized(step, of: element, edge)),
+            let gap = string(for: forward ? ordered(edge, neighbour) : ordered(neighbour, edge), in: element),
+            let next = paragraph(at: neighbour, in: element),
+            let current = string(for: range, in: element),
+            let adjacent = string(for: next, in: element)
+        else { return nil }
+        // A line break at the seam means the neighbour is another paragraph or block.
+        let seam = forward ? [current.last, gap.first, adjacent.first] : [adjacent.last, gap.last, current.first]
+        guard !seam.contains(where: { $0?.isNewline == true }) else { return nil }
+        let start = forward ? AXTextMarkerRangeCopyStartMarker(range) : AXTextMarkerRangeCopyStartMarker(next)
+        let end = forward ? AXTextMarkerRangeCopyEndMarker(next) : AXTextMarkerRangeCopyEndMarker(range)
+        let joined = ordered(start, end)
+        // No progress: the neighbour belongs to the same paragraph range, or the page ends here.
+        guard
+            let text = string(for: joined, in: element),
+            (text as NSString).length > (current as NSString).length
+        else { return nil }
+        return joined
+    }
+
+    private static func paragraph(at marker: AXTextMarker, in element: AXUIElement) -> AXTextMarkerRange? {
+        textMarkerRange(parameterized("AXParagraphTextMarkerRangeForTextMarker", of: element, marker))
+    }
+
+    private static func ordered(_ start: AXTextMarker, _ end: AXTextMarker) -> AXTextMarkerRange {
+        AXTextMarkerRangeCreate(kCFAllocatorDefault, start, end)
+    }
+
+    private static func string(for range: AXTextMarkerRange, in element: AXUIElement) -> String? {
+        parameterized("AXStringForTextMarkerRange", of: element, range) as? String
+    }
+
+    private static func textMarker(_ value: CFTypeRef?) -> AXTextMarker? {
+        guard let value, CFGetTypeID(value) == AXTextMarkerGetTypeID() else { return nil }
+        return (value as! AXTextMarker)
     }
 
     private static func systemFocusedElement() -> AXUIElement? {

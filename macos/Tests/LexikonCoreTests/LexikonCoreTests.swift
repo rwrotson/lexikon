@@ -186,6 +186,13 @@ private func temporaryDirectory() -> URL {
         #expect(entry.sourceURL == URL(string: "https://en.wiktionary.org/wiki/Haus#German"))
     }
 
+    @Test func entrySynonymsDecodeAndDefaultToEmpty() throws {
+        let withSynonyms = Data(#"{"headword": "Haus", "lexemes": [], "synonyms": ["Heim", "Zuhause"]}"#.utf8)
+        let without = Data(#"{"headword": "Haus", "lexemes": []}"#.utf8)
+        #expect(try JSONDecoder().decode(DictionaryEntry.self, from: withSynonyms).synonyms == ["Heim", "Zuhause"])
+        #expect(try JSONDecoder().decode(DictionaryEntry.self, from: without).synonyms == [])
+    }
+
     @Test func draftEncodesEntryWithSnakeCaseKeys() throws {
         let entry = DictionaryEntry(
             headword: "Häuser", lemma: "Haus", formOf: "plural of Haus",

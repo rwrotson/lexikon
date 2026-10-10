@@ -8,12 +8,21 @@ from sqlalchemy.ext.asyncio import AsyncSession, AsyncSessionTransaction
 from app.infra.storage.repositories import (
     USER_EMAIL_UNIQUE_CONSTRAINT,
     PostgresApiTokenRepository,
+    PostgresSessionRepository,
     PostgresUnitOfWork,
     PostgresUserRepository,
     PostgresWordRepository,
+    entry_from_json,
+    entry_to_json,
 )
-from app.infra.storage.tables import WORD_TEXT_UNIQUE_INDEX, ApiTokenRow, UserRow, WordRow
-from app.services.accounts import ApiToken, UserAlreadyExistsError
+from app.infra.storage.tables import (
+    WORD_TEXT_UNIQUE_INDEX,
+    ApiTokenRow,
+    UserRow,
+    WebSessionRow,
+    WordRow,
+)
+from app.services.accounts import ApiToken, UserAlreadyExistsError, WebSession
 from app.services.words import WordAlreadyExistsError
 from tests.contracts.unit_of_work import START, make_user, make_word
 
@@ -90,6 +99,42 @@ async def test_user_queries_map_rows(session: MagicMock) -> None:
     assert await users.get_by_email("missing@example.test") is None
 
 
+async def test_user_password_hash_is_read_and_written(session: MagicMock) -> None:
+    users = PostgresUserRepository(session)
+    session.scalar.return_value = "hash"
+
+    assert await users.get_password_hash(make_user().id) == "hash"
+    await users.set_password_hash(make_user().id, "new hash")
+    session.execute.assert_awaited_once()
+
+
+async def test_session_repository_maps_owner_updates_and_deletes(session: MagicMock) -> None:
+    owner = user_row()
+    web_session = WebSession(
+        id=make_user().id, user_id=owner.id, created_at=START, expires_at=START
+    )
+    sessions = PostgresSessionRepository(session)
+
+    await sessions.add(web_session, "hash")
+    stored = session.add.call_args.args[0]
+    assert isinstance(stored, WebSessionRow)
+    assert stored.token_hash == "hash"
+
+    result = MagicMock()
+    result.one_or_none.return_value = SimpleNamespace(WebSessionRow=stored, UserRow=owner)
+    session.execute.return_value = result
+    found = await sessions.find_owner("hash")
+    assert found is not None
+    assert (found.session, found.user.id) == (web_session, owner.id)
+
+    result.one_or_none.return_value = None
+    assert await sessions.find_owner("unknown") is None
+
+    await sessions.mark_used(web_session.id, START)
+    await sessions.delete("hash")
+    assert session.execute.await_count == 4
+
+
 async def test_token_repository_maps_owner_and_updates_last_use(session: MagicMock) -> None:
     owner = user_row()
     token = ApiToken(id=make_user().id, user_id=owner.id, name="macbook", created_at=START)
@@ -146,3 +191,23 @@ async def test_unit_of_work_commits_or_rolls_back(session: MagicMock) -> None:
         await unit_of_work.commit()
     transaction.commit.assert_awaited_once()
     transaction.rollback.assert_awaited_once()
+
+
+def test_entries_saved_before_synonyms_still_load() -> None:
+    stored = {
+        "headword": "Haus",
+        "lexemes": [
+            {"part_of_speech": "Noun", "senses": [{"definition": "house", "examples": []}]}
+        ],
+        "lemma": None,
+        "form_of": None,
+        "source_url": None,
+    }
+
+    entry = entry_from_json(stored)
+
+    assert entry is not None
+    assert entry.synonyms == ()
+    saved = entry_to_json(entry)
+    assert saved is not None
+    assert saved["synonyms"] == ()

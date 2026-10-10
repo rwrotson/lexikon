@@ -35,6 +35,7 @@ def test_words_persist_across_requests(postgres_dsn: str, token: str) -> None:
             {"part_of_speech": "Noun", "senses": [{"definition": "cosiness", "examples": []}]}
         ],
         "source_url": "https://en.wiktionary.org/wiki/Gem%C3%BCtlichkeit#German",
+        "synonyms": ["Behaglichkeit"],
     }
     word = {"text": "Gemütlichkeit", "language": "de", "translation": "уют", "entry": entry}
     with TestClient(

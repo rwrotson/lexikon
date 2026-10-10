@@ -14,4 +14,4 @@ def test_word_text_is_unique_per_user_and_language_ignoring_case() -> None:
 
 
 def test_every_table_is_registered_for_migrations() -> None:
-    assert set(Base.metadata.tables) == {"users", "api_tokens", "words", "reviews"}
+    assert set(Base.metadata.tables) == {"users", "api_tokens", "web_sessions", "words", "reviews"}
