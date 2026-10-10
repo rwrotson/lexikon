@@ -12,7 +12,7 @@ enum SelectionCapture {
         return CapturedWord(
             text: text,
             language: language ?? config.suggestedLanguage(for: text),
-            context: AccessibilityContext.sentenceAroundSelection(),
+            context: source.flatMap { AccessibilityContext.sentence(around: selection, in: $0) },
             sourceApp: source?.localizedName,
             sourceURL: source.flatMap(BrowserURL.current(of:))
         )

@@ -43,8 +43,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     let model = AppModel()
     private var serviceProvider: ServiceProvider?
     private var hotKey: HotKey?
+    private var activationObserver: NSObjectProtocol?
 
     func applicationDidFinishLaunching(_ notification: Notification) {
+        enableWebAccessibility()
         let provider = ServiceProvider(model: model)
         serviceProvider = provider
         NSApp.servicesProvider = provider
@@ -56,6 +58,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             }
         } catch {
             model.reportHotKeyFailure(error)
+        }
+    }
+
+    /// Lets browsers build page Accessibility before the first capture, so the sentence can be read.
+    private func enableWebAccessibility() {
+        NSWorkspace.shared.runningApplications.forEach(AccessibilityContext.enableWebAccessibility(for:))
+        activationObserver = NSWorkspace.shared.notificationCenter.addObserver(
+            forName: NSWorkspace.didActivateApplicationNotification, object: nil, queue: .main
+        ) { notification in
+            guard let app = notification.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication
+            else { return }
+            MainActor.assumeIsolated { AccessibilityContext.enableWebAccessibility(for: app) }
         }
     }
 }

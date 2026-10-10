@@ -106,6 +106,25 @@ public enum SentenceExtractor {
         }
         return result
     }
+
+    /// The sentence of `paragraph` that contains `selection`.
+    ///
+    /// `offset` is the selection's UTF-16 position as reported by Accessibility; it is used when the
+    /// selection is found there, otherwise the first case-insensitive occurrence is used.
+    public static func sentence(in paragraph: String, selection: String, offset: Int?) -> String? {
+        let text = paragraph as NSString
+        let length = (selection as NSString).length
+        guard length > 0 else { return nil }
+        if let offset, offset >= 0, offset + length <= text.length {
+            let range = NSRange(location: offset, length: length)
+            if text.substring(with: range) == selection {
+                return sentence(in: paragraph, containing: range)
+            }
+        }
+        let found = text.range(of: selection, options: .caseInsensitive)
+        guard found.location != NSNotFound else { return nil }
+        return sentence(in: paragraph, containing: found)
+    }
 }
 
 public enum LanguageDetector {

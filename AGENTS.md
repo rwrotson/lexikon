@@ -26,7 +26,8 @@ APP_POSTGRES_ORM__DSN=postgresql+psycopg://lexikon:lexikon@localhost:5433/lexiko
 
 # macOS app (run from macos/)
 make test                            # or: make test FILTER=InfoPlistTests
-make install                         # bundle, sign ad hoc, install to ~/Applications, refresh Services
+make signing-identity                # once: self-signed certificate so Accessibility survives rebuilds
+make install                         # bundle, sign, install to ~/Applications, refresh Services
 make run
 make context-menu                    # keep Services items out of the "Services" submenu (global default)
 ```
@@ -39,6 +40,14 @@ make context-menu                    # keep Services items out of the "Services"
 - Two entry points share `SelectionCapture`: the Services items (language from `NSUserData`) and the global ⌥⌘L shortcut (`HotKey`, Carbon `RegisterEventHotKey`; selection via Accessibility or a simulated ⌘C; language guessed by `AppConfig.suggestedLanguage`). Both open the same capture panel. Apps like Apple Books show no Services in their selection menu, so the shortcut is the only path there.
 - The backend implements the macOS contract: `/api/v1/words` and `/api/v1/translations/suggest`, all behind `Authorization: Bearer <token>` from `lexikon-admin create-token`. `created_at` is whole-second UTC with `Z`, because Swift's `.iso8601` decoder rejects fractional seconds.
 - `config.useStubs` selects `StubLexikonClient`/`StubTranslationProvider` (local `stub-words.jsonl`) or `HTTPLexikonClient` via `ClientFactory`. When adding backend routes, keep them aligned with the contract table in `docs/architecture.md` and with `HTTPLexikonClient`. Wire keys are snake_case through explicit `CodingKeys`.
+
+## Accessibility: selection, sentence, source app
+
+- TCC keys the Accessibility permission to the code signature's designated requirement. Ad-hoc signatures change with every build, so the permission silently stopped applying after each `make install`. `make bundle` signs with the `Lexikon Local Signing` certificate from `make signing-identity` when it exists (untrusted is fine for codesign), and the requirement stays `identifier … and certificate leaf = H"…"`.
+- Text fields expose `AXValue` + `AXSelectedTextRange`. Web pages do not (Chrome's `AXWebArea` value is empty), so the sentence comes from text markers: `AXSelectedTextMarkerRange` → `AXParagraphTextMarkerRangeForTextMarker` → `AXStringForTextMarkerRange`, split by `SentenceExtractor` because Chrome's `AXSentenceTextMarkerRangeForTextMarker` cuts sentences short.
+- Chromium builds its tree only after `AXEnhancedUserInterface = true` on the app element (`AXManualAccessibility` is Electron-only and Chrome rejects it). The set call returns kAXErrorNotImplemented but takes effect, and the tree appears asynchronously, so the app sets it at launch and whenever a browser activates.
+- After a Services request Lexikon is frontmost (it is activated), while the menu bar stays with the source app; `SourceAppResolver` therefore tries the focused element's process, the frontmost app, then the menu bar owner, never Lexikon itself. Context is read from the source app's own focused element, not the system-wide one.
+- Debug logs: `log stream --level debug --predicate 'subsystem == "dev.rwrotson.lexikon"'`.
 
 ## macOS Services: where `Lex → …` appears
 

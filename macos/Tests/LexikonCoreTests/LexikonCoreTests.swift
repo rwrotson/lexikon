@@ -88,6 +88,26 @@ private func temporaryDirectory() -> URL {
         #expect(SentenceExtractor.sentence(in: "Short.", containing: NSRange(location: 50, length: 3)) == nil)
     }
 
+    @Test func sentenceAtReportedOffset() {
+        let paragraph = "The fox sleeps. Another fox runs away. "
+        let offset = (paragraph as NSString).range(of: "fox", options: .backwards).location
+        #expect(SentenceExtractor.sentence(in: paragraph, selection: "fox", offset: offset) == "Another fox runs away.")
+    }
+
+    @Test func sentenceFallsBackToFirstOccurrence() {
+        let paragraph = "Zora Jones's first solo project ushers in a new era. It is loud."
+        #expect(
+            SentenceExtractor.sentence(in: paragraph, selection: "Ushers", offset: nil)
+                == "Zora Jones's first solo project ushers in a new era."
+        )
+        #expect(SentenceExtractor.sentence(in: paragraph, selection: "loud", offset: 3) == "It is loud.")
+    }
+
+    @Test func selectionOutsideParagraphIsNil() {
+        #expect(SentenceExtractor.sentence(in: "Nothing here.", selection: "fox", offset: 0) == nil)
+        #expect(SentenceExtractor.sentence(in: "Nothing here.", selection: "", offset: nil) == nil)
+    }
+
     @Test func detectsLanguageAmongConfigured() throws {
         let result = try #require(
             LanguageDetector.detect("Je ne sais pas ce que tu veux dire", among: ["en", "fr", "de"])
