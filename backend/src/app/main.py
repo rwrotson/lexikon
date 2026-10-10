@@ -21,6 +21,7 @@ from app.container import AppContainer
 from app.core.logging import configure_logging
 from app.core.middleware import RequestMiddleware
 from app.core.telemetry import configure_tracing
+from app.infra.dictionary.factory import create_dictionary
 from app.infra.storage.base import StorageManager
 from app.infra.translation.factory import create_translator
 
@@ -58,10 +59,15 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                 cleanup.push_async_callback(storage.close)
                 translator = create_translator(config.deepl)
                 cleanup.push_async_callback(translator.close)
+                dictionary = create_dictionary(config.wiktionary)
+                cleanup.push_async_callback(dictionary.close)
                 structlog.get_logger().info("application_started", environment=config.environment)
                 yield {
                     "container": AppContainer(
-                        settings=config, storage=storage, translator=translator
+                        settings=config,
+                        storage=storage,
+                        translator=translator,
+                        dictionary=dictionary,
                     )
                 }
         finally:

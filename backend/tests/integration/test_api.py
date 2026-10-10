@@ -27,7 +27,16 @@ def test_words_persist_across_requests(postgres_dsn: str, token: str) -> None:
     settings = Settings(
         environment="test", postgres_orm=PostgresOrmSettings(dsn=SecretStr(postgres_dsn))
     )
-    word = {"text": "Gemütlichkeit", "language": "de", "translation": "уют"}
+    entry = {
+        "headword": "Gemütlichkeit",
+        "lemma": None,
+        "form_of": None,
+        "lexemes": [
+            {"part_of_speech": "Noun", "senses": [{"definition": "cosiness", "examples": []}]}
+        ],
+        "source_url": "https://en.wiktionary.org/wiki/Gem%C3%BCtlichkeit#German",
+    }
+    word = {"text": "Gemütlichkeit", "language": "de", "translation": "уют", "entry": entry}
     with TestClient(
         create_app(settings),
         base_url="http://localhost",
@@ -36,6 +45,7 @@ def test_words_persist_across_requests(postgres_dsn: str, token: str) -> None:
         assert client.get("/ready").json()["dependencies"] == {"postgres_orm": "ok"}
         created = client.post("/api/v1/words", json=word)
         assert created.status_code == 201
+        assert created.json()["entry"] == entry
         assert (
             client.post("/api/v1/words", json={**word, "text": "gemütlichkeit"}).status_code == 409
         )

@@ -41,6 +41,10 @@ The dev `api` and `migrate` services reach PostgreSQL as `postgres:5432` inside 
 
 `POST /api/v1/translations/suggest` uses a local stub that returns `«text» [en→ru]`. Install the `deepl` extra and set `APP_DEEPL__API_KEY` to use DeepL; keys ending in `:fx` use the Free API. Provider failures return 502 with a problem detail that the macOS app shows.
 
+### Dictionary entries
+
+`POST /api/v1/dictionary/lookup` with `{"text": "Häuser", "language": "de"}` returns the dictionary form, parts of speech, definitions and examples; 404 means the dictionary has no entry. Without configuration a local stub answers. Install the `wiktionary` extra and set `APP_WIKTIONARY__USER_AGENT` to a User-Agent with contact details (Wikimedia's API policy requires one) to use English Wiktionary's definition API. Definitions are in English. An inflected form such as `Häuser` returns the lemma's entry (`Haus`) with `lemma` and `form_of` set. The macOS app saves the entry with the word in `words.entry`.
+
 ## Quality checks
 
 ```bash

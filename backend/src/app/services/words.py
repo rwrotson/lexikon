@@ -4,6 +4,7 @@ from typing import Protocol
 from uuid import UUID, uuid4
 
 from app.services.accounts import User
+from app.services.dictionary import DictionaryEntry
 from app.services.errors import ConflictError, InvalidInputError
 from app.services.unit_of_work import UnitOfWork
 
@@ -20,6 +21,7 @@ class WordDraft:
     context: str | None = None
     source_app: str | None = None
     source_url: str | None = None
+    entry: DictionaryEntry | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -48,6 +50,7 @@ class Word:
     created_at: datetime
     updated_at: datetime
     schedule: Schedule
+    entry: DictionaryEntry | None = None
 
 
 class WordAlreadyExistsError(ConflictError):
@@ -114,6 +117,7 @@ async def add_word(
         created_at=now,
         updated_at=now,
         schedule=Schedule(due_at=now),
+        entry=draft.entry,
     )
     async with unit_of_work:
         await unit_of_work.words.add(word)

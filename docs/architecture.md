@@ -6,12 +6,13 @@ Lexikon collects unfamiliar words in several foreign languages, with translation
 macOS app (macos/)  ──HTTPS + Bearer token──▶  backend (backend/)  ◀──  web exercises (web/, planned)
   Services menu item "Lex → <Language>"          FastAPI + PostgreSQL
   capture panel: word, translation, context      translation provider (DeepL / Google / LLM)
+  dictionary entry                               dictionary provider (Wiktionary)
 ```
 
 ## Components
 
 - `backend/` — FastAPI service created from `fastapi-template`. It owns users, API tokens, words, review scheduling, and translation suggestions. Its own `AGENTS.md` describes layers and checks.
-- `macos/` — menu bar app. Each configured language registers a Services item, so the item appears in the context menu of selected text in any app. The capture panel shows the word, a suggested translation the user can edit, the sentence around the selection, and the source app or browser URL.
+- `macos/` — menu bar app. Each configured language registers a Services item, so the item appears in the context menu of selected text in any app. The capture panel shows the word, a suggested translation the user can edit, a dictionary entry, the sentence around the selection, and the source app or browser URL.
 - `web/` — planned SPA for exercises and dictionary editing.
 
 ## Database: PostgreSQL
@@ -24,7 +25,7 @@ Alternatives considered: SQLite needs a new storage backend in the template, a w
 
 - `users(id, email, native_language, created_at)` — `native_language` fills `words.native_language`, since the client does not send it.
 - `api_tokens(id, user_id, token_hash, name, created_at, last_used_at)` — the macOS app authenticates with one of these.
-- `words(id, user_id, language, text, translation, native_language, context, source_app, source_url, created_at, updated_at, due_at, interval_days, ease, repetitions)`, unique on `(user_id, language, lower(text))`, index on `(user_id, due_at)`.
+- `words(id, user_id, language, text, translation, native_language, context, source_app, source_url, entry, created_at, updated_at, due_at, interval_days, ease, repetitions)`, unique on `(user_id, language, lower(text))`, index on `(user_id, due_at)`. `entry` is the JSONB dictionary entry shown at capture time.
 - `reviews(id, word_id, reviewed_at, exercise_type, grade)`.
 
 The scheduling columns follow SM-2 and can be replaced by FSRS later.
@@ -36,12 +37,13 @@ All requests send `Authorization: Bearer <token>`. JSON keys are snake_case; err
 | Method and path | Request | Response |
 | --- | --- | --- |
 | `POST /api/v1/translations/suggest` | `{text, source_language, target_language, context?}` | `200 {translation}` |
-| `POST /api/v1/words` | `{text, language, translation, context?, source_app?, source_url?}` | `201 Word`; `409` when the word already exists in that language |
+| `POST /api/v1/dictionary/lookup` | `{text, language}` | `200 DictionaryEntry`; `404` when the dictionary has no entry |
+| `POST /api/v1/words` | `{text, language, translation, context?, source_app?, source_url?, entry?}` | `201 Word`; `409` when the word already exists in that language |
 | `GET /api/v1/words?limit=N` | — | `200 [Word]`, newest first |
 
-`Word` is the request plus `id` and `created_at` (ISO 8601 UTC with whole seconds, for example `2026-01-01T12:04:05Z`, because Swift's `.iso8601` decoder rejects fractions). The client is `HTTPLexikonClient` in `macos/Sources/LexikonCore/Clients.swift`.
+`DictionaryEntry` is `{headword, lemma?, form_of?, lexemes: [{part_of_speech, senses: [{definition, examples}]}], source_url?}`; for an inflected form such as `Häuser` it describes the lemma (`Haus`) and `form_of` names the form. Definitions come from English Wiktionary, so they are in English. `Word` is the request plus `id` and `created_at` (ISO 8601 UTC with whole seconds, for example `2026-01-01T12:04:05Z`, because Swift's `.iso8601` decoder rejects fractions). The client is `HTTPLexikonClient` in `macos/Sources/LexikonCore/Clients.swift`.
 
-Other statuses: `401` without a valid token, `422` for invalid input (language codes look like `en` or `pt-BR`), `502` when the translation provider fails, and `503` when PostgreSQL is not configured or reachable. `limit` is 1–200 and defaults to 20. Translation suggestions come from a local stub unless DeepL is configured.
+Other statuses: `401` without a valid token, `422` for invalid input (language codes look like `en` or `pt-BR`), `502` when the translation or dictionary provider fails, and `503` when PostgreSQL is not configured or reachable. `limit` is 1–200 and defaults to 20. Translation suggestions and dictionary entries come from local stubs unless DeepL and Wiktionary are configured.
 
 ## Local development
 

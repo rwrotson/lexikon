@@ -8,6 +8,7 @@ from starlette.exceptions import HTTPException
 from starlette.responses import Response
 
 from app.core.problems import PROBLEM_MEDIA_TYPE, Problem, problem_response
+from app.services.dictionary import DictionaryUnavailableError
 from app.services.errors import ConflictError, InvalidInputError, NotFoundError
 from app.services.translation import TranslationUnavailableError
 
@@ -73,3 +74,4 @@ def register_error_handlers(application: FastAPI) -> None:
     application.add_exception_handler(ConflictError, conflict)
     application.add_exception_handler(InvalidInputError, invalid_input)
     application.add_exception_handler(TranslationUnavailableError, bad_gateway)
+    application.add_exception_handler(DictionaryUnavailableError, bad_gateway)

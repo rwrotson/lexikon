@@ -6,6 +6,7 @@ from app.config.settings import (
     PostgresRawSettings,
     RedisSettings,
     Settings,
+    WiktionarySettings,
     load_settings,
 )
 
@@ -17,5 +18,6 @@ __all__ = [
     "PostgresRawSettings",
     "RedisSettings",
     "Settings",
+    "WiktionarySettings",
     "load_settings",
 ]

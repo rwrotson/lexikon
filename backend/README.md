@@ -24,7 +24,7 @@ uv run lexikon-admin create-token you@example.com --name macbook
 uv run poe serve
 ```
 
-The token is printed once; put it into the macOS app's `config.json` as `apiToken`. See [getting started](docs/getting_started.md) for curl examples, the all-Docker setup, and DeepL. Lexikon needs the `postgres-orm` extra; `deepl` is optional, and the remaining storage extras come from the template.
+The token is printed once; put it into the macOS app's `config.json` as `apiToken`. See [getting started](docs/getting_started.md) for curl examples, the all-Docker setup, DeepL and Wiktionary. Lexikon needs the `postgres-orm` extra; `deepl` and `wiktionary` are optional, and the remaining storage extras come from the template.
 
 ```bash
 uv run poe check        # format check, lint, import contracts, type check, tests

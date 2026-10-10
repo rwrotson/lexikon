@@ -6,6 +6,7 @@ from uuid import uuid4
 import pytest
 
 from app.services.accounts import AccountsUnitOfWork, ApiToken, User, UserAlreadyExistsError
+from app.services.dictionary import DictionaryEntry, Lexeme, Sense
 from app.services.words import Schedule, Word, WordAlreadyExistsError, WordsUnitOfWork
 
 START = datetime(2026, 1, 1, 12, tzinfo=UTC)
@@ -42,6 +43,13 @@ def make_word(user: User, text: str, language: str = "en", minutes: int = 0) -> 
         created_at=created_at,
         updated_at=created_at,
         schedule=Schedule(due_at=created_at),
+        entry=DictionaryEntry(
+            headword=text,
+            lexemes=(Lexeme("Noun", (Sense(f"meaning of {text}", (f"{text} here.",)),)),),
+            lemma=text,
+            form_of=f"form of {text}",
+            source_url=f"https://en.wiktionary.org/wiki/{text}",
+        ),
     )
 
 

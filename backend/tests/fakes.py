@@ -8,6 +8,7 @@ from uuid import UUID
 
 from app.infra.storage.base import StorageHandle
 from app.services.accounts import ApiToken, TokenOwner, User, UserAlreadyExistsError
+from app.services.dictionary import DictionaryEntry, DictionaryUnavailableError, Lexeme, Sense
 from app.services.translation import TranslationRequest, TranslationUnavailableError
 from app.services.words import Word, WordAlreadyExistsError
 
@@ -150,6 +151,25 @@ class FakeTranslator:
         if self.fail:
             raise TranslationUnavailableError("Translation provider is unavailable")
         return self.translation
+
+
+class FakeDictionary:
+    """Return a fixed entry, nothing, or fail like an unavailable provider."""
+
+    def __init__(self, *, missing: bool = False, fail: bool = False) -> None:
+        self.missing = missing
+        self.fail = fail
+        self.requests: list[tuple[str, str]] = []
+
+    async def lookup(self, text: str, language: str) -> DictionaryEntry | None:
+        """Record the request and return an entry for the text."""
+        self.requests.append((text, language))
+        if self.fail:
+            raise DictionaryUnavailableError("Dictionary provider is unavailable")
+        if self.missing:
+            return None
+        sense = Sense("a building", ("Das Haus ist alt.",))
+        return DictionaryEntry(text, (Lexeme("Noun", (sense,)),), lemma=text)
 
 
 def make_handle(

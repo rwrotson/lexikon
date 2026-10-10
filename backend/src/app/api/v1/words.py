@@ -7,7 +7,7 @@ from pydantic import BaseModel, Field
 from app.api.dependencies.auth import CurrentUser
 from app.api.dependencies.lexikon import UnitOfWork
 from app.api.errors import problem_responses
-from app.api.v1.schemas import LanguageCode, Timestamp
+from app.api.v1.schemas import DictionaryEntry, LanguageCode, Timestamp
 from app.services.words import Word, WordDraft, add_word, recent_words
 
 router = APIRouter(prefix="/words", tags=["words"], responses=problem_responses(401))
@@ -22,6 +22,7 @@ class CreateWord(BaseModel):
     context: str | None = Field(default=None, max_length=2000)
     source_app: str | None = Field(default=None, max_length=200)
     source_url: str | None = Field(default=None, max_length=2048)
+    entry: DictionaryEntry | None = None
 
 
 class WordResponse(BaseModel):
@@ -34,6 +35,7 @@ class WordResponse(BaseModel):
     context: str | None
     source_app: str | None
     source_url: str | None
+    entry: DictionaryEntry | None
     created_at: Timestamp
 
 
@@ -47,6 +49,7 @@ def to_response(word: Word) -> WordResponse:
         context=word.context,
         source_app=word.source_app,
         source_url=word.source_url,
+        entry=DictionaryEntry.from_entry(word.entry) if word.entry else None,
         created_at=word.created_at,
     )
 
@@ -54,7 +57,10 @@ def to_response(word: Word) -> WordResponse:
 @router.post("", status_code=201, responses=problem_responses(409))
 async def create(payload: CreateWord, user: CurrentUser, unit_of_work: UnitOfWork) -> WordResponse:
     """Save a word; 409 when it is already in the dictionary for that language."""
-    draft = WordDraft(**payload.model_dump())
+    draft = WordDraft(
+        **payload.model_dump(exclude={"entry"}),
+        entry=payload.entry.to_entry() if payload.entry else None,
+    )
     return to_response(await add_word(user, draft, unit_of_work))
 
 

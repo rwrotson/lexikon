@@ -3,7 +3,7 @@ from unittest.mock import AsyncMock, MagicMock
 import pytest
 from fastapi import HTTPException
 
-from app.api.dependencies.lexikon import get_translator, get_unit_of_work
+from app.api.dependencies.lexikon import get_dictionary, get_translator, get_unit_of_work
 from app.api.dependencies.storage import (
     get_clickhouse,
     get_mongodb,
@@ -13,6 +13,7 @@ from app.api.dependencies.storage import (
 )
 from app.config import Settings
 from app.container import AppContainer
+from app.infra.dictionary.stub import StubDictionaryProvider
 from app.infra.storage.base import StorageHandle, StorageManager
 from app.infra.storage.repositories import PostgresUnitOfWork
 from app.infra.translation.stub import StubTranslationProvider
@@ -77,9 +78,14 @@ async def test_unit_of_work_dependency_wraps_a_session() -> None:
     factory.return_value.__aexit__.assert_awaited_once()
 
 
-def test_translator_dependency_returns_lifespan_provider() -> None:
+def test_provider_dependencies_return_lifespan_providers() -> None:
     translator = StubTranslationProvider()
+    dictionary = StubDictionaryProvider()
     container = AppContainer(
-        settings=Settings(environment="test"), storage=StorageManager(), translator=translator
+        settings=Settings(environment="test"),
+        storage=StorageManager(),
+        translator=translator,
+        dictionary=dictionary,
     )
     assert get_translator(container) is translator
+    assert get_dictionary(container) is dictionary

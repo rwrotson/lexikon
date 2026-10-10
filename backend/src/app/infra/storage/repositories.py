@@ -1,6 +1,7 @@
+from dataclasses import asdict
 from datetime import datetime
 from types import TracebackType
-from typing import Self
+from typing import Any, Self
 from uuid import UUID
 
 from sqlalchemy import select, update
@@ -10,6 +11,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, AsyncSessionTransaction
 from app.core.metrics import observe_database_operation
 from app.infra.storage.tables import WORD_TEXT_UNIQUE_INDEX, ApiTokenRow, UserRow, WordRow
 from app.services.accounts import ApiToken, TokenOwner, User, UserAlreadyExistsError
+from app.services.dictionary import DictionaryEntry, Lexeme, Sense
 from app.services.words import Schedule, Word, WordAlreadyExistsError
 
 BACKEND = "postgres_orm"
@@ -40,6 +42,33 @@ def to_token(row: ApiTokenRow) -> ApiToken:
     )
 
 
+def entry_to_json(entry: DictionaryEntry | None) -> dict[str, Any] | None:
+    """Serialize a dictionary entry for a JSONB column."""
+    return asdict(entry) if entry is not None else None
+
+
+def entry_from_json(data: dict[str, Any] | None) -> DictionaryEntry | None:
+    """Read a dictionary entry stored by `entry_to_json`."""
+    if data is None:
+        return None
+    lexemes = tuple(
+        Lexeme(
+            lexeme["part_of_speech"],
+            tuple(
+                Sense(sense["definition"], tuple(sense["examples"])) for sense in lexeme["senses"]
+            ),
+        )
+        for lexeme in data["lexemes"]
+    )
+    return DictionaryEntry(
+        headword=data["headword"],
+        lexemes=lexemes,
+        lemma=data.get("lemma"),
+        form_of=data.get("form_of"),
+        source_url=data.get("source_url"),
+    )
+
+
 def to_word(row: WordRow) -> Word:
     """Map a word row to the service type."""
     return Word(
@@ -60,6 +89,7 @@ def to_word(row: WordRow) -> Word:
             ease=row.ease,
             repetitions=row.repetitions,
         ),
+        entry=entry_from_json(row.entry),
     )
 
 
@@ -159,6 +189,7 @@ class PostgresWordRepository:
             context=word.context,
             source_app=word.source_app,
             source_url=word.source_url,
+            entry=entry_to_json(word.entry),
             created_at=word.created_at,
             updated_at=word.updated_at,
             due_at=word.schedule.due_at,

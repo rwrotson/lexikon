@@ -55,7 +55,8 @@ def test_create_word_returns_contract_shape(api: TestClient, database: FakeDatab
 
     assert response.status_code == 201
     body = response.json()
-    assert set(body) == {*WORD, "id", "created_at"}
+    assert set(body) == {*WORD, "id", "entry", "created_at"}
+    assert body["entry"] is None
     assert {key: body[key] for key in WORD} == WORD
     assert UUID(body["id"]) in database.words
     assert re.fullmatch(r"\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ", body["created_at"])
@@ -68,6 +69,47 @@ def test_optional_fields_may_be_omitted(api: TestClient) -> None:
 
     assert response.status_code == 201
     assert response.json()["context"] is None
+
+
+LEXEME = {"part_of_speech": "Noun", "senses": [{"definition": "house", "examples": ["Ein Haus."]}]}
+ENTRY = {
+    "headword": "Häuser",
+    "lemma": "Haus",
+    "form_of": "plural of Haus",
+    "lexemes": [LEXEME],
+    "source_url": "https://en.wiktionary.org/wiki/Haus#German",
+}
+
+
+def test_word_keeps_dictionary_entry(api: TestClient, database: FakeDatabase) -> None:
+    response = api.post(
+        "/api/v1/words",
+        json={"text": "Häuser", "language": "de", "translation": "дома", "entry": ENTRY},
+    )
+
+    assert response.status_code == 201
+    assert response.json()["entry"] == ENTRY
+    saved = database.words[UUID(response.json()["id"])]
+    assert saved.entry is not None
+    assert saved.entry.lemma == "Haus"
+    assert api.get("/api/v1/words").json()[0]["entry"] == ENTRY
+
+
+@pytest.mark.parametrize(
+    "entry",
+    [
+        {**ENTRY, "lexemes": [{"part_of_speech": "", "senses": []}]},
+        {**ENTRY, "headword": "x" * 201},
+        {**ENTRY, "lexemes": [LEXEME] * 11},
+    ],
+)
+def test_invalid_entry_is_422(api: TestClient, entry: dict[str, object]) -> None:
+    response = api.post(
+        "/api/v1/words",
+        json={"text": "Haus", "language": "de", "translation": "дом", "entry": entry},
+    )
+
+    assert response.status_code == 422
 
 
 def test_duplicate_word_is_409_problem(api: TestClient) -> None:

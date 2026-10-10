@@ -1,0 +1,215 @@
+import logging
+from dataclasses import dataclass
+from html.parser import HTMLParser
+from http import HTTPStatus
+from typing import Any
+from urllib.parse import quote
+
+import httpx2
+
+from app.config import WiktionarySettings
+from app.services.dictionary import DictionaryEntry, DictionaryUnavailableError, Lexeme, Sense
+
+logger = logging.getLogger(__name__)
+
+MAX_LEXEMES = 4
+MAX_SENSES = 5
+MAX_EXAMPLES = 2
+FORM_OF_CLASS = "form-of-definition"
+FORM_OF_LINK_CLASS = "form-of-definition-link"
+
+
+@dataclass(slots=True)
+class Definition:
+    """Plain text of a definition and, for an inflected form, its dictionary form."""
+
+    text: str
+    lemma: str | None = None
+    is_form_of: bool = False
+
+
+class _DefinitionParser(HTMLParser):
+    """Collect text and the form-of link from Wiktionary's definition HTML."""
+
+    def __init__(self) -> None:
+        super().__init__(convert_charrefs=True)
+        self.parts: list[str] = []
+        self.lemma_parts: list[str] = []
+        self.is_form_of = False
+        self._lemma_depth = 0
+
+    def handle_starttag(self, _tag: str, attrs: list[tuple[str, str | None]]) -> None:
+        classes = (dict(attrs).get("class") or "").split()
+        if FORM_OF_CLASS in classes:
+            self.is_form_of = True
+        if self._lemma_depth:
+            self._lemma_depth += 1
+        elif FORM_OF_LINK_CLASS in classes and not self.lemma_parts:
+            self._lemma_depth = 1
+
+    def handle_endtag(self, _tag: str) -> None:
+        if self._lemma_depth:
+            self._lemma_depth -= 1
+
+    def handle_data(self, data: str) -> None:
+        self.parts.append(data)
+        if self._lemma_depth:
+            self.lemma_parts.append(data)
+
+
+def collapse(text: str) -> str:
+    """Join whitespace-separated parts with single spaces."""
+    return " ".join(text.split())
+
+
+def parse_definition(html: str) -> Definition:
+    """Convert definition HTML to plain text and find the lemma of a form-of definition."""
+    parser = _DefinitionParser()
+    parser.feed(html)
+    parser.close()
+    lemma = collapse("".join(parser.lemma_parts)) or None
+    return Definition(collapse("".join(parser.parts)), lemma, parser.is_form_of and bool(lemma))
+
+
+def plain_text(html: str) -> str:
+    """Strip tags from an HTML fragment."""
+    return parse_definition(html).text
+
+
+def section_key(language: str) -> str:
+    """Map a language tag to Wiktionary's section key, which has no regional variants."""
+    return language.split("-", 1)[0].lower()
+
+
+def title_variants(text: str) -> list[str]:
+    """Spellings to try: as given, lowercase, and capitalized (German nouns, sentence starts)."""
+    variants = [text, text.lower(), text[:1].upper() + text[1:]]
+    return list(dict.fromkeys(variants))
+
+
+def page_url(base_url: str, title: str, language_name: str | None) -> str:
+    """Link to the word's page, at the language section when known."""
+    url = f"{base_url.rstrip('/')}/wiki/{quote(title.replace(' ', '_'))}"
+    if language_name:
+        url += "#" + quote(language_name.replace(" ", "_"))
+    return url
+
+
+def example_text(example: object) -> str:
+    """Render an example, with its English translation when Wiktionary provides one."""
+    if isinstance(example, dict):
+        text = plain_text(str(example.get("example", "")))
+        translation = plain_text(str(example.get("translation") or ""))
+        return f"{text} — {translation}" if text and translation else text
+    return plain_text(str(example))
+
+
+@dataclass(slots=True)
+class ParsedSection:
+    """Lexemes of one language section, with the first form-of definition found."""
+
+    lexemes: list[Lexeme]
+    language_name: str | None
+    form_of: Definition | None
+    only_forms: bool
+
+
+def parse_section(section: list[dict[str, Any]]) -> ParsedSection:
+    """Convert a language section of the definition API into lexemes."""
+    lexemes: list[Lexeme] = []
+    form_of: Definition | None = None
+    only_forms = True
+    language_name: str | None = None
+    for raw_lexeme in section:
+        language_name = language_name or raw_lexeme.get("language")
+        senses: list[Sense] = []
+        for raw_definition in raw_lexeme.get("definitions", []):
+            definition = parse_definition(str(raw_definition.get("definition", "")))
+            if not definition.text:
+                continue
+            if definition.is_form_of:
+                form_of = form_of or definition
+            else:
+                only_forms = False
+            examples = raw_definition.get("parsedExamples") or raw_definition.get("examples") or []
+            rendered = (example_text(example) for example in examples)
+            senses.append(
+                Sense(definition.text, tuple(text for text in rendered if text)[:MAX_EXAMPLES])
+            )
+        if senses:
+            lexemes.append(Lexeme(str(raw_lexeme["partOfSpeech"]), tuple(senses[:MAX_SENSES])))
+    return ParsedSection(lexemes[:MAX_LEXEMES], language_name, form_of, only_forms)
+
+
+class WiktionaryDictionaryProvider:
+    """Look words up with English Wiktionary's definition API, following word forms to lemmas."""
+
+    def __init__(self, client: httpx2.AsyncClient) -> None:
+        self._client = client
+
+    @classmethod
+    def from_settings(cls, settings: WiktionarySettings) -> WiktionaryDictionaryProvider:
+        """Create a provider with its own connection pool."""
+        client = httpx2.AsyncClient(
+            base_url=settings.base_url,
+            headers={"User-Agent": settings.user_agent, "Accept": "application/json"},
+            timeout=settings.timeout,
+            follow_redirects=True,
+        )
+        return cls(client)
+
+    async def lookup(self, text: str, language: str) -> DictionaryEntry | None:
+        """Find the entry for a word or its lemma; raise `DictionaryUnavailableError` on failure."""
+        key = section_key(language)
+        for title in title_variants(text):
+            parsed = await self._section(title, key)
+            if parsed is None:
+                continue
+            form_of = parsed.form_of
+            if form_of is not None and form_of.lemma and parsed.only_forms:
+                lemma_section = await self._section(form_of.lemma, key)
+                if lemma_section is not None:
+                    return DictionaryEntry(
+                        headword=text,
+                        lexemes=tuple(lemma_section.lexemes),
+                        lemma=form_of.lemma,
+                        form_of=form_of.text,
+                        source_url=self._url(form_of.lemma, lemma_section.language_name),
+                    )
+            return DictionaryEntry(
+                headword=text,
+                lexemes=tuple(parsed.lexemes),
+                lemma=form_of.lemma if form_of else None,
+                form_of=form_of.text if form_of else None,
+                source_url=self._url(title, parsed.language_name),
+            )
+        return None
+
+    async def _section(self, title: str, key: str) -> ParsedSection | None:
+        """Lexemes of a page's language section; None when the page or section is missing."""
+        path = f"/api/rest_v1/page/definition/{quote(title.replace(' ', '_'), safe='')}"
+        try:
+            response = await self._client.get(path)
+        except httpx2.HTTPError as exc:
+            logger.warning("Wiktionary is unreachable: %s", type(exc).__name__)
+            raise DictionaryUnavailableError("Wiktionary is unreachable") from exc
+        if response.status_code == HTTPStatus.NOT_FOUND:
+            return None
+        if response.status_code == HTTPStatus.TOO_MANY_REQUESTS:
+            raise DictionaryUnavailableError("Wiktionary rate limit reached; try again shortly")
+        if response.is_error:
+            logger.warning("Wiktionary request failed with HTTP %s", response.status_code)
+            raise DictionaryUnavailableError(f"Wiktionary returned HTTP {response.status_code}")
+        try:
+            section = response.json().get(key)
+            parsed = parse_section(section) if section else None
+        except (ValueError, KeyError, TypeError, AttributeError) as exc:
+            raise DictionaryUnavailableError("Wiktionary returned an unexpected response") from exc
+        return parsed if parsed is not None and parsed.lexemes else None
+
+    def _url(self, title: str, language_name: str | None) -> str:
+        return page_url(str(self._client.base_url), title, language_name)
+
+    async def close(self) -> None:
+        """Close the connection pool."""
+        await self._client.aclose()

@@ -8,6 +8,7 @@ from app.api.dependencies.storage import Storage, acquire
 from app.container import AppContainer
 from app.infra.storage.base import POSTGRES_ORM
 from app.services.accounts import AccountsUnitOfWork
+from app.services.dictionary import DictionaryProvider
 from app.services.translation import TranslationProvider
 from app.services.words import WordsUnitOfWork
 
@@ -32,7 +33,15 @@ def get_translator(
     return container.translator
 
 
+def get_dictionary(
+    container: Annotated[AppContainer, Depends(get_container)],
+) -> DictionaryProvider:
+    """Return the dictionary provider created during lifespan."""
+    return container.dictionary
+
+
 # The function scope closes the session before the response is sent; the dependency is cached
 # per request, so authentication and the route share one session.
 UnitOfWork = Annotated[LexikonUnitOfWork, Depends(get_unit_of_work, scope="function")]
 Translator = Annotated[TranslationProvider, Depends(get_translator)]
+Dictionary = Annotated[DictionaryProvider, Depends(get_dictionary)]

@@ -68,6 +68,19 @@ class DeepLSettings(BaseModel):
     timeout: float = Field(default=5.0, gt=0, description="Seconds per translation request")
 
 
+class WiktionarySettings(BaseModel):
+    """Wiktionary REST API used for dictionary entries instead of the built-in stub."""
+
+    user_agent: str = Field(
+        min_length=1,
+        description="User-Agent with contact details, required by Wikimedia's API policy",
+    )
+    base_url: str = Field(
+        default="https://en.wiktionary.org", description="Wiktionary with the definition API"
+    )
+    timeout: float = Field(default=5.0, gt=0, description="Seconds per dictionary request")
+
+
 class Settings(BaseSettings):
     """Load application and optional storage settings from the environment."""
 
@@ -117,6 +130,7 @@ class Settings(BaseSettings):
     mongodb: MongoDBSettings | None = None
     redis: RedisSettings | None = None
     deepl: DeepLSettings | None = None
+    wiktionary: WiktionarySettings | None = None
 
     @property
     def resolved_log_format(self) -> Literal["json", "console"]:
