@@ -1,0 +1,62 @@
+import { Field } from '@base-ui/react/field';
+import type { ReactNode } from 'react';
+
+import styles from './text-field.module.css';
+
+export interface TextFieldProps {
+  readonly label: string;
+  readonly name: string;
+  readonly value: string;
+  readonly onChange: (value: string) => void;
+  readonly onBlur?: () => void;
+  /** Validation message; the field is marked invalid while it is set. */
+  readonly error?: string | undefined;
+  readonly description?: string;
+  readonly placeholder?: string;
+  readonly type?: 'text' | 'email' | 'password' | 'search' | 'url';
+  readonly autoComplete?: string;
+  readonly disabled?: boolean;
+}
+
+/** Labelled single-line text input with description and validation message. */
+export function TextField({
+  label,
+  name,
+  value,
+  onChange,
+  onBlur,
+  error,
+  description,
+  placeholder,
+  type = 'text',
+  autoComplete,
+  disabled = false,
+}: TextFieldProps): ReactNode {
+  return (
+    <Field.Root
+      name={name}
+      invalid={error !== undefined}
+      disabled={disabled}
+      className={styles.field}
+    >
+      <Field.Label className={styles.label}>{label}</Field.Label>
+      <Field.Control
+        type={type}
+        value={value}
+        placeholder={placeholder}
+        autoComplete={autoComplete}
+        onValueChange={(next) => {
+          onChange(next);
+        }}
+        onBlur={onBlur}
+        className={styles.control}
+      />
+      {description !== undefined && (
+        <Field.Description className={styles.description}>{description}</Field.Description>
+      )}
+      <Field.Error match={error !== undefined} className={styles.error}>
+        {error}
+      </Field.Error>
+    </Field.Root>
+  );
+}

@@ -1,0 +1,27 @@
+.form {
+  display: grid;
+  justify-items: stretch;
+  gap: var(--space-4);
+}
+
+.form > button {
+  justify-self: start;
+}
+
+.row {
+  display: grid;
+  grid-template-columns: 2fr 1fr;
+  gap: var(--space-4);
+}
+
+.error {
+  color: var(--color-danger);
+}
+
+.saved {
+  color: var(--color-success);
+}
+
+.saved:empty {
+  display: none;
+}

@@ -1,0 +1,59 @@
+# Git hooks for the whole repository, installed by `pnpm install` in web/.
+# Jobs with `root: web/` see only staged files under web/ and run there.
+# Run one manually with `web/node_modules/.bin/lefthook run pre-commit`.
+rc: web/scripts/hooks-env.sh
+
+pre-commit:
+  parallel: true
+  jobs:
+    - name: format
+      root: web/
+      group:
+        piped: true
+        jobs:
+          - name: eslint
+            root: web/
+            glob: '*.{ts,tsx,mjs}'
+            run: pnpm exec eslint --max-warnings 0 --no-warn-ignored --fix {staged_files}
+            stage_fixed: true
+          - name: prettier
+            root: web/
+            glob: '*.{ts,tsx,js,mjs,json,css,md,yml,yaml,html}'
+            run: pnpm exec prettier --write --ignore-unknown {staged_files}
+            stage_fixed: true
+    - name: stylelint
+      root: web/
+      glob: 'web/src/**/*.css'
+      run: pnpm exec stylelint --fix {staged_files}
+      stage_fixed: true
+    - name: typecheck
+      root: web/
+      glob: '*.{ts,tsx,css}'
+      run: pnpm typecheck
+    - name: steiger
+      root: web/
+      glob: 'web/src/**/*'
+      run: pnpm lint:arch
+    - name: actionlint
+      glob: '**/.github/workflows/*.{yml,yaml}'
+      run: actionlint {staged_files}
+    - name: secrets
+      run: gitleaks git --pre-commit --staged --redact --no-banner
+    - name: large-files
+      run: |
+        for file in {staged_files}; do
+          if [ -f "$file" ] && [ "$(wc -c < "$file")" -gt 512000 ]; then
+            echo "$file is larger than 500 KB"; exit 1
+          fi
+        done
+
+commit-msg:
+  jobs:
+    - name: commitlint
+      run: pnpm --dir web exec commitlint --edit "$(realpath {1})"
+
+pre-push:
+  jobs:
+    - name: tests
+      root: web/
+      run: pnpm test:fast

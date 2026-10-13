@@ -1,0 +1,27 @@
+.summary {
+  display: grid;
+  justify-items: start;
+  gap: var(--space-4);
+}
+
+.counts {
+  display: flex;
+  gap: var(--space-8);
+  margin: 0;
+}
+
+.counts dt {
+  color: var(--color-text-muted);
+  font-size: var(--font-size-sm);
+  font-weight: 600;
+}
+
+.counts dd {
+  margin: 0;
+  font-size: var(--font-size-xl);
+  font-weight: 600;
+}
+
+.muted {
+  color: var(--color-text-muted);
+}

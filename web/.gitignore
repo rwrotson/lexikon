@@ -1,0 +1,38 @@
+# Dependencies
+node_modules/
+
+# Build output
+dist/
+*.tsbuildinfo
+
+# Generated CSS module types (pnpm css:types)
+*.d.css.ts
+
+# Tests
+coverage/
+playwright-report/
+test-results/
+blob-report/
+
+# Docs (generated pages and build output)
+docs/.vitepress/cache/
+docs/.vitepress/dist/
+docs/reference/
+docs/configuration.md
+
+# Environment
+.env
+.env.*
+!.env.example
+
+# Tooling
+.eslintcache
+.stylelintcache
+*.log
+
+# OS and editors
+.DS_Store
+.idea/
+.vscode/*
+!.vscode/extensions.json
+!.vscode/settings.json

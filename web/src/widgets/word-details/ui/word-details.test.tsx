@@ -1,0 +1,124 @@
+import { render, screen, waitFor, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { describe, expect, it, vi } from 'vitest';
+
+import { type WordRepository, WordRepositoryProvider } from '@/entities/word';
+import { createFakeWordRepository, makeWord } from '@/entities/word/testing';
+import { createQueryWrapper } from '@/shared/testing';
+import { ToastProvider } from '@/shared/ui';
+
+import { WordDetails } from './word-details';
+
+const haus = makeWord({
+  id: '1',
+  text: 'Haus',
+  translation: 'дом',
+  context: 'Das Haus ist alt.',
+  sourceApp: 'Safari',
+  sourceUrl: 'https://example.com/haus',
+  entry: {
+    headword: 'Haus',
+    lemma: null,
+    formOf: null,
+    lexemes: [{ partOfSpeech: 'noun', senses: [{ definition: 'house', examples: [] }] }],
+    sourceUrl: null,
+    synonyms: [],
+  },
+});
+
+function renderDetails(repository: WordRepository, wordId = '1') {
+  const onDeleted = vi.fn();
+  const QueryWrapper = createQueryWrapper();
+  render(
+    <QueryWrapper>
+      <WordRepositoryProvider value={repository}>
+        <ToastProvider>
+          <WordDetails wordId={wordId} onDeleted={onDeleted} />
+        </ToastProvider>
+      </WordRepositoryProvider>
+    </QueryWrapper>,
+  );
+  return { onDeleted };
+}
+
+describe('WordDetails', () => {
+  it('shows the word, its details, entry, and review history', async () => {
+    const repository = createFakeWordRepository([haus]);
+    await repository.review('1', 'good');
+    renderDetails(repository);
+
+    expect(screen.getByRole('status')).toHaveTextContent('Loading word');
+    expect(await screen.findByRole('heading', { level: 1, name: 'Haus' })).toBeVisible();
+    expect(screen.getByText('дом')).toBeVisible();
+    expect(screen.getByRole('mark')).toHaveTextContent('Haus');
+    expect(screen.getByText('Safari')).toBeVisible();
+    expect(screen.getByRole('link', { name: 'https://example.com/haus' })).toBeVisible();
+    expect(screen.getByText('Learning')).toBeVisible();
+    expect(screen.getByRole('region', { name: 'Dictionary' })).toHaveTextContent('house');
+    const history = screen.getByRole('region', { name: 'Review history' });
+    expect(await within(history).findByText('flashcard: Good')).toBeVisible();
+  });
+
+  it('leaves out missing optional details', async () => {
+    renderDetails(createFakeWordRepository([makeWord({ id: '1' })]));
+
+    expect(await screen.findByText('Not reviewed yet.')).toBeVisible();
+    expect(screen.queryByText('Context')).not.toBeInTheDocument();
+    expect(screen.queryByText('Source')).not.toBeInTheDocument();
+    expect(screen.queryByRole('region', { name: 'Dictionary' })).not.toBeInTheDocument();
+  });
+
+  it('edits the word in place', async () => {
+    renderDetails(createFakeWordRepository([haus]));
+
+    await userEvent.click(await screen.findByRole('button', { name: 'Edit' }));
+    const translation = screen.getByRole('textbox', { name: 'Translation' });
+    await userEvent.clear(translation);
+    await userEvent.type(translation, 'здание');
+    await userEvent.click(screen.getByRole('button', { name: 'Save' }));
+
+    expect(await screen.findByText('здание')).toBeVisible();
+    expect(screen.queryByRole('form')).not.toBeInTheDocument();
+  });
+
+  it('cancels editing', async () => {
+    renderDetails(createFakeWordRepository([haus]));
+
+    await userEvent.click(await screen.findByRole('button', { name: 'Edit' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+
+    expect(screen.getByRole('button', { name: 'Edit' })).toBeVisible();
+  });
+
+  it('deletes the word', async () => {
+    const { onDeleted } = renderDetails(createFakeWordRepository([haus]));
+
+    await userEvent.click(await screen.findByRole('button', { name: 'Delete word' }));
+    await userEvent.click(await screen.findByRole('button', { name: 'Delete' }));
+
+    await waitFor(() => {
+      expect(onDeleted).toHaveBeenCalledOnce();
+    });
+  });
+
+  it('reports a missing word without a retry', async () => {
+    renderDetails(createFakeWordRepository(), 'missing');
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('Word not found');
+    expect(screen.queryByRole('button', { name: 'Try again' })).not.toBeInTheDocument();
+  });
+
+  it('retries a failed load and a failed history', async () => {
+    const repository = createFakeWordRepository([haus]);
+    vi.spyOn(repository, 'get').mockRejectedValueOnce(new Error('offline'));
+    vi.spyOn(repository, 'history').mockRejectedValueOnce(new Error('offline'));
+    renderDetails(repository);
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('Could not load the word');
+    await userEvent.click(screen.getByRole('button', { name: 'Try again' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('Could not load the review history');
+    await userEvent.click(screen.getByRole('button', { name: 'Try again' }));
+
+    expect(await screen.findByText('Not reviewed yet.')).toBeVisible();
+  });
+});

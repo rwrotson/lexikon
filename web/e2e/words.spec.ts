@@ -1,0 +1,59 @@
+import { expect, test } from './fixtures';
+import { logIn } from './session';
+
+test.describe('editing words', () => {
+  // The duplicate check answers 409, which Chrome logs as a failed resource.
+  test.use({ allowedBrowserErrors: [/status of 409/] });
+
+  test('searches, adds, edits, and deletes a word', async ({ page }) => {
+    await logIn(page, '/words');
+    const list = page.getByRole('list', { name: 'Word list' });
+    await expect(list.getByRole('article')).toHaveCount(5);
+
+    await page.getByRole('searchbox', { name: 'Search' }).fill('дом');
+    await expect(page).toHaveURL(/q=/);
+    await expect(list.getByRole('article')).toHaveCount(1);
+    await page.getByRole('combobox', { name: 'Status' }).selectOption('Mature');
+    await expect(page.getByText('No words match these filters.')).toBeVisible();
+
+    await page.getByRole('link', { name: 'Add word' }).first().click();
+    await page.getByRole('textbox', { name: 'Word' }).fill('Baum');
+    await page.getByRole('textbox', { name: 'Language' }).fill('de');
+    await page.getByRole('textbox', { name: 'Translation' }).fill('дерево');
+    await page.getByRole('textbox', { name: 'Context' }).fill('Der Baum ist hoch.');
+    await page.getByRole('button', { name: 'Add word' }).click();
+    await expect(page.getByRole('status')).toHaveText('Saved “Baum”.');
+    await expect(page.getByRole('textbox', { name: 'Language' })).toHaveValue('de');
+
+    await page.getByRole('button', { name: 'Add word' }).click();
+    await expect(page.getByText('Enter the word')).toBeVisible();
+    await page.getByRole('textbox', { name: 'Word' }).fill('haus');
+    await page.getByRole('textbox', { name: 'Translation' }).fill('дом');
+    await page.getByRole('button', { name: 'Add word' }).click();
+    await expect(page.getByRole('alert')).toHaveText('“haus” is already in your words');
+
+    await page.getByRole('link', { name: 'All words' }).click();
+    await page.getByRole('link', { name: 'Baum' }).click();
+    await expect(page.getByRole('heading', { level: 1, name: 'Baum' })).toBeVisible();
+    await expect(page.locator('mark')).toHaveText('Baum');
+
+    await page.getByRole('button', { name: 'Edit' }).click();
+    await page.getByRole('textbox', { name: 'Translation' }).fill('дерево, ствол');
+    await page.getByRole('button', { name: 'Save' }).click();
+    await expect(page.getByText('дерево, ствол')).toBeVisible();
+
+    await page.getByRole('button', { name: 'Delete word' }).click();
+    await page.getByRole('alertdialog').getByRole('button', { name: 'Delete' }).click();
+    await expect(page).toHaveURL('/words');
+    await expect(list.getByRole('article', { name: 'Baum' })).toBeHidden();
+  });
+});
+
+test('shows a word with its dictionary entry', async ({ page }) => {
+  await logIn(page, '/words');
+
+  await page.getByRole('link', { name: 'Haus' }).click();
+
+  await expect(page.getByRole('region', { name: 'Dictionary' })).toContainText('household, family');
+  await expect(page.getByText('Not reviewed yet.')).toBeVisible();
+});

@@ -8,11 +8,19 @@ Lexikon saves unfamiliar words in several foreign languages, with translations, 
 
 - `backend/` — FastAPI service copied from `~/dev/templates/fastapi-template`. **`backend/AGENTS.md` is authoritative for all backend work** (layers enforced by import-linter, settings and `.env.example`, Alembic migrations, docstring rules, check workflow). The template's notes and greeting examples are still present; remove them as described in `backend/README.md` once real features exist.
 - `macos/` — Swift package: `LexikonCore` (config, Info.plist generation, text utilities, API clients; unit-tested) and the `Lexikon` executable (SwiftUI menu bar, Services handler, capture panel, Accessibility and Apple Events helpers).
-- `web/` — planned exercise UI; does not exist yet.
+- `web/` — React SPA copied from `~/dev/templates/react-template`: log-in, word list with search and filters, adding, editing and deleting words, flashcard reviews. **`web/AGENTS.md` is authoritative for all web work** (FSD layers enforced by ESLint and Steiger, ports and adapters, generated API client, checks).
 
 ## Commands
 
 ```bash
+# web (run from web/; tools from mise.toml)
+pnpm install --frozen-lockfile       # also installs the repository's Git hooks (root lefthook.yml)
+pnpm dev                             # http://localhost:5173 on MSW mocks; log in as demo@example.com / demo
+APP_ENABLE_MOCKS=false pnpm dev      # proxies /api to the backend on localhost:8000
+pnpm check                           # fmt, types, ESLint, Stylelint, Steiger, api:check, tests with 90% coverage
+pnpm test:e2e                        # Playwright against the production build on mocks
+pnpm api:sync                        # after backend API changes: export its OpenAPI schema and regenerate the client
+
 # backend (run from backend/)
 uv sync --all-extras --all-groups
 uv run poe serve
@@ -40,6 +48,8 @@ make context-menu                    # keep Services items out of the "Services"
 - The `Lex → <Language>` context menu items are `NSServices` entries in the bundle's Info.plist. `make bundle` generates that plist by running the built binary with `--emit-info-plist`, which reads the user's `~/Library/Application Support/Lexikon/config.json` (`InfoPlist` in `LexikonCore`). Changing `languages` requires `make install`; the language code reaches `ServiceProvider.addWord(_:userData:error:)` through `NSUserData`.
 - Two entry points share `SelectionCapture`: the Services items (language from `NSUserData`) and the global ⌥⌘L shortcut (`HotKey`, Carbon `RegisterEventHotKey`; selection via Accessibility or a simulated ⌘C; language guessed by `AppConfig.suggestedLanguage`). Both open the same capture panel. Apps like Apple Books show no Services in their selection menu, so the shortcut is the only path there.
 - The backend implements the macOS contract: `/api/v1/words` (the web interface also reads, edits and deletes `/api/v1/words/{id}` and trains with `/api/v1/reviews/queue` and `/api/v1/words/{id}/reviews`), `/api/v1/translations/suggest` and `/api/v1/dictionary/lookup` (Wiktionary, English definitions; the entry is saved with the word), all behind `Authorization: Bearer <token>` from `lexikon-admin create-token`. Tokens are HMAC-signed with the backend's `APP_TOKEN_SECRET`; suggest and lookup verify only the signature and never touch the database, so they work while PostgreSQL is down, while Save returns `503` and the panel stays open with the error. Tokens issued before signing (or under another secret) get `401` on suggest and lookup and must be reissued. `created_at` is whole-second UTC with `Z`, because Swift's `.iso8601` decoder rejects fractional seconds.
+- The web interface authenticates with the `lexikon_session` cookie. Cookie-authenticated writes are rejected unless `Origin` matches `Host`, so the SPA and the API share one origin: a reverse proxy routes `/api` to the backend, and the Vite dev proxy keeps `changeOrigin: false`. Suggest and lookup are Bearer-only, so the web form adds words without suggestions. `web/openapi/openapi.json` is exported from the backend by `pnpm api:sync`; `pnpm api:check` fails when the generated client is stale.
+- Git hooks live in the root `lefthook.yml` (installed by `pnpm install` in `web/`): web jobs run with `root: web/`; gitleaks, the large-file check and commitlint apply to every commit.
 - `config.useStubs` selects `StubLexikonClient`/`StubTranslationProvider` (local `stub-words.jsonl`) or `HTTPLexikonClient` via `ClientFactory`. When adding backend routes, keep them aligned with the contract table in `docs/architecture.md` and with `HTTPLexikonClient`. Wire keys are snake_case through explicit `CodingKeys`.
 
 ## Accessibility: selection, sentence, source app

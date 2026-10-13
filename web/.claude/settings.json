@@ -1,0 +1,76 @@
+{
+  "$schema": "https://json.schemastore.org/claude-code-settings.json",
+  "permissions": {
+    "allow": [
+      "Bash(pnpm check)",
+      "Bash(pnpm fmt)",
+      "Bash(pnpm fmt:check)",
+      "Bash(pnpm lint)",
+      "Bash(pnpm lint *)",
+      "Bash(pnpm lint:css)",
+      "Bash(pnpm lint:arch)",
+      "Bash(pnpm typecheck)",
+      "Bash(pnpm css:types)",
+      "Bash(pnpm test)",
+      "Bash(pnpm test *)",
+      "Bash(pnpm test:fast)",
+      "Bash(pnpm test:fast *)",
+      "Bash(pnpm test:e2e)",
+      "Bash(pnpm test:e2e *)",
+      "Bash(pnpm build)",
+      "Bash(pnpm api:generate)",
+      "Bash(pnpm api:check)",
+      "Bash(pnpm docs:build)",
+      "Bash(pnpm deps:audit)",
+      "Bash(pnpm exec eslint *)",
+      "Bash(pnpm exec prettier --check *)",
+      "Bash(pnpm exec vitest run *)",
+      "Bash(pnpm exec tsc -b)",
+      "Bash(git status *)",
+      "Bash(git diff *)",
+      "Bash(git log *)",
+      "Bash(git show *)"
+    ],
+    "ask": ["Bash(pnpm add *)", "Bash(pnpm remove *)", "Bash(pnpm update *)"],
+    "deny": [
+      "Bash(git commit *)",
+      "Bash(git push *)",
+      "Bash(git tag *)",
+      "Bash(git reset --hard *)",
+      "Bash(git clean *)",
+      "Bash(pnpm release *)",
+      "Bash(pnpm publish *)",
+      "Bash(npm *)",
+      "Bash(yarn *)",
+      "Bash(npx *)",
+      "Bash(rm -rf *)",
+      "Read(./.env)",
+      "Read(./.env.local)",
+      "Read(./.env.*.local)",
+      "Read(./.env.development)",
+      "Read(./.env.production)",
+      "Read(./.env.test)",
+      "Edit(/pnpm-lock.yaml)",
+      "Edit(/src/shared/api/generated/**)",
+      "Edit(/src/**/*.d.css.ts)",
+      "Edit(/docs/configuration.md)",
+      "Edit(/docs/reference/**)",
+      "Edit(/CHANGELOG.md)",
+      "Edit(/.env)"
+    ]
+  },
+  "hooks": {
+    "PostToolUse": [
+      {
+        "matcher": "Edit|Write|MultiEdit",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "\"$CLAUDE_PROJECT_DIR\"/.claude/hooks/check-file.sh",
+            "timeout": 120
+          }
+        ]
+      }
+    ]
+  }
+}

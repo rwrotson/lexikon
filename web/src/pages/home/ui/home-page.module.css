@@ -1,0 +1,21 @@
+.page {
+  display: grid;
+  gap: var(--space-6);
+}
+
+.title {
+  font-size: var(--font-size-xl);
+}
+
+.cta {
+  padding: var(--space-2) var(--space-4);
+  border-radius: var(--radius-sm);
+  background-color: var(--color-primary);
+  color: var(--color-primary-contrast);
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.cta:hover {
+  background-color: var(--color-primary-hover);
+}

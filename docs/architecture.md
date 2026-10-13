@@ -3,7 +3,7 @@
 Lexikon collects unfamiliar words in several foreign languages, with translations, from any macOS application and trains them later with exercises in a web interface. Several users share one backend on a VPS.
 
 ```text
-macOS app (macos/)  ──HTTPS + Bearer token──▶  backend (backend/)  ◀──  web exercises (web/, planned)
+macOS app (macos/)  ──HTTPS + Bearer token──▶  backend (backend/)  ◀──session cookie──  web interface (web/)
   Services menu item "Lex → <Language>"          FastAPI + PostgreSQL
   capture panel: word, translation, context      translation provider (DeepL / Google / LLM)
   dictionary entry                               dictionary provider (Wiktionary)
@@ -13,7 +13,7 @@ macOS app (macos/)  ──HTTPS + Bearer token──▶  backend (backend/)  ◀
 
 - `backend/` — FastAPI service created from `fastapi-template`. It owns users, API tokens, words, review scheduling, and translation suggestions. Its own `AGENTS.md` describes layers and checks.
 - `macos/` — menu bar app. Each configured language registers a Services item, so the item appears in the context menu of selected text in any app. The capture panel shows the word, a suggested translation the user can edit, a dictionary entry, the sentence around the selection, and the source app or browser URL.
-- `web/` — planned SPA for exercises and dictionary editing.
+- `web/` — React SPA created from `react-template`: log-in, the word list with search and filters, adding, editing and deleting words, and flashcard reviews through the review queue. It is served from the API's origin, because cookie-authenticated writes must come from the same origin. Its own `AGENTS.md` describes layers and checks.
 
 ## Database: PostgreSQL
 
@@ -33,7 +33,7 @@ The scheduling columns follow SM-2 and can be replaced by FSRS later. `services/
 
 ## API contract used by the macOS app
 
-The macOS app sends `Authorization: Bearer <token>`; the web interface uses the session cookie from `/auth/login`. Every route accepts either, so both clients share the same API. JSON keys are snake_case; errors are RFC 9457 problem details, and the app shows their `detail`.
+The macOS app sends `Authorization: Bearer <token>`; the web interface uses the session cookie from `/auth/login`. Routes that read or write data accept either, so both clients share the same API. API tokens are signed with `APP_TOKEN_SECRET` (`lx_<token id>.<HMAC>`), and the translation and dictionary routes accept only a Bearer token, verified by its signature without the database, so the capture panel's lookups keep working while PostgreSQL is down. JSON keys are snake_case; errors are RFC 9457 problem details, and the app shows their `detail`.
 
 | Method and path | Request | Response |
 | --- | --- | --- |
@@ -53,7 +53,7 @@ The macOS app sends `Authorization: Bearer <token>`; the web interface uses the 
 
 `DictionaryEntry` is `{headword, lemma?, form_of?, lexemes: [{part_of_speech, senses: [{definition, examples}]}], source_url?, synonyms}`; for an inflected form such as `Häuser` it describes the lemma (`Haus`), `form_of` names the form, and the macOS app saves the lemma as the word. Definitions come from English Wiktionary, so they are in English. Synonyms come from Datamuse for English and from the Wiktionary page for other languages, where they are often missing. `Word` is the request plus `id`, `created_at`, `updated_at`, `due_at` (ISO 8601 UTC with whole seconds, for example `2026-01-01T12:04:05Z`, because Swift's `.iso8601` decoder rejects fractions) and `status`: `new` before the first review, `mature` once the review interval reaches 21 days, `learning` in between. The list filters `q` (case-insensitive substring of the text or the translation), `language` and `status` combine; pass the previous response's `X-Next-Cursor` as `cursor` to get the next page. The client is `HTTPLexikonClient` in `macos/Sources/LexikonCore/Clients.swift`.
 
-`User` is `{id, email, native_language, created_at}`. Other statuses: `401` without a valid token or session, `403` for a cookie-authenticated write whose `Origin` does not match the API's host, `422` for invalid input (language codes look like `en` or `pt-BR`), `502` when the translation or dictionary provider fails, and `503` when PostgreSQL is not configured or reachable. `limit` is 1–200 and defaults to 20; an unreadable `cursor` is a `422`. Translation suggestions and dictionary entries come from local stubs unless DeepL and Wiktionary are configured.
+`User` is `{id, email, native_language, created_at}`. Other statuses: `401` without a valid token or session, `403` for a cookie-authenticated write whose `Origin` does not match the API's host, `422` for invalid input (language codes look like `en` or `pt-BR`), `502` when the translation or dictionary provider fails, and `503` when PostgreSQL is not configured or reachable (detail `Database is unavailable, try again later`; the capture panel keeps its window open and shows it on Save) or, for the translation and dictionary routes, when `APP_TOKEN_SECRET` is not set. `limit` is 1–200 and defaults to 20; an unreadable `cursor` is a `422`. Translation suggestions and dictionary entries come from local stubs unless DeepL and Wiktionary are configured.
 
 ## Local development
 

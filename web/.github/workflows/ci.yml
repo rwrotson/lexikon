@@ -1,0 +1,197 @@
+name: CI
+
+on:
+  push:
+    branches: [main, dev]
+  pull_request:
+    branches: [main, dev]
+  workflow_call:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  quality:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: ./.github/actions/setup
+      - run: pnpm fmt:check
+      - run: pnpm typecheck
+      - run: pnpm lint
+      - run: pnpm lint:css
+      - run: pnpm lint:arch
+      - name: Generated API client matches openapi/openapi.json
+        run: pnpm api:check
+
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: ./.github/actions/setup
+      - run: pnpm test
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: coverage
+          path: coverage/
+          retention-days: 7
+
+  e2e:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: ./.github/actions/setup
+      - id: playwright
+        run: echo "version=$(pnpm exec playwright --version | cut -d ' ' -f 2)" >> "$GITHUB_OUTPUT"
+      - id: browsers
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ runner.os }}-${{ steps.playwright.outputs.version }}
+      - if: steps.browsers.outputs.cache-hit != 'true'
+        run: pnpm exec playwright install --with-deps chromium
+      # Cached browsers still need their system libraries.
+      - if: steps.browsers.outputs.cache-hit == 'true'
+        run: pnpm exec playwright install-deps chromium
+      - run: pnpm test:e2e
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: failure()
+        with:
+          name: playwright-report
+          path: playwright-report/
+          retention-days: 7
+
+  # Every `pnpm gen` template must produce code that passes the checks.
+  generators:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: ./.github/actions/setup
+      - name: Generate one slice per layer and a shared UI component
+        run: |
+          pnpm gen slice entities sample-item
+          pnpm gen slice features do-sample
+          pnpm gen slice widgets sample-panel
+          pnpm gen slice pages sample
+          pnpm gen shared-ui sample-box
+      - run: pnpm fmt:check
+      - run: pnpm typecheck
+      - run: pnpm lint
+      - run: pnpm lint:css
+      - run: pnpm lint:arch
+      - run: pnpm test:fast
+
+  # Verify direct-dependency lower bounds; the lockfile pins the newest allowed versions.
+  lowest:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - run: rm pnpm-lock.yaml
+      - uses: ./.github/actions/setup
+        with:
+          install-args: --resolution-mode=lowest-direct
+      - run: pnpm typecheck
+      - run: pnpm test:fast
+
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: ./.github/actions/setup
+      # `quality` already type-checks; `pnpm build` would repeat it.
+      - run: pnpm exec vite build
+      - run: pnpm docs:build
+      - run: pnpm deps:audit
+      - uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with:
+          scan-type: fs
+          scan-ref: .
+          skip-dirs: node_modules
+          exit-code: '1'
+          severity: CRITICAL,HIGH
+          ignore-unfixed: true
+
+  image:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+      - uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          target: production
+          load: true
+          tags: lexikon-web:ci
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+      - name: Reject an invalid API origin
+        run: |
+          if docker run --rm -e APP_API_BASE_URL='https://x; script-src *' lexikon-web:ci; then
+            echo "The container started with an invalid APP_API_BASE_URL" >&2
+            exit 1
+          fi
+      - name: Smoke-test the container
+        run: |
+          docker run -d --name web --read-only --tmpfs /tmp --cap-drop ALL -p 8080:8080 \
+            -e APP_ENABLE_MOCKS=true -e APP_LOG_LEVEL=debug -e APP_SECRET=leak lexikon-web:ci
+          for _ in $(seq 1 20); do curl -fsS http://localhost:8080/healthz && break; sleep 1; done
+          # Only schema settings are published; scripts/runtime-config-entrypoint.test.ts covers escaping.
+          test "$(curl -fsS http://localhost:8080/config.js)" = \
+            'window.__APP_CONFIG__ = {"ENABLE_MOCKS":"true","LOG_LEVEL":"debug"};'
+          header() { curl -fsSI "$1" | tr -d '\r' | grep -i "^$2: $3"; }
+          header http://localhost:8080/config.js cache-control no-store
+          header http://localhost:8080/words cache-control no-cache
+          header http://localhost:8080/words content-security-policy "default-src 'self'"
+          asset=$(curl -fsS http://localhost:8080/ | grep -o '/assets/[^"]*\.js' | head -n 1)
+          header "http://localhost:8080$asset" cache-control 'public, max-age=31536000, immutable'
+          # Missing files must not fall back to index.html either; routes with dots must.
+          test "$(curl -sS -o /dev/null -w '%{http_code}' http://localhost:8080/missing.js)" = 404
+          test "$(curl -sS -o /dev/null -w '%{http_code} %{content_type}' http://localhost:8080/reports/v1.2)" = \
+            '200 text/html; charset=utf-8'
+          header http://localhost:8080/robots.txt content-type text/plain
+          header http://localhost:8080/robots.txt cross-origin-resource-policy same-origin
+          # API requests must not fall back to index.html.
+          test "$(curl -sS -o /dev/null -w '%{http_code} %{content_type}' http://localhost:8080/api/v1/words)" = \
+            '404 application/problem+json'
+      - uses: ./.github/actions/setup
+      - id: playwright
+        run: echo "version=$(pnpm exec playwright --version | cut -d ' ' -f 2)" >> "$GITHUB_OUTPUT"
+      - id: browsers
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ runner.os }}-${{ steps.playwright.outputs.version }}
+      - if: steps.browsers.outputs.cache-hit != 'true'
+        run: pnpm exec playwright install --with-deps chromium
+      - if: steps.browsers.outputs.cache-hit == 'true'
+        run: pnpm exec playwright install-deps chromium
+      # The E2E suite against nginx: production headers, CSP, deep links, and the mocked Lexikon flows.
+      - run: pnpm test:e2e
+        env:
+          E2E_BASE_URL: http://localhost:8080
+      - if: always()
+        run: docker logs web
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: failure()
+        with:
+          name: playwright-report-image
+          path: playwright-report/
+          retention-days: 7
+      - uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with:
+          image-ref: lexikon-web:ci
+          exit-code: '1'
+          severity: CRITICAL,HIGH
+          ignore-unfixed: true

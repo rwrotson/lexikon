@@ -1,0 +1,9 @@
+.page {
+  display: grid;
+  gap: var(--space-4);
+}
+
+.back {
+  color: var(--color-primary);
+  font-size: var(--font-size-sm);
+}

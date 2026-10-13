@@ -1,0 +1,27 @@
+name: Setup
+description: Install Node and pnpm from mise.toml, restore the pnpm store, and install dependencies.
+
+inputs:
+  install-args:
+    description: Extra arguments for `pnpm install`.
+    default: --frozen-lockfile
+
+runs:
+  using: composite
+  steps:
+    - uses: jdx/mise-action@2d8d4cafcbd33be2ea37d2b6f5ad595363d1f1ca # v5.1.1
+      with:
+        # Hook-only tools (actionlint, gitleaks) are not needed in CI.
+        install_args: node pnpm
+    - id: store
+      shell: bash
+      run: echo "path=$(pnpm store path --silent)" >> "$GITHUB_OUTPUT"
+    - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: ${{ steps.store.outputs.path }}
+        key: pnpm-store-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}
+        restore-keys: pnpm-store-${{ runner.os }}-
+    - shell: bash
+      run: pnpm install ${{ inputs.install-args }}
+      env:
+        LEFTHOOK: '0'

@@ -1,0 +1,1218 @@
+{
+  "openapi": "3.1.0",
+  "info": { "title": "Lexikon", "version": "0.1.0" },
+  "paths": {
+    "/live": {
+      "get": {
+        "tags": ["health"],
+        "summary": "Live",
+        "description": "Report that the HTTP process is alive.",
+        "operationId": "health-live",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": { "type": "string" },
+                  "type": "object",
+                  "title": "Response Health-Live"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/ready": {
+      "get": {
+        "tags": ["health"],
+        "summary": "Ready",
+        "description": "Return 503 while any configured backend is unavailable.",
+        "operationId": "health-ready",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": { "application/json": { "schema": {} } }
+          }
+        }
+      }
+    },
+    "/api/v1/auth/login": {
+      "post": {
+        "tags": ["auth"],
+        "summary": "Login",
+        "description": "Check the password and set the session cookie; 401 for an unknown email or wrong password.",
+        "operationId": "auth-login",
+        "requestBody": {
+          "content": {
+            "application/json": { "schema": { "$ref": "#/components/schemas/Credentials" } }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/UserResponse" } }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Content",
+            "content": {
+              "application/problem+json": { "schema": { "$ref": "#/components/schemas/Problem" } },
+              "application/json": { "schema": { "$ref": "#/components/schemas/Problem" } }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error",
+            "content": {
+              "application/problem+json": { "schema": { "$ref": "#/components/schemas/Problem" } },
+              "application/json": { "schema": { "$ref": "#/components/schemas/Problem" } }
+            }
+          },
+          "503": {
+            "description": "Service Unavailable",
+            "content": {
+              "application/problem+json": { "schema": { "$ref": "#/components/schemas/Problem" } },
+              "application/json": { "schema": { "$ref": "#/components/schemas/Problem" } }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": { "schema": { "$ref": "#/components/schemas/Problem" } },
+              "application/json": { "schema": { "$ref": "#/components/schemas/Problem" } }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/auth/logout": {
+      "post": {
+        "tags": ["auth"],
+        "summary": "Logout",
+        "description": "End the current session and clear its cookie.",
+        "operationId": "auth-logout",
+        "responses": {
+          "204": { "description": "Successful Response" },
+          "422": {
+            "description": "Unprocessable Content",
+            "content": {
+              "application/problem+json": { "schema": { "$ref": "#/components/schemas/Problem" } },
+              "application/json": { "schema": { "$ref": "#/components/schemas/Problem" } }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error",
+            "content": {
+              "application/problem+json": { "schema": { "$ref": "#/components/schemas/Problem" } },
+              "application/json": { "schema": { "$ref": "#/components/schemas/Problem" } }
+            }
+          },
+          "503": {
+            "description": "Service Unavailable",
+            "content": {
+              "application/problem+json": { "schema": { "$ref": "#/components/schemas/Problem" } },
+              "application/json": { "schema": { "$ref": "#/components/schemas/Problem" } }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": { "schema": { "$ref": "#/components/schemas/Problem" } },
+              "application/json": { "schema": { "$ref": "#/components/schemas/Problem" } }
+            }
+          }
+        },
+        "security": [{ "APIKeyCookie": [] }]
+      }
+    },
+    "/api/v1/auth/me": {
+      "get": {
+        "tags": ["auth"],
+        "summary": "Me",
+        "description": "Return the user authenticated by the bearer token or the session cookie.",
+        "operationId": "auth-me",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/UserResponse" } }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Content",
+            "content": {
+              "application/problem+json": { "schema": { "$ref": "#/components/schemas/Problem" } },
+              "application/json": { "schema": { "$ref": "#/components/schemas/Problem" } }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error",
+            "content": {
+              "application/problem+json": { "schema": { "$ref": "#/components/schemas/Problem" } },
+              "application/json": { "schema": { "$ref": "#/components/schemas/Problem" } }
+            }
+          },
+          "503": {
+            "description": "Service Unavailable",
+            "content": {
+              "application/problem+json": { "schema": { "$ref": "#/components/schemas/Problem" } },
+              "application/json": { "schema": { "$ref": "#/components/schemas/Problem" } }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": { "schema": { "$ref": "#/components/schemas/Problem" } },
+              "application/json": { "schema": { "$ref": "#/components/schemas/Problem" } }
+            }
+          }
+        },
+        "security": [{ "HTTPBearer": [] }, { "APIKeyCookie": [] }]
+      }
+    },
+    "/api/v1/words": {
+      "post": {
+        "tags": ["words"],
+        "summary": "Create",
+        "description": "Save a word; 409 when it is already in the dictionary for that language.",
+        "operationId": "words-create",
+        "security": [{ "HTTPBearer": [] }, { "APIKeyCookie": [] }],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": { "schema": { "$ref": "#/components/schemas/CreateWord" } }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/WordResponse" } }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Content",
+            "content": {
+              "application/problem+json": { "schema": { "$ref": "#/components/schemas/Problem" } },
+              "application/json": { "schema": { "$ref": "#/components/schemas/Problem" } }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error",
+            "content": {
+              "application/problem+json": { "schema": { "$ref": "#/components/schemas/Problem" } },
+              "application/json": { "schema": { "$ref": "#/components/schemas/Problem" } }
+            }
+          },
+          "503": {
+            "description": "Service Unavailable",
+            "content": {
+              "application/problem+json": { "schema": { "$ref": "#/components/schemas/Problem" } },
+              "application/json": { "schema": { "$ref": "#/components/schemas/Problem" } }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": { "schema": { "$ref": "#/components/schemas/Problem" } },
+              "application/json": { "schema": { "$ref": "#/components/schemas/Problem" } }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/problem+json": { "schema": { "$ref": "#/components/schemas/Problem" } },
+              "application/json": { "schema": { "$ref": "#/components/schemas/Problem" } }
+            }
+          }
+        }
+      },
+      "get": {
+        "tags": ["words"],
+        "summary": "List Words",
+        "description": "Return words newest first; `X-Next-Cursor` holds the `cursor` of the next page, if any.",
+        "operationId": "words-list_words",
+        "security": [{ "HTTPBearer": [] }, { "APIKeyCookie": [] }],
+        "parameters": [
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 200,
+              "minimum": 1,
+              "default": 20,
+              "title": "Limit"
+            }
+          },
+          {
+            "name": "q",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [{ "type": "string", "maxLength": 200 }, { "type": "null" }],
+              "description": "Text or translation",
+              "title": "Q"
+            },
+            "description": "Text or translation"
+          },
+          {
+            "name": "language",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "maxLength": 16,
+                  "pattern": "^[a-z]{2,3}(-[A-Za-z0-9]{2,8})?$",
+                  "description": "BCP 47 language tag such as `en` or `pt-BR`",
+                  "examples": ["en"]
+                },
+                { "type": "null" }
+              ],
+              "title": "Language"
+            }
+          },
+          {
+            "name": "status",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [{ "$ref": "#/components/schemas/WordStatus" }, { "type": "null" }],
+              "title": "Status"
+            }
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [{ "type": "string", "maxLength": 200 }, { "type": "null" }],
+              "description": "`X-Next-Cursor` of the previous page",
+              "title": "Cursor"
+            },
+            "description": "`X-Next-Cursor` of the previous page"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": { "$ref": "#/components/schemas/WordResponse" },
+                  "title": "Response Words-List Words"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Content",
+            "content": {
+              "application/problem+json": { "schema": { "$ref": "#/components/schemas/Problem" } },
+              "application/json": { "schema": { "$ref": "#/components/schemas/Problem" } }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error",
+            "content": {
+              "application/problem+json": { "schema": { "$ref": "#/components/schemas/Problem" } },
+              "application/json": { "schema": { "$ref": "#/components/schemas/Problem" } }
+            }
+          },
+          "503": {
+            "description": "Service Unavailable",
+            "content": {
+              "application/problem+json": { "schema": { "$ref": "#/components/schemas/Problem" } },
+              "application/json": { "schema": { "$ref": "#/components/schemas/Problem" } }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": { "schema": { "$ref": "#/components/schemas/Problem" } },
+              "application/json": { "schema": { "$ref": "#/components/schemas/Problem" } }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/words/{word_id}": {
+      "get": {
+        "tags": ["words"],
+        "summary": "Read",
+        "description": "Return one of the user's words; 404 for another user's word.",
+        "operationId": "words-read",
+        "security": [{ "HTTPBearer": [] }, { "APIKeyCookie": [] }],
+        "parameters": [
+          {
+            "name": "word_id",
+            "in": "path",
+            "required": true,
+            "schema": { "type": "string", "format": "uuid", "title": "Word Id" }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/WordResponse" } }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Content",
+            "content": {
+              "application/problem+json": { "schema": { "$ref": "#/components/schemas/Problem" } },
+              "application/json": { "schema": { "$ref": "#/components/schemas/Problem" } }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error",
+            "content": {
+              "application/problem+json": { "schema": { "$ref": "#/components/schemas/Problem" } },
+              "application/json": { "schema": { "$ref": "#/components/schemas/Problem" } }
+            }
+          },
+          "503": {
+            "description": "Service Unavailable",
+            "content": {
+              "application/problem+json": { "schema": { "$ref": "#/components/schemas/Problem" } },
+              "application/json": { "schema": { "$ref": "#/components/schemas/Problem" } }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": { "schema": { "$ref": "#/components/schemas/Problem" } },
+              "application/json": { "schema": { "$ref": "#/components/schemas/Problem" } }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": { "schema": { "$ref": "#/components/schemas/Problem" } },
+              "application/json": { "schema": { "$ref": "#/components/schemas/Problem" } }
+            }
+          }
+        }
+      },
+      "patch": {
+        "tags": ["words"],
+        "summary": "Edit",
+        "description": "Change the fields sent; 409 when the new text duplicates another word.",
+        "operationId": "words-edit",
+        "security": [{ "HTTPBearer": [] }, { "APIKeyCookie": [] }],
+        "parameters": [
+          {
+            "name": "word_id",
+            "in": "path",
+            "required": true,
+            "schema": { "type": "string", "format": "uuid", "title": "Word Id" }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": { "schema": { "$ref": "#/components/schemas/UpdateWord" } }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/WordResponse" } }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Content",
+            "content": {
+              "application/problem+json": { "schema": { "$ref": "#/components/schemas/Problem" } },
+              "application/json": { "schema": { "$ref": "#/components/schemas/Problem" } }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error",
+            "content": {
+              "application/problem+json": { "schema": { "$ref": "#/components/schemas/Problem" } },
+              "application/json": { "schema": { "$ref": "#/components/schemas/Problem" } }
+            }
+          },
+          "503": {
+            "description": "Service Unavailable",
+            "content": {
+              "application/problem+json": { "schema": { "$ref": "#/components/schemas/Problem" } },
+              "application/json": { "schema": { "$ref": "#/components/schemas/Problem" } }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": { "schema": { "$ref": "#/components/schemas/Problem" } },
+              "application/json": { "schema": { "$ref": "#/components/schemas/Problem" } }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": { "schema": { "$ref": "#/components/schemas/Problem" } },
+              "application/json": { "schema": { "$ref": "#/components/schemas/Problem" } }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/problem+json": { "schema": { "$ref": "#/components/schemas/Problem" } },
+              "application/json": { "schema": { "$ref": "#/components/schemas/Problem" } }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": ["words"],
+        "summary": "Remove",
+        "description": "Delete a word and its review history.",
+        "operationId": "words-remove",
+        "security": [{ "HTTPBearer": [] }, { "APIKeyCookie": [] }],
+        "parameters": [
+          {
+            "name": "word_id",
+            "in": "path",
+            "required": true,
+            "schema": { "type": "string", "format": "uuid", "title": "Word Id" }
+          }
+        ],
+        "responses": {
+          "204": { "description": "Successful Response" },
+          "422": {
+            "description": "Unprocessable Content",
+            "content": {
+              "application/problem+json": { "schema": { "$ref": "#/components/schemas/Problem" } },
+              "application/json": { "schema": { "$ref": "#/components/schemas/Problem" } }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error",
+            "content": {
+              "application/problem+json": { "schema": { "$ref": "#/components/schemas/Problem" } },
+              "application/json": { "schema": { "$ref": "#/components/schemas/Problem" } }
+            }
+          },
+          "503": {
+            "description": "Service Unavailable",
+            "content": {
+              "application/problem+json": { "schema": { "$ref": "#/components/schemas/Problem" } },
+              "application/json": { "schema": { "$ref": "#/components/schemas/Problem" } }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": { "schema": { "$ref": "#/components/schemas/Problem" } },
+              "application/json": { "schema": { "$ref": "#/components/schemas/Problem" } }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": { "schema": { "$ref": "#/components/schemas/Problem" } },
+              "application/json": { "schema": { "$ref": "#/components/schemas/Problem" } }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/reviews/queue": {
+      "get": {
+        "tags": ["reviews"],
+        "summary": "Queue",
+        "description": "Return words to review now: due words first, then new ones up to `new_limit`.",
+        "operationId": "reviews-queue",
+        "security": [{ "HTTPBearer": [] }, { "APIKeyCookie": [] }],
+        "parameters": [
+          {
+            "name": "language",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "maxLength": 16,
+                  "pattern": "^[a-z]{2,3}(-[A-Za-z0-9]{2,8})?$",
+                  "description": "BCP 47 language tag such as `en` or `pt-BR`",
+                  "examples": ["en"]
+                },
+                { "type": "null" }
+              ],
+              "title": "Language"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 100,
+              "minimum": 1,
+              "description": "Words in the session",
+              "default": 20,
+              "title": "Limit"
+            },
+            "description": "Words in the session"
+          },
+          {
+            "name": "new_limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 100,
+              "minimum": 0,
+              "description": "Never-reviewed words at most",
+              "default": 10,
+              "title": "New Limit"
+            },
+            "description": "Never-reviewed words at most"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/QueueResponse" } }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Content",
+            "content": {
+              "application/problem+json": { "schema": { "$ref": "#/components/schemas/Problem" } },
+              "application/json": { "schema": { "$ref": "#/components/schemas/Problem" } }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error",
+            "content": {
+              "application/problem+json": { "schema": { "$ref": "#/components/schemas/Problem" } },
+              "application/json": { "schema": { "$ref": "#/components/schemas/Problem" } }
+            }
+          },
+          "503": {
+            "description": "Service Unavailable",
+            "content": {
+              "application/problem+json": { "schema": { "$ref": "#/components/schemas/Problem" } },
+              "application/json": { "schema": { "$ref": "#/components/schemas/Problem" } }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": { "schema": { "$ref": "#/components/schemas/Problem" } },
+              "application/json": { "schema": { "$ref": "#/components/schemas/Problem" } }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/words/{word_id}/reviews": {
+      "post": {
+        "tags": ["reviews"],
+        "summary": "Create",
+        "description": "Record a graded answer and return the word with its next review date.",
+        "operationId": "reviews-create",
+        "security": [{ "HTTPBearer": [] }, { "APIKeyCookie": [] }],
+        "parameters": [
+          {
+            "name": "word_id",
+            "in": "path",
+            "required": true,
+            "schema": { "type": "string", "format": "uuid", "title": "Word Id" }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": { "schema": { "$ref": "#/components/schemas/CreateReview" } }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/WordResponse" } }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Content",
+            "content": {
+              "application/problem+json": { "schema": { "$ref": "#/components/schemas/Problem" } },
+              "application/json": { "schema": { "$ref": "#/components/schemas/Problem" } }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error",
+            "content": {
+              "application/problem+json": { "schema": { "$ref": "#/components/schemas/Problem" } },
+              "application/json": { "schema": { "$ref": "#/components/schemas/Problem" } }
+            }
+          },
+          "503": {
+            "description": "Service Unavailable",
+            "content": {
+              "application/problem+json": { "schema": { "$ref": "#/components/schemas/Problem" } },
+              "application/json": { "schema": { "$ref": "#/components/schemas/Problem" } }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": { "schema": { "$ref": "#/components/schemas/Problem" } },
+              "application/json": { "schema": { "$ref": "#/components/schemas/Problem" } }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": { "schema": { "$ref": "#/components/schemas/Problem" } },
+              "application/json": { "schema": { "$ref": "#/components/schemas/Problem" } }
+            }
+          }
+        }
+      },
+      "get": {
+        "tags": ["reviews"],
+        "summary": "History",
+        "description": "Return a word's graded answers, newest first.",
+        "operationId": "reviews-history",
+        "security": [{ "HTTPBearer": [] }, { "APIKeyCookie": [] }],
+        "parameters": [
+          {
+            "name": "word_id",
+            "in": "path",
+            "required": true,
+            "schema": { "type": "string", "format": "uuid", "title": "Word Id" }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": { "$ref": "#/components/schemas/ReviewResponse" },
+                  "title": "Response Reviews-History"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Content",
+            "content": {
+              "application/problem+json": { "schema": { "$ref": "#/components/schemas/Problem" } },
+              "application/json": { "schema": { "$ref": "#/components/schemas/Problem" } }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error",
+            "content": {
+              "application/problem+json": { "schema": { "$ref": "#/components/schemas/Problem" } },
+              "application/json": { "schema": { "$ref": "#/components/schemas/Problem" } }
+            }
+          },
+          "503": {
+            "description": "Service Unavailable",
+            "content": {
+              "application/problem+json": { "schema": { "$ref": "#/components/schemas/Problem" } },
+              "application/json": { "schema": { "$ref": "#/components/schemas/Problem" } }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": { "schema": { "$ref": "#/components/schemas/Problem" } },
+              "application/json": { "schema": { "$ref": "#/components/schemas/Problem" } }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": { "schema": { "$ref": "#/components/schemas/Problem" } },
+              "application/json": { "schema": { "$ref": "#/components/schemas/Problem" } }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/translations/suggest": {
+      "post": {
+        "tags": ["translations"],
+        "summary": "Suggest",
+        "description": "Suggest a translation; 502 when the provider fails.",
+        "operationId": "translations-suggest",
+        "requestBody": {
+          "content": {
+            "application/json": { "schema": { "$ref": "#/components/schemas/SuggestTranslation" } }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/TranslationSuggestion" }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Content",
+            "content": {
+              "application/problem+json": { "schema": { "$ref": "#/components/schemas/Problem" } },
+              "application/json": { "schema": { "$ref": "#/components/schemas/Problem" } }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error",
+            "content": {
+              "application/problem+json": { "schema": { "$ref": "#/components/schemas/Problem" } },
+              "application/json": { "schema": { "$ref": "#/components/schemas/Problem" } }
+            }
+          },
+          "503": {
+            "description": "Service Unavailable",
+            "content": {
+              "application/problem+json": { "schema": { "$ref": "#/components/schemas/Problem" } },
+              "application/json": { "schema": { "$ref": "#/components/schemas/Problem" } }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": { "schema": { "$ref": "#/components/schemas/Problem" } },
+              "application/json": { "schema": { "$ref": "#/components/schemas/Problem" } }
+            }
+          },
+          "502": {
+            "description": "Bad Gateway",
+            "content": {
+              "application/problem+json": { "schema": { "$ref": "#/components/schemas/Problem" } },
+              "application/json": { "schema": { "$ref": "#/components/schemas/Problem" } }
+            }
+          }
+        },
+        "security": [{ "HTTPBearer": [] }]
+      }
+    },
+    "/api/v1/dictionary/lookup": {
+      "post": {
+        "tags": ["dictionary"],
+        "summary": "Lookup",
+        "description": "Return a dictionary entry; 404 when the dictionary has none, 502 when it fails.",
+        "operationId": "dictionary-lookup",
+        "requestBody": {
+          "content": {
+            "application/json": { "schema": { "$ref": "#/components/schemas/LookUpWord" } }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/DictionaryEntry" } }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Content",
+            "content": {
+              "application/problem+json": { "schema": { "$ref": "#/components/schemas/Problem" } },
+              "application/json": { "schema": { "$ref": "#/components/schemas/Problem" } }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error",
+            "content": {
+              "application/problem+json": { "schema": { "$ref": "#/components/schemas/Problem" } },
+              "application/json": { "schema": { "$ref": "#/components/schemas/Problem" } }
+            }
+          },
+          "503": {
+            "description": "Service Unavailable",
+            "content": {
+              "application/problem+json": { "schema": { "$ref": "#/components/schemas/Problem" } },
+              "application/json": { "schema": { "$ref": "#/components/schemas/Problem" } }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": { "schema": { "$ref": "#/components/schemas/Problem" } },
+              "application/json": { "schema": { "$ref": "#/components/schemas/Problem" } }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": { "schema": { "$ref": "#/components/schemas/Problem" } },
+              "application/json": { "schema": { "$ref": "#/components/schemas/Problem" } }
+            }
+          },
+          "502": {
+            "description": "Bad Gateway",
+            "content": {
+              "application/problem+json": { "schema": { "$ref": "#/components/schemas/Problem" } },
+              "application/json": { "schema": { "$ref": "#/components/schemas/Problem" } }
+            }
+          }
+        },
+        "security": [{ "HTTPBearer": [] }]
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "CreateReview": {
+        "properties": {
+          "exercise_type": {
+            "type": "string",
+            "pattern": "^[a-z][a-z_]{0,31}$",
+            "title": "Exercise Type",
+            "examples": ["flashcard"]
+          },
+          "grade": { "type": "integer", "maximum": 5.0, "minimum": 0.0, "title": "Grade" }
+        },
+        "type": "object",
+        "required": ["exercise_type", "grade"],
+        "title": "CreateReview",
+        "description": "Grade an answer: 0 to 2 forgotten, 3 hard, 4 good, 5 easy."
+      },
+      "CreateWord": {
+        "properties": {
+          "text": { "type": "string", "maxLength": 200, "minLength": 1, "title": "Text" },
+          "language": {
+            "type": "string",
+            "maxLength": 16,
+            "pattern": "^[a-z]{2,3}(-[A-Za-z0-9]{2,8})?$",
+            "title": "Language",
+            "description": "BCP 47 language tag such as `en` or `pt-BR`",
+            "examples": ["en"]
+          },
+          "translation": {
+            "type": "string",
+            "maxLength": 500,
+            "minLength": 1,
+            "title": "Translation"
+          },
+          "context": {
+            "anyOf": [{ "type": "string", "maxLength": 2000 }, { "type": "null" }],
+            "title": "Context"
+          },
+          "source_app": {
+            "anyOf": [{ "type": "string", "maxLength": 200 }, { "type": "null" }],
+            "title": "Source App"
+          },
+          "source_url": {
+            "anyOf": [{ "type": "string", "maxLength": 2048 }, { "type": "null" }],
+            "title": "Source Url"
+          },
+          "entry": {
+            "anyOf": [{ "$ref": "#/components/schemas/DictionaryEntry" }, { "type": "null" }]
+          }
+        },
+        "type": "object",
+        "required": ["text", "language", "translation"],
+        "title": "CreateWord",
+        "description": "Validate a word captured by a client."
+      },
+      "Credentials": {
+        "properties": {
+          "email": { "type": "string", "maxLength": 320, "minLength": 1, "title": "Email" },
+          "password": { "type": "string", "maxLength": 1024, "minLength": 1, "title": "Password" }
+        },
+        "type": "object",
+        "required": ["email", "password"],
+        "title": "Credentials",
+        "description": "Validate a web interface login."
+      },
+      "DictionaryEntry": {
+        "properties": {
+          "headword": { "type": "string", "maxLength": 200, "minLength": 1, "title": "Headword" },
+          "lemma": {
+            "anyOf": [{ "type": "string", "maxLength": 200 }, { "type": "null" }],
+            "title": "Lemma"
+          },
+          "form_of": {
+            "anyOf": [{ "type": "string", "maxLength": 1000 }, { "type": "null" }],
+            "title": "Form Of"
+          },
+          "lexemes": {
+            "items": { "$ref": "#/components/schemas/Lexeme" },
+            "type": "array",
+            "maxItems": 10,
+            "title": "Lexemes"
+          },
+          "source_url": {
+            "anyOf": [{ "type": "string", "maxLength": 2048 }, { "type": "null" }],
+            "title": "Source Url"
+          },
+          "synonyms": {
+            "items": { "type": "string", "maxLength": 200, "minLength": 1 },
+            "type": "array",
+            "maxItems": 30,
+            "title": "Synonyms",
+            "default": []
+          }
+        },
+        "type": "object",
+        "required": ["headword", "lexemes"],
+        "title": "DictionaryEntry",
+        "description": "Dictionary form, parts of speech, meanings and synonyms of a word."
+      },
+      "Lexeme": {
+        "properties": {
+          "part_of_speech": {
+            "type": "string",
+            "maxLength": 100,
+            "minLength": 1,
+            "title": "Part Of Speech"
+          },
+          "senses": {
+            "items": { "$ref": "#/components/schemas/Sense" },
+            "type": "array",
+            "maxItems": 20,
+            "title": "Senses"
+          }
+        },
+        "type": "object",
+        "required": ["part_of_speech", "senses"],
+        "title": "Lexeme",
+        "description": "Meanings of a word as one part of speech."
+      },
+      "LookUpWord": {
+        "properties": {
+          "text": { "type": "string", "maxLength": 200, "minLength": 1, "title": "Text" },
+          "language": {
+            "type": "string",
+            "maxLength": 16,
+            "pattern": "^[a-z]{2,3}(-[A-Za-z0-9]{2,8})?$",
+            "title": "Language",
+            "description": "BCP 47 language tag such as `en` or `pt-BR`",
+            "examples": ["en"]
+          }
+        },
+        "type": "object",
+        "required": ["text", "language"],
+        "title": "LookUpWord",
+        "description": "Validate a word to look up in a language's dictionary."
+      },
+      "Problem": {
+        "properties": {
+          "type": { "type": "string", "title": "Type", "default": "about:blank" },
+          "title": { "type": "string", "title": "Title" },
+          "status": { "type": "integer", "title": "Status" },
+          "detail": { "title": "Detail" },
+          "instance": { "anyOf": [{ "type": "string" }, { "type": "null" }], "title": "Instance" },
+          "request_id": {
+            "anyOf": [{ "type": "string" }, { "type": "null" }],
+            "title": "Request Id"
+          },
+          "errors": {
+            "anyOf": [
+              { "items": { "additionalProperties": true, "type": "object" }, "type": "array" },
+              { "type": "null" }
+            ],
+            "title": "Errors"
+          }
+        },
+        "type": "object",
+        "required": ["title", "status"],
+        "title": "Problem",
+        "description": "RFC 9457 problem details returned for every error response."
+      },
+      "QueueResponse": {
+        "properties": {
+          "words": {
+            "items": { "$ref": "#/components/schemas/WordResponse" },
+            "type": "array",
+            "title": "Words"
+          },
+          "due": { "type": "integer", "title": "Due", "description": "Reviewed words due now" },
+          "new": { "type": "integer", "title": "New", "description": "Words never reviewed" }
+        },
+        "type": "object",
+        "required": ["words", "due", "new"],
+        "title": "QueueResponse",
+        "description": "Return the session's words, due ones first, and the totals waiting."
+      },
+      "ReviewResponse": {
+        "properties": {
+          "id": { "type": "string", "format": "uuid", "title": "Id" },
+          "reviewed_at": { "type": "string", "title": "Reviewed At" },
+          "exercise_type": { "type": "string", "title": "Exercise Type" },
+          "grade": { "type": "integer", "title": "Grade" }
+        },
+        "type": "object",
+        "required": ["id", "reviewed_at", "exercise_type", "grade"],
+        "title": "ReviewResponse",
+        "description": "Represent one graded answer."
+      },
+      "Sense": {
+        "properties": {
+          "definition": {
+            "type": "string",
+            "maxLength": 2000,
+            "minLength": 1,
+            "title": "Definition"
+          },
+          "examples": {
+            "items": { "type": "string", "maxLength": 2000 },
+            "type": "array",
+            "maxItems": 10,
+            "title": "Examples",
+            "default": []
+          }
+        },
+        "type": "object",
+        "required": ["definition"],
+        "title": "Sense",
+        "description": "One meaning of a word with usage examples."
+      },
+      "SuggestTranslation": {
+        "properties": {
+          "text": { "type": "string", "maxLength": 200, "minLength": 1, "title": "Text" },
+          "source_language": {
+            "type": "string",
+            "maxLength": 16,
+            "pattern": "^[a-z]{2,3}(-[A-Za-z0-9]{2,8})?$",
+            "title": "Source Language",
+            "description": "BCP 47 language tag such as `en` or `pt-BR`",
+            "examples": ["en"]
+          },
+          "target_language": {
+            "type": "string",
+            "maxLength": 16,
+            "pattern": "^[a-z]{2,3}(-[A-Za-z0-9]{2,8})?$",
+            "title": "Target Language",
+            "description": "BCP 47 language tag such as `en` or `pt-BR`",
+            "examples": ["en"]
+          },
+          "context": {
+            "anyOf": [{ "type": "string", "maxLength": 2000 }, { "type": "null" }],
+            "title": "Context"
+          }
+        },
+        "type": "object",
+        "required": ["text", "source_language", "target_language"],
+        "title": "SuggestTranslation",
+        "description": "Validate a word to translate and its optional sentence."
+      },
+      "TranslationSuggestion": {
+        "properties": { "translation": { "type": "string", "title": "Translation" } },
+        "type": "object",
+        "required": ["translation"],
+        "title": "TranslationSuggestion",
+        "description": "Return a translation the user can edit before saving."
+      },
+      "UpdateWord": {
+        "properties": {
+          "text": {
+            "anyOf": [{ "type": "string", "maxLength": 200, "minLength": 1 }, { "type": "null" }],
+            "title": "Text"
+          },
+          "translation": {
+            "anyOf": [{ "type": "string", "maxLength": 500, "minLength": 1 }, { "type": "null" }],
+            "title": "Translation"
+          },
+          "context": {
+            "anyOf": [{ "type": "string", "maxLength": 2000 }, { "type": "null" }],
+            "title": "Context"
+          },
+          "source_url": {
+            "anyOf": [{ "type": "string", "maxLength": 2048 }, { "type": "null" }],
+            "title": "Source Url"
+          },
+          "entry": {
+            "anyOf": [{ "$ref": "#/components/schemas/DictionaryEntry" }, { "type": "null" }]
+          }
+        },
+        "type": "object",
+        "title": "UpdateWord",
+        "description": "Validate a partial edit; omitted fields keep their value, null clears optional ones."
+      },
+      "UserResponse": {
+        "properties": {
+          "id": { "type": "string", "format": "uuid", "title": "Id" },
+          "email": { "type": "string", "title": "Email" },
+          "native_language": { "type": "string", "title": "Native Language" },
+          "created_at": { "type": "string", "title": "Created At" }
+        },
+        "type": "object",
+        "required": ["id", "email", "native_language", "created_at"],
+        "title": "UserResponse",
+        "description": "Represent the signed-in user."
+      },
+      "WordResponse": {
+        "properties": {
+          "id": { "type": "string", "format": "uuid", "title": "Id" },
+          "text": { "type": "string", "title": "Text" },
+          "language": { "type": "string", "title": "Language" },
+          "translation": { "type": "string", "title": "Translation" },
+          "context": { "anyOf": [{ "type": "string" }, { "type": "null" }], "title": "Context" },
+          "source_app": {
+            "anyOf": [{ "type": "string" }, { "type": "null" }],
+            "title": "Source App"
+          },
+          "source_url": {
+            "anyOf": [{ "type": "string" }, { "type": "null" }],
+            "title": "Source Url"
+          },
+          "entry": {
+            "anyOf": [{ "$ref": "#/components/schemas/DictionaryEntry" }, { "type": "null" }]
+          },
+          "created_at": { "type": "string", "title": "Created At" },
+          "updated_at": { "type": "string", "title": "Updated At" },
+          "status": { "$ref": "#/components/schemas/WordStatus" },
+          "due_at": { "type": "string", "title": "Due At" }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "text",
+          "language",
+          "translation",
+          "context",
+          "source_app",
+          "source_url",
+          "entry",
+          "created_at",
+          "updated_at",
+          "status",
+          "due_at"
+        ],
+        "title": "WordResponse",
+        "description": "Represent a saved word in HTTP responses."
+      },
+      "WordStatus": { "type": "string", "enum": ["new", "learning", "mature"] }
+    },
+    "securitySchemes": {
+      "APIKeyCookie": {
+        "type": "apiKey",
+        "description": "Web session set by `POST /api/v1/auth/login`",
+        "in": "cookie",
+        "name": "lexikon_session"
+      },
+      "HTTPBearer": {
+        "type": "http",
+        "description": "API token issued by `lexikon-admin`",
+        "scheme": "bearer"
+      }
+    }
+  }
+}

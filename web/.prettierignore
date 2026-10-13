@@ -1,0 +1,12 @@
+pnpm-lock.yaml
+CHANGELOG.md
+coverage/
+dist/
+docs/.vitepress/cache/
+docs/.vitepress/dist/
+docs/reference/
+docs/configuration.md
+playwright-report/
+test-results/
+*.d.css.ts
+plop/**/*.hbs

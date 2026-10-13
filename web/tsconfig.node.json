@@ -1,0 +1,21 @@
+{
+  "extends": "./tsconfig.base.json",
+  "compilerOptions": {
+    "composite": true,
+    "tsBuildInfoFile": "./node_modules/.cache/tsc/node.tsbuildinfo",
+    "lib": ["es2024", "dom"],
+    "types": ["node"],
+    "paths": { "@/*": ["./src/*"] }
+  },
+  "include": [
+    "types",
+    "src/shared/config/schema.ts",
+    "src/shared/config/app-name.ts",
+    "src/shared/mocks/credentials.ts",
+    "*.config.ts",
+    "plopfile.ts",
+    "scripts",
+    "e2e",
+    "docs/.vitepress/*.ts"
+  ]
+}

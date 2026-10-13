@@ -1,0 +1,24 @@
+.page {
+  display: grid;
+  gap: var(--space-6);
+}
+
+.header {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-4);
+}
+
+.title {
+  font-size: var(--font-size-xl);
+}
+
+.link {
+  color: var(--color-primary);
+  font-weight: 600;
+}
+
+.wordLink {
+  color: inherit;
+}

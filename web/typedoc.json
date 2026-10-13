@@ -1,0 +1,24 @@
+{
+  "$schema": "https://typedoc.org/schema.json",
+  "entryPoints": [
+    "src/shared/*/index.ts",
+    "src/shared/lib/*/index.ts",
+    "src/entities/*/index.ts",
+    "src/features/*/index.ts",
+    "src/widgets/*/index.ts",
+    "src/pages/*/index.ts"
+  ],
+  "exclude": ["src/shared/api/generated/**", "src/shared/testing/**", "src/shared/lib/index.ts"],
+  "tsconfig": "tsconfig.app.json",
+  "plugin": ["typedoc-plugin-markdown", "typedoc-vitepress-theme"],
+  "out": "docs/reference",
+  "docsRoot": "docs",
+  "entryFileName": "index",
+  "readme": "none",
+  "hidePageHeader": true,
+  "excludePrivate": true,
+  "excludeInternal": true,
+  "excludeExternals": true,
+  "treatWarningsAsErrors": true,
+  "validation": { "notExported": false }
+}
