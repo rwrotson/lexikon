@@ -24,7 +24,9 @@ class PostgresOrmSettings(BaseModel):
     pool_size: int = Field(default=5, ge=1, description="Persistent connections in the pool")
     max_overflow: int = Field(default=10, ge=0, description="Extra connections above pool_size")
     pool_timeout: float = Field(default=10.0, gt=0, description="Seconds to wait for a pooled one")
-    connect_timeout: int = Field(default=5, gt=0, description="Seconds to establish a connection")
+    connect_timeout: int = Field(
+        default=2, gt=0, description="Seconds to establish a connection, per resolved address"
+    )
 
 
 class ClickHouseSettings(BaseModel):
@@ -114,6 +116,14 @@ class Settings(BaseSettings):
     session_cookie_secure: bool | None = Field(
         default=None,
         description="Send the web session cookie only over HTTPS; default is on in production",
+    )
+    token_secret: SecretStr | None = Field(
+        default=None,
+        min_length=32,
+        description=(
+            "Key that signs API tokens, so translation and dictionary lookups verify them"
+            " without the database; changing it invalidates issued tokens for lookups"
+        ),
     )
     allowed_hosts: list[str] = Field(
         default_factory=lambda: ["localhost", "127.0.0.1"],

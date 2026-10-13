@@ -9,10 +9,12 @@ import pytest
 import structlog
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
+from pydantic import SecretStr
 
 from app.config import Settings
 from app.infra.storage import base
 from app.main import create_app
+from tests.fakes import TOKEN_SECRET
 
 
 @pytest.fixture(autouse=True)
@@ -37,7 +39,7 @@ def restore_logging() -> Iterator[None]:
 @pytest.fixture
 def settings() -> Settings:
     """Provide settings for an isolated test application."""
-    return Settings(environment="test", readiness_cache_ttl=0)
+    return Settings(environment="test", readiness_cache_ttl=0, token_secret=SecretStr(TOKEN_SECRET))
 
 
 @pytest.fixture

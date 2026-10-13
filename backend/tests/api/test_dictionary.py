@@ -5,8 +5,16 @@ from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
 from app.api.dependencies.lexikon import get_dictionary, get_unit_of_work
+from app.config import Settings
+from app.main import create_app
 from app.services.accounts import create_user, issue_token
-from tests.fakes import FakeDatabase, FakeDictionary, FakeUnitOfWork
+from tests.fakes import (
+    TOKEN_SIGNER,
+    FakeDatabase,
+    FakeDictionary,
+    FakeUnitOfWork,
+    UnreachableUnitOfWork,
+)
 
 LOOKUP = {"text": "Haus", "language": "de"}
 
@@ -19,7 +27,7 @@ def database() -> FakeDatabase:
 @pytest.fixture
 async def token(database: FakeDatabase) -> str:
     user = await create_user("ada@example.test", "ru", FakeUnitOfWork(database))
-    return (await issue_token(user.email, "macbook", FakeUnitOfWork(database))).secret
+    return (await issue_token(user.email, "macbook", FakeUnitOfWork(database), TOKEN_SIGNER)).secret
 
 
 @pytest.fixture
@@ -117,3 +125,31 @@ def test_openapi_documents_lookup(client: TestClient) -> None:
 
     assert operation["operationId"] == "dictionary-lookup"
     assert {"401", "404", "502"} <= set(operation["responses"])
+
+
+def test_lookup_works_without_the_database(app: FastAPI, api: TestClient) -> None:
+    app.dependency_overrides[get_unit_of_work] = UnreachableUnitOfWork
+
+    response = api.post("/api/v1/dictionary/lookup", json=LOOKUP)
+
+    assert response.status_code == 200
+    assert response.json()["headword"] == "Haus"
+
+
+def test_lookup_without_a_signing_key_is_503(token: str) -> None:
+    app = create_app(Settings(environment="test", readiness_cache_ttl=0))
+    with TestClient(app, base_url="http://localhost") as client:
+        response = client.post(
+            "/api/v1/dictionary/lookup", json=LOOKUP, headers={"Authorization": f"Bearer {token}"}
+        )
+
+    assert response.status_code == 503
+    assert response.json()["detail"] == "APP_TOKEN_SECRET is not configured"
+
+
+def test_lookup_requires_a_token(api: TestClient) -> None:
+    api.headers.pop("Authorization")
+
+    response = api.post("/api/v1/dictionary/lookup", json=LOOKUP)
+
+    assert response.status_code == 401

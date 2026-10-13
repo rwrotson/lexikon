@@ -12,7 +12,13 @@ from app.api.v1.schemas import format_timestamp
 from app.api.v1.words import NEXT_CURSOR_HEADER, decode_cursor, encode_cursor
 from app.services.accounts import create_user, issue_token
 from app.services.words import WordCursor
-from tests.fakes import FakeDatabase, FakeTranslator, FakeUnitOfWork
+from tests.fakes import (
+    TOKEN_SIGNER,
+    FakeDatabase,
+    FakeTranslator,
+    FakeUnitOfWork,
+    UnreachableUnitOfWork,
+)
 
 WORD = {
     "text": "serendipity",
@@ -32,7 +38,7 @@ def database() -> FakeDatabase:
 @pytest.fixture
 async def token(database: FakeDatabase) -> str:
     user = await create_user("ada@example.test", "ru", FakeUnitOfWork(database))
-    return (await issue_token(user.email, "macbook", FakeUnitOfWork(database))).secret
+    return (await issue_token(user.email, "macbook", FakeUnitOfWork(database), TOKEN_SIGNER)).secret
 
 
 @pytest.fixture
@@ -166,7 +172,9 @@ def test_list_limit_is_bounded(api: TestClient, limit: int) -> None:
 async def test_users_see_only_their_words(api: TestClient, database: FakeDatabase) -> None:
     api.post("/api/v1/words", json=WORD)
     other = await create_user("bob@example.test", "de", FakeUnitOfWork(database))
-    secret = (await issue_token(other.email, "laptop", FakeUnitOfWork(database))).secret
+    secret = (
+        await issue_token(other.email, "laptop", FakeUnitOfWork(database), TOKEN_SIGNER)
+    ).secret
 
     response = api.get("/api/v1/words", headers={"Authorization": f"Bearer {secret}"})
 
@@ -222,6 +230,40 @@ def test_suggest_provider_failure_is_502(api: TestClient, translator: FakeTransl
 
     assert response.status_code == 502
     assert response.json()["detail"] == "Translation provider is unavailable"
+
+
+def test_saving_without_the_database_is_a_503_problem(app: FastAPI, api: TestClient) -> None:
+    app.dependency_overrides[get_unit_of_work] = UnreachableUnitOfWork
+
+    response = api.post("/api/v1/words", json=WORD)
+
+    assert response.status_code == 503
+    assert response.headers["Content-Type"] == "application/problem+json"
+    assert response.json()["detail"] == "Database is unavailable, try again later"
+
+
+def test_suggest_works_without_the_database(app: FastAPI, api: TestClient) -> None:
+    app.dependency_overrides[get_unit_of_work] = UnreachableUnitOfWork
+
+    response = api.post(
+        "/api/v1/translations/suggest",
+        json={"text": "Haus", "source_language": "de", "target_language": "en"},
+    )
+
+    assert response.json() == {"translation": "house"}
+
+
+def test_suggest_rejects_tokens_without_a_signature(api: TestClient) -> None:
+    api.headers["Authorization"] = "Bearer lx_legacy-random-token"
+
+    response = api.post(
+        "/api/v1/translations/suggest",
+        json={"text": "Haus", "source_language": "de", "target_language": "en"},
+    )
+
+    assert response.status_code == 401
+    assert response.headers["WWW-Authenticate"] == "Bearer"
+    assert "lexikon-admin create-token" in response.json()["detail"]
 
 
 def test_suggest_requires_token(api: TestClient) -> None:
@@ -346,7 +388,9 @@ def test_read_returns_one_word(api: TestClient) -> None:
 async def test_other_users_words_are_404(api: TestClient, database: FakeDatabase) -> None:
     created = add(api, "Haus")
     other = await create_user("bob@example.test", "de", FakeUnitOfWork(database))
-    secret = (await issue_token(other.email, "laptop", FakeUnitOfWork(database))).secret
+    secret = (
+        await issue_token(other.email, "laptop", FakeUnitOfWork(database), TOKEN_SIGNER)
+    ).secret
     headers = {"Authorization": f"Bearer {secret}"}
     url = f"/api/v1/words/{created['id']}"
 

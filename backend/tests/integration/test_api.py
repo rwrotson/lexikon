@@ -12,6 +12,7 @@ from app.infra.security.passwords import Argon2PasswordHasher
 from app.infra.storage.repositories import PostgresUnitOfWork
 from app.main import create_app
 from app.services.accounts import create_user, issue_token, set_password
+from tests.fakes import TOKEN_SIGNER
 
 pytestmark = pytest.mark.integration
 
@@ -24,7 +25,9 @@ async def token(postgres_dsn: str) -> str:
     engine = create_async_engine(postgres_dsn)
     async with AsyncSession(engine) as session:
         user = await create_user(f"{uuid4()}@example.test", "ru", PostgresUnitOfWork(session))
-        issued = await issue_token(user.email, "integration", PostgresUnitOfWork(session))
+        issued = await issue_token(
+            user.email, "integration", PostgresUnitOfWork(session), TOKEN_SIGNER
+        )
     await engine.dispose()
     return issued.secret
 

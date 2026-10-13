@@ -7,7 +7,7 @@ from app.api.dependencies.container import get_container
 from app.api.dependencies.storage import Storage, acquire
 from app.container import AppContainer
 from app.infra.storage.base import POSTGRES_ORM
-from app.services.accounts import AccountsUnitOfWork, PasswordHasher
+from app.services.accounts import AccountsUnitOfWork, PasswordHasher, TokenSigner
 from app.services.dictionary import DictionaryProvider
 from app.services.reviews import ReviewsUnitOfWork
 from app.services.translation import TranslationProvider
@@ -47,9 +47,17 @@ def get_password_hasher(
     return container.passwords
 
 
+def get_token_signer(
+    container: Annotated[AppContainer, Depends(get_container)],
+) -> TokenSigner | None:
+    """Return the API token signer, or None when no signing key is configured."""
+    return container.token_signer
+
+
 # The function scope closes the session before the response is sent; the dependency is cached
 # per request, so authentication and the route share one session.
 UnitOfWork = Annotated[LexikonUnitOfWork, Depends(get_unit_of_work, scope="function")]
 Translator = Annotated[TranslationProvider, Depends(get_translator)]
 Dictionary = Annotated[DictionaryProvider, Depends(get_dictionary)]
 Passwords = Annotated[PasswordHasher, Depends(get_password_hasher)]
+Signer = Annotated[TokenSigner | None, Depends(get_token_signer)]

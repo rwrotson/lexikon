@@ -1,14 +1,14 @@
 from fastapi import APIRouter
 from pydantic import BaseModel, Field
 
-from app.api.dependencies.auth import CurrentUser
+from app.api.dependencies.auth import ApiClient
 from app.api.dependencies.lexikon import Dictionary
 from app.api.errors import problem_responses
 from app.api.v1.schemas import DictionaryEntry, LanguageCode
 from app.services.dictionary import look_up_word
 
 router = APIRouter(
-    prefix="/dictionary", tags=["dictionary"], responses=problem_responses(401, 404, 502)
+    prefix="/dictionary", tags=["dictionary"], responses=problem_responses(401, 404, 502, 503)
 )
 
 
@@ -21,7 +21,7 @@ class LookUpWord(BaseModel):
 
 @router.post("/lookup")
 async def lookup(
-    payload: LookUpWord, _user: CurrentUser, dictionary: Dictionary
+    payload: LookUpWord, _client: ApiClient, dictionary: Dictionary
 ) -> DictionaryEntry:
     """Return a dictionary entry; 404 when the dictionary has none, 502 when it fails."""
     entry = await look_up_word(payload.text, payload.language, dictionary)

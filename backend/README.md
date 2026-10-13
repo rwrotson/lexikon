@@ -15,7 +15,7 @@ API for Lexikon: users, API tokens, saved words, and translation suggestions. Cr
 Requires [uv](https://docs.astral.sh/uv/); it installs the Python version from `.python-version`.
 
 ```bash
-cp .env.example .env
+cp .env.example .env                 # then set APP_TOKEN_SECRET, see .env.example
 uv sync --all-extras --all-groups
 uv run poe db-up                     # PostgreSQL in Docker on 127.0.0.1:5433
 uv run poe migrate

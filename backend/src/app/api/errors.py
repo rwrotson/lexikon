@@ -10,7 +10,7 @@ from starlette.responses import Response
 from app.core.problems import PROBLEM_MEDIA_TYPE, Problem, problem_response
 from app.services.accounts import InvalidCredentialsError
 from app.services.dictionary import DictionaryUnavailableError
-from app.services.errors import ConflictError, InvalidInputError, NotFoundError
+from app.services.errors import ConflictError, InvalidInputError, NotFoundError, UnavailableError
 from app.services.translation import TranslationUnavailableError
 
 
@@ -72,6 +72,11 @@ async def bad_gateway(request: Request, exc: Exception) -> Response:
     return problem_response(502, detail=str(exc), instance=request.url.path)
 
 
+async def service_unavailable(request: Request, exc: Exception) -> Response:
+    """Render an unreachable backend as a problem response."""
+    return problem_response(503, detail=str(exc), instance=request.url.path)
+
+
 def register_error_handlers(application: FastAPI) -> None:
     """Render HTTP, validation and use-case errors as RFC 9457 problem details."""
     application.add_exception_handler(HTTPException, http_error)
@@ -82,3 +87,4 @@ def register_error_handlers(application: FastAPI) -> None:
     application.add_exception_handler(InvalidInputError, invalid_input)
     application.add_exception_handler(TranslationUnavailableError, bad_gateway)
     application.add_exception_handler(DictionaryUnavailableError, bad_gateway)
+    application.add_exception_handler(UnavailableError, service_unavailable)

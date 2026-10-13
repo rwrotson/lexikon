@@ -6,6 +6,7 @@ Install uv (it provides the Python version in `.python-version`) and Docker, the
 
 ```bash
 cp .env.example .env               # APP_POSTGRES_ORM__DSN points at localhost:5433
+echo "APP_TOKEN_SECRET=$(python3 -c 'import secrets; print(secrets.token_urlsafe(32))')" >> .env
 uv sync --all-extras --all-groups
 uv run poe db-up                   # PostgreSQL in Docker; also creates lexikon_test
 uv run poe migrate
@@ -26,7 +27,7 @@ curl -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' \
 curl -H "Authorization: Bearer $TOKEN" 'http://127.0.0.1:8000/api/v1/words?limit=5'
 ```
 
-`lexikon-admin list-users` lists accounts. Tokens are stored as SHA-256 hashes, so a lost token cannot be shown again; issue a new one.
+`lexikon-admin list-users` lists accounts. Tokens are stored as SHA-256 hashes, so a lost token cannot be shown again; issue a new one. `create-token` needs `APP_TOKEN_SECRET`: each token carries an HMAC of its id, which lets the translation and dictionary routes verify it without the database. Changing the secret invalidates issued tokens for those routes.
 
 The web interface signs in with the email and the password from `set-password` (at least 10 characters, stored as an Argon2id hash). `POST /api/v1/auth/login` sets the `lexikon_session` cookie (HttpOnly, SameSite=Lax, path `/api`, 30 days; `Secure` in production or with `APP_SESSION_COOKIE_SECURE=true`). Every route accepts either the cookie or a bearer token. Writes authenticated by the cookie must send an `Origin` header that matches `Host`, which browsers do; the web interface and the API therefore share one origin, with the dev server or the reverse proxy forwarding `/api`.
 
@@ -76,4 +77,4 @@ uv run poe migrate && uv run poe test-integration
 
 Put transport-independent business rules, types, and use cases in `src/app/services/`. Create a thin router under `src/app/api/v1/` with Pydantic request and response models, then include it in the versioned router in `src/app/api/v1/__init__.py`. If the use case needs storage, define its port beside the use case and wire an infrastructure adapter through `src/app/api/dependencies/`. Raise a service error such as `NotFoundError` for expected failures; the error handlers turn it into a problem response. See the [architecture guide](architecture.md) for the import rules and request flow.
 
-Protect a route with the `CurrentUser` dependency from `src/app/api/dependencies/auth.py`. It authenticates `Authorization: Bearer <token>` against the hashed API tokens and returns 401 with `WWW-Authenticate: Bearer` otherwise.
+Protect a route with the `CurrentUser` dependency from `src/app/api/dependencies/auth.py`. It authenticates `Authorization: Bearer <token>` against the hashed API tokens and returns 401 with `WWW-Authenticate: Bearer` otherwise. Routes that must work without the database and expose no user data use `ApiClient`, which checks only the token's signature. A database that cannot be reached is reported as 503 by the unit of work.

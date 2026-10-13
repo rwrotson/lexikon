@@ -6,6 +6,7 @@ from typing import Self
 from unittest.mock import AsyncMock
 from uuid import UUID
 
+from app.infra.security.tokens import HmacTokenSigner
 from app.infra.storage.base import StorageHandle
 from app.services.accounts import (
     ApiToken,
@@ -16,6 +17,7 @@ from app.services.accounts import (
     WebSession,
 )
 from app.services.dictionary import DictionaryEntry, DictionaryUnavailableError, Lexeme, Sense
+from app.services.errors import UnavailableError
 from app.services.reviews import QueueCounts, Review
 from app.services.translation import TranslationRequest, TranslationUnavailableError
 from app.services.words import (
@@ -25,6 +27,9 @@ from app.services.words import (
     WordFilter,
     word_status,
 )
+
+TOKEN_SECRET = "test-signing-key-0123456789abcdef"
+TOKEN_SIGNER = HmacTokenSigner(TOKEN_SECRET.encode())
 
 
 @dataclass
@@ -349,3 +354,10 @@ def make_handle(
 ) -> StorageHandle:
     """Wrap a fake client in a handle whose lifecycle calls are mocks by default."""
     return StorageHandle.of(client, check=check or AsyncMock(), close=close or AsyncMock())
+
+
+class UnreachableUnitOfWork(FakeUnitOfWork):
+    """Fail like `PostgresUnitOfWork` when the database cannot be reached."""
+
+    async def __aenter__(self) -> Self:
+        raise UnavailableError("Database is unavailable, try again later")

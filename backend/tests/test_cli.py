@@ -9,12 +9,19 @@ from app.infra.storage import repositories
 from app.infra.storage.base import StorageUnavailableError
 from app.services.accounts import TOKEN_PREFIX, UserAlreadyExistsError, hash_token
 from app.services.errors import InvalidInputError
-from tests.fakes import FakeDatabase, FakePasswordHasher, FakeUnitOfWork, make_handle
+from tests.fakes import (
+    TOKEN_SIGNER,
+    FakeDatabase,
+    FakePasswordHasher,
+    FakeUnitOfWork,
+    make_handle,
+)
 
 
 async def run(database: FakeDatabase, *argv: str) -> str:
     out = io.StringIO()
-    await cli.run(cli.build_parser().parse_args(argv), FakeUnitOfWork(database), out)
+    args = cli.build_parser().parse_args(argv)
+    await cli.run(args, FakeUnitOfWork(database), out, cli.Tools(signer=TOKEN_SIGNER))
     return out.getvalue()
 
 
@@ -40,7 +47,8 @@ async def test_set_password_stores_the_prompted_password() -> None:
     out = io.StringIO()
 
     args = cli.build_parser().parse_args(["set-password", "ada@example.test"])
-    await cli.run(args, FakeUnitOfWork(database), out, passwords, lambda: "correct horse")
+    tools = cli.Tools(passwords=passwords, read_password=lambda: "correct horse")
+    await cli.run(args, FakeUnitOfWork(database), out, tools)
 
     assert out.getvalue() == "Password set for ada@example.test\n"
     assert list(database.password_hashes.values()) == ["fake$correct horse"]
@@ -99,3 +107,28 @@ def test_main_runs_command_in_a_postgres_session(
     assert len(database.users) == 1
     sessions.return_value.__aexit__.assert_awaited_once()
     close.assert_awaited_once()
+
+
+async def test_create_token_requires_a_signing_key() -> None:
+    database = FakeDatabase()
+    await run(database, "create-user", "ada@example.test")
+    args = cli.build_parser().parse_args(["create-token", "ada@example.test"])
+
+    with pytest.raises(cli.MissingSettingError, match="APP_TOKEN_SECRET"):
+        await cli.run(args, FakeUnitOfWork(database), io.StringIO())
+
+    assert database.tokens == {}
+
+
+def test_missing_signing_key_exits_with_hint(
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    fake_backends: AsyncMock,
+) -> None:
+    monkeypatch.setenv("APP_POSTGRES_ORM__DSN", "postgresql+psycopg://localhost/test")
+    fake_backends.return_value = make_handle(MagicMock())
+    monkeypatch.setattr(repositories, "PostgresUnitOfWork", lambda _: FakeUnitOfWork())
+
+    assert cli.main(["create-token", "ada@example.test"]) == 2
+
+    assert "APP_TOKEN_SECRET is not set" in capsys.readouterr().err

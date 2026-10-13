@@ -1,14 +1,14 @@
 from fastapi import APIRouter
 from pydantic import BaseModel, Field
 
-from app.api.dependencies.auth import CurrentUser
+from app.api.dependencies.auth import ApiClient
 from app.api.dependencies.lexikon import Translator
 from app.api.errors import problem_responses
 from app.api.v1.schemas import LanguageCode
 from app.services.translation import TranslationRequest, suggest_translation
 
 router = APIRouter(
-    prefix="/translations", tags=["translations"], responses=problem_responses(401, 502)
+    prefix="/translations", tags=["translations"], responses=problem_responses(401, 502, 503)
 )
 
 
@@ -29,7 +29,7 @@ class TranslationSuggestion(BaseModel):
 
 @router.post("/suggest")
 async def suggest(
-    payload: SuggestTranslation, _user: CurrentUser, translator: Translator
+    payload: SuggestTranslation, _client: ApiClient, translator: Translator
 ) -> TranslationSuggestion:
     """Suggest a translation; 502 when the provider fails."""
     request = TranslationRequest(**payload.model_dump())

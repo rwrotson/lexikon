@@ -1,11 +1,12 @@
 from typing import Annotated
 from urllib.parse import urlsplit
+from uuid import UUID
 
 from fastapi import Depends, HTTPException, Request
 from fastapi.security import APIKeyCookie, HTTPAuthorizationCredentials, HTTPBearer
 
-from app.api.dependencies.lexikon import UnitOfWork
-from app.services.accounts import User, authenticate, authenticate_session
+from app.api.dependencies.lexikon import Signer, UnitOfWork
+from app.services.accounts import User, authenticate, authenticate_session, verify_api_token
 
 SESSION_COOKIE = "lexikon_session"
 SAFE_METHODS = frozenset({"GET", "HEAD", "OPTIONS"})
@@ -52,3 +53,23 @@ async def get_current_user(
 
 
 CurrentUser = Annotated[User, Depends(get_current_user)]
+
+
+def get_api_client(
+    credentials: Annotated[HTTPAuthorizationCredentials | None, Depends(bearer)], signer: Signer
+) -> UUID:
+    """Accept a correctly signed bearer token without the database and return its identifier."""
+    if credentials is None:
+        raise HTTPException(status_code=401, detail="Missing bearer token", headers=CHALLENGE)
+    if signer is None:
+        raise HTTPException(status_code=503, detail="APP_TOKEN_SECRET is not configured")
+    token_id = verify_api_token(credentials.credentials, signer)
+    if token_id is None:
+        detail = "Invalid API token; issue a new one with lexikon-admin create-token"
+        raise HTTPException(status_code=401, detail=detail, headers=CHALLENGE)
+    return token_id
+
+
+# Token holder for routes that must work while the database is unavailable; the token may have
+# been deleted since it was issued, so these routes must not expose user data.
+ApiClient = Annotated[UUID, Depends(get_api_client)]

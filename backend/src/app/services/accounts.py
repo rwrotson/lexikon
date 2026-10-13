@@ -177,6 +177,18 @@ class PasswordHasher(Protocol):
         ...
 
 
+class TokenSigner(Protocol):
+    """Sign API token identifiers so that tokens can be verified without storage."""
+
+    def sign(self, token_id: UUID) -> str:
+        """Return the URL-safe signature that follows the identifier in a token secret."""
+        ...
+
+    def verify(self, token_id: UUID, signature: str) -> bool:
+        """Return whether the signature was made for the identifier with this signer's key."""
+        ...
+
+
 class AccountsUnitOfWork(UnitOfWork, Protocol):
     """Expose user, token and session repositories bound to one transaction."""
 
@@ -235,10 +247,13 @@ async def list_users(unit_of_work: AccountsUnitOfWork) -> list[User]:
 
 
 async def issue_token(
-    email: str, name: str, unit_of_work: AccountsUnitOfWork, now: datetime | None = None
+    email: str,
+    name: str,
+    unit_of_work: AccountsUnitOfWork,
+    signer: TokenSigner,
+    now: datetime | None = None,
 ) -> IssuedToken:
-    """Create a token for an existing user and return its secret once."""
-    secret = TOKEN_PREFIX + secrets.token_urlsafe(32)
+    """Create a signed token for an existing user and return its secret once."""
     normalized = normalize_email(email)
     async with unit_of_work:
         user = await unit_of_work.users.get_by_email(normalized)
@@ -247,9 +262,25 @@ async def issue_token(
         token = ApiToken(
             id=uuid4(), user_id=user.id, name=name, created_at=now or datetime.now(UTC)
         )
+        secret = f"{TOKEN_PREFIX}{token.id.hex}.{signer.sign(token.id)}"
         await unit_of_work.tokens.add(token, hash_token(secret))
         await unit_of_work.commit()
     return IssuedToken(token=token, secret=secret)
+
+
+def verify_api_token(secret: str, signer: TokenSigner) -> UUID | None:
+    """Return the identifier of a token whose signature is valid, without consulting storage."""
+    if not secret.startswith(TOKEN_PREFIX):
+        return None
+    identifier, _, signature = secret.removeprefix(TOKEN_PREFIX).partition(".")
+    try:
+        token_id = UUID(hex=identifier)
+    except ValueError:
+        return None
+    # UUID() also accepts braces, dashes and a urn prefix; only the issued form is valid.
+    if identifier != token_id.hex or not signer.verify(token_id, signature):
+        return None
+    return token_id
 
 
 async def authenticate(

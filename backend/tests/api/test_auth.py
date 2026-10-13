@@ -9,7 +9,7 @@ from app.api.dependencies.auth import SESSION_COOKIE
 from app.api.dependencies.lexikon import get_password_hasher, get_unit_of_work
 from app.config import Settings
 from app.services.accounts import create_user, hash_token, issue_token, set_password
-from tests.fakes import FakeDatabase, FakePasswordHasher, FakeUnitOfWork
+from tests.fakes import TOKEN_SIGNER, FakeDatabase, FakePasswordHasher, FakeUnitOfWork
 
 PASSWORD = "correct horse battery"
 CREDENTIALS = {"email": "Ada@example.test", "password": PASSWORD}
@@ -101,7 +101,9 @@ def test_session_cookie_authenticates_reads(api: TestClient) -> None:
 
 @pytest.fixture
 async def token(database: FakeDatabase) -> str:
-    return (await issue_token("ada@example.test", "macbook", FakeUnitOfWork(database))).secret
+    return (
+        await issue_token("ada@example.test", "macbook", FakeUnitOfWork(database), TOKEN_SIGNER)
+    ).secret
 
 
 def test_bearer_token_also_identifies_the_user(api: TestClient, token: str) -> None:

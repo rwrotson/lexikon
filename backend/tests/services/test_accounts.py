@@ -1,4 +1,5 @@
 from datetime import UTC, datetime, timedelta
+from uuid import UUID
 
 import pytest
 
@@ -20,9 +21,10 @@ from app.services.accounts import (
     log_in,
     log_out,
     set_password,
+    verify_api_token,
 )
 from app.services.errors import InvalidInputError
-from tests.fakes import FakeDatabase, FakePasswordHasher, FakeUnitOfWork
+from tests.fakes import TOKEN_SIGNER, FakeDatabase, FakePasswordHasher, FakeUnitOfWork
 
 NOW = datetime(2026, 1, 1, tzinfo=UTC)
 PASSWORD = "correct horse battery"
@@ -56,7 +58,9 @@ async def test_create_user_rejects_taken_email(database: FakeDatabase) -> None:
 async def test_issued_token_stores_only_its_hash(database: FakeDatabase) -> None:
     user = await create_user("ada@example.test", "ru", FakeUnitOfWork(database))
 
-    issued = await issue_token("Ada@example.test", "macbook", FakeUnitOfWork(database), now=NOW)
+    issued = await issue_token(
+        "Ada@example.test", "macbook", FakeUnitOfWork(database), TOKEN_SIGNER, now=NOW
+    )
 
     assert issued.secret.startswith(TOKEN_PREFIX)
     assert database.tokens == {hash_token(issued.secret): issued.token}
@@ -69,12 +73,14 @@ async def test_issued_token_stores_only_its_hash(database: FakeDatabase) -> None
 
 async def test_issue_token_requires_existing_user() -> None:
     with pytest.raises(UserNotFoundError, match=r"nobody@example\.test"):
-        await issue_token("nobody@example.test", "macbook", FakeUnitOfWork())
+        await issue_token("nobody@example.test", "macbook", FakeUnitOfWork(), TOKEN_SIGNER)
 
 
 async def test_authenticate_returns_owner_and_throttles_last_use(database: FakeDatabase) -> None:
     user = await create_user("ada@example.test", "ru", FakeUnitOfWork(database))
-    secret = (await issue_token(user.email, "macbook", FakeUnitOfWork(database))).secret
+    secret = (
+        await issue_token(user.email, "macbook", FakeUnitOfWork(database), TOKEN_SIGNER)
+    ).secret
 
     first = FakeUnitOfWork(database)
     assert await authenticate(secret, first, now=NOW) == user
@@ -86,6 +92,39 @@ async def test_authenticate_returns_owner_and_throttles_last_use(database: FakeD
     assert (first.commits, soon.commits, later.commits) == (1, 0, 1)
     token = database.tokens[hash_token(secret)]
     assert token.last_used_at == NOW + timedelta(minutes=1)
+
+
+async def test_issued_token_verifies_without_storage(database: FakeDatabase) -> None:
+    await create_user("ada@example.test", "ru", FakeUnitOfWork(database))
+
+    issued = await issue_token(
+        "ada@example.test", "macbook", FakeUnitOfWork(database), TOKEN_SIGNER
+    )
+
+    assert verify_api_token(issued.secret, TOKEN_SIGNER) == issued.token.id
+
+
+@pytest.mark.parametrize(
+    "secret",
+    [
+        "",
+        "lx_legacy-random-token",
+        f"{TOKEN_PREFIX}{UUID(int=1).hex}",
+        f"{TOKEN_PREFIX}{UUID(int=1).hex}.forged",
+        f"{TOKEN_PREFIX}{{{UUID(int=1)}}}.{TOKEN_SIGNER.sign(UUID(int=1))}",
+        f"{UUID(int=1).hex}.{TOKEN_SIGNER.sign(UUID(int=1))}",
+    ],
+)
+def test_verify_api_token_rejects_unsigned_or_altered_secrets(secret: str) -> None:
+    assert verify_api_token(secret, TOKEN_SIGNER) is None
+
+
+def test_verify_api_token_accepts_the_issued_form() -> None:
+    token_id = UUID(int=1)
+
+    secret = f"{TOKEN_PREFIX}{token_id.hex}.{TOKEN_SIGNER.sign(token_id)}"
+
+    assert verify_api_token(secret, TOKEN_SIGNER) == token_id
 
 
 @pytest.mark.parametrize("secret", ["", "not-a-lexikon-token", f"{TOKEN_PREFIX}unknown"])

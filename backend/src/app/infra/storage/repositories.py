@@ -5,7 +5,8 @@ from typing import Any, Self
 from uuid import UUID
 
 from sqlalchemy import ColumnElement, and_, delete, func, or_, select, true, tuple_, update
-from sqlalchemy.exc import IntegrityError
+from sqlalchemy.exc import IntegrityError, InterfaceError, OperationalError
+from sqlalchemy.exc import TimeoutError as PoolTimeoutError
 from sqlalchemy.ext.asyncio import AsyncSession, AsyncSessionTransaction
 
 from app.core.metrics import observe_database_operation
@@ -26,6 +27,7 @@ from app.services.accounts import (
     WebSession,
 )
 from app.services.dictionary import DictionaryEntry, Lexeme, Sense
+from app.services.errors import UnavailableError
 from app.services.reviews import QueueCounts, Review
 from app.services.words import (
     MATURE_INTERVAL_DAYS,
@@ -484,6 +486,10 @@ class PostgresReviewRepository:
         return QueueCounts(due=result[0], new=result[1])
 
 
+# Failures to reach the server, as opposed to errors in a statement.
+CONNECTION_ERRORS = (OperationalError, InterfaceError, PoolTimeoutError)
+
+
 class PostgresUnitOfWork:
     """Commit changes explicitly and roll back uncommitted changes on exit."""
 
@@ -506,8 +512,15 @@ class PostgresUnitOfWork:
         exc: BaseException | None,
         traceback: TracebackType | None,
     ) -> None:
+        unreachable = isinstance(exc, CONNECTION_ERRORS)
         if self._transaction is not None and self._transaction.is_active:
-            await self._transaction.rollback()
+            try:
+                await self._transaction.rollback()
+            except CONNECTION_ERRORS:
+                if not unreachable:
+                    raise
+        if unreachable:
+            raise UnavailableError("Database is unavailable, try again later") from exc
 
     async def commit(self) -> None:
         """Commit the active transaction and record its metrics."""

@@ -8,7 +8,7 @@ from fastapi.testclient import TestClient
 
 from app.api.dependencies.lexikon import get_unit_of_work
 from app.services.accounts import create_user, issue_token
-from tests.fakes import FakeDatabase, FakeUnitOfWork
+from tests.fakes import TOKEN_SIGNER, FakeDatabase, FakeUnitOfWork
 
 WORD = {"text": "Haus", "language": "de", "translation": "дом"}
 TIMESTAMP = r"\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ"
@@ -22,7 +22,7 @@ def database() -> FakeDatabase:
 @pytest.fixture
 async def token(database: FakeDatabase) -> str:
     user = await create_user("ada@example.test", "ru", FakeUnitOfWork(database))
-    return (await issue_token(user.email, "macbook", FakeUnitOfWork(database))).secret
+    return (await issue_token(user.email, "macbook", FakeUnitOfWork(database), TOKEN_SIGNER)).secret
 
 
 @pytest.fixture

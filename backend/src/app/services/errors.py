@@ -12,3 +12,7 @@ class ConflictError(ServiceError):
 
 class InvalidInputError(ServiceError):
     """The input passed schema validation but breaks a business rule."""
+
+
+class UnavailableError(ServiceError):
+    """A backend the use case needs cannot be reached."""

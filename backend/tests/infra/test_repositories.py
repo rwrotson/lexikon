@@ -2,7 +2,7 @@ from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock, create_autospec
 
 import pytest
-from sqlalchemy.exc import IntegrityError
+from sqlalchemy.exc import IntegrityError, OperationalError
 from sqlalchemy.ext.asyncio import AsyncSession, AsyncSessionTransaction
 
 from app.infra.storage.repositories import (
@@ -27,6 +27,7 @@ from app.infra.storage.tables import (
     WordRow,
 )
 from app.services.accounts import ApiToken, UserAlreadyExistsError, WebSession
+from app.services.errors import UnavailableError
 from app.services.reviews import QueueCounts, Review
 from app.services.words import WordAlreadyExistsError, WordCursor, WordFilter, WordStatus
 from tests.contracts.unit_of_work import START, make_user, make_word
@@ -239,6 +240,33 @@ async def test_unit_of_work_commits_or_rolls_back(session: MagicMock) -> None:
         await unit_of_work.commit()
     transaction.commit.assert_awaited_once()
     transaction.rollback.assert_awaited_once()
+
+
+async def test_unit_of_work_reports_an_unreachable_database(session: MagicMock) -> None:
+    transaction = create_autospec(AsyncSessionTransaction, instance=True)
+    transaction.is_active = True
+    lost = OperationalError("SELECT 1", {}, Exception("connection refused"))
+    transaction.rollback.side_effect = lost
+    session.begin = AsyncMock(return_value=transaction)
+
+    with pytest.raises(UnavailableError, match="Database is unavailable") as caught:
+        async with PostgresUnitOfWork(session):
+            raise lost
+
+    assert caught.value.__cause__ is lost
+
+
+async def test_unit_of_work_keeps_statement_errors_when_rollback_fails(
+    session: MagicMock,
+) -> None:
+    transaction = create_autospec(AsyncSessionTransaction, instance=True)
+    transaction.is_active = True
+    transaction.rollback.side_effect = OperationalError("ROLLBACK", {}, Exception("gone"))
+    session.begin = AsyncMock(return_value=transaction)
+
+    with pytest.raises(OperationalError, match="ROLLBACK"):
+        async with PostgresUnitOfWork(session):
+            raise ValueError("statement failed")
 
 
 def test_entries_saved_before_synonyms_still_load() -> None:
