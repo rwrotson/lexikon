@@ -1,0 +1,38 @@
+# Lexikon site for the official nginx image: put this file in /etc/nginx/templates/, and
+# lexikon-locations.conf in /etc/nginx/snippets/. The entrypoint substitutes ${LEXIKON_DOMAIN}.
+# Certificates come from certbot (webroot /var/www/certbot); see README.md.
+
+server {
+    listen 80;
+    listen [::]:80;
+    server_name ${LEXIKON_DOMAIN};
+
+    location /.well-known/acme-challenge/ {
+        root /var/www/certbot;
+    }
+
+    location / {
+        return 301 https://$host$request_uri;
+    }
+}
+
+server {
+    listen 443 ssl;
+    listen [::]:443 ssl;
+    http2 on;
+    server_name ${LEXIKON_DOMAIN};
+
+    ssl_certificate /etc/letsencrypt/live/${LEXIKON_DOMAIN}/fullchain.pem;
+    ssl_certificate_key /etc/letsencrypt/live/${LEXIKON_DOMAIN}/privkey.pem;
+    ssl_protocols TLSv1.2 TLSv1.3;
+    ssl_session_cache shared:lexikon_ssl:10m;
+    ssl_session_timeout 1d;
+
+    # The web image sends the other security headers; HSTS belongs to the TLS endpoint.
+    add_header Strict-Transport-Security "max-age=31536000; includeSubDomains" always;
+
+    # Network aliases from backend/compose.proxy.yml and web/compose.proxy.yml.
+    set $lexikon_api lexikon-api:8000;
+    set $lexikon_web lexikon-web:8080;
+    include /etc/nginx/snippets/lexikon-locations.conf;
+}

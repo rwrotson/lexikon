@@ -25,7 +25,7 @@ docker run --rm -p 8080:8080 -e APP_API_BASE_URL=https://api.example.com lexikon
 
 ## API
 
-The image serves no API, and mocks are disabled by default. The web interface signs in with the backend's `lexikon_session` cookie, and the backend accepts cookie-authenticated writes only when `Origin` matches `Host`. Serve both from one origin: keep `APP_API_BASE_URL` empty and put a reverse proxy in front that routes `/api` to the backend (`../backend`) and everything else to this image. A separate API origin through CORS does not work with the session cookie.
+The image serves no API, and mocks are disabled by default. The web interface signs in with the backend's `lexikon_session` cookie, and the backend accepts cookie-authenticated writes only when `Origin` matches `Host`. Serve both from one origin: keep `APP_API_BASE_URL` empty and put a reverse proxy in front that routes `/api` to the backend (`../backend`) and everything else to this image. The repository's `deploy/nginx/` holds that config for the VPS. `compose.proxy.yml` attaches this service to the proxy's network as `lexikon-web`: `docker compose -f compose.yml -f compose.proxy.yml up -d`. A separate API origin through CORS does not work with the session cookie.
 
 Set `APP_SESSION_COOKIE_SECURE=true` (the production default) on the backend behind HTTPS, and add the public hostname to its `APP_ALLOWED_HOSTS`.
 
@@ -39,11 +39,11 @@ Requests that reach nginx under `/api/` get a `404` problem response instead of 
 IMAGE_REF=ghcr.io/<owner>/<repo>:1.2.3 docker compose up -d
 ```
 
-`compose.dev.yml` runs the dev server in a container with `src/` mounted. The `backend` profile starts the Lexikon backend image (`BACKEND_IMAGE`, default `lexikon-backend:dev` from `../backend`) and proxies `/api` to it; the backend still needs its PostgreSQL settings:
+`compose.dev.yml` runs the dev server in a container with `src/` mounted, on the MSW mocks. For the whole stack (PostgreSQL, migrations, the backend, this app, and nginx), use the repository root's `compose.yml`:
 
 ```bash
-docker compose -f compose.yml -f compose.dev.yml up --build
-APP_ENABLE_MOCKS=false docker compose -f compose.yml -f compose.dev.yml --profile backend up --build
+docker compose -f compose.yml -f compose.dev.yml up --build   # here: dev server on mocks
+docker compose --profile dev up --build                       # repository root: everything, http://localhost:8080
 ```
 
 ## Releases

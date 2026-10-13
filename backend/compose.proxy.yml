@@ -1,0 +1,13 @@
+# VPS: join the reverse proxy's network so deploy/nginx reaches the API as lexikon-api:8000.
+# docker compose -f compose.yml -f compose.proxy.yml up -d
+services:
+  api:
+    networks:
+      default:
+      proxy:
+        aliases: [lexikon-api]
+
+networks:
+  proxy:
+    external: true
+    name: ${PROXY_NETWORK:-proxy}

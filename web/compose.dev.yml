@@ -1,5 +1,5 @@
-# Development: `docker compose -f compose.yml -f compose.dev.yml up --build`
-# Add `--profile backend` to proxy /api to the Lexikon backend image (see ../backend) instead of using MSW mocks.
+# Development: `docker compose -f compose.yml -f compose.dev.yml up --build` runs the dev server on MSW mocks.
+# For the dev server against the real backend and PostgreSQL, use the repository root: `docker compose --profile dev up`.
 services:
   web:
     build:
@@ -15,10 +15,3 @@ services:
       - ./index.html:/app/index.html
     environment:
       APP_ENABLE_MOCKS: ${APP_ENABLE_MOCKS:-true}
-      DEV_API_PROXY_TARGET: http://backend:8000
-
-  backend:
-    image: ${BACKEND_IMAGE:-lexikon-backend:dev}
-    profiles: [backend]
-    ports:
-      - '127.0.0.1:8000:8000'

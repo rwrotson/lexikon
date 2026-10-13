@@ -57,4 +57,8 @@ The macOS app sends `Authorization: Bearer <token>`; the web interface uses the 
 
 ## Local development
 
-PostgreSQL runs in Docker on `127.0.0.1:5433`; the app runs on the host with `uv run poe serve`, or in Docker as well. Users and API tokens are created with `lexikon-admin`; the macOS app takes the token as `apiToken` in its `config.json` with `useStubs: false`. See `backend/docs/getting_started.md`.
+PostgreSQL runs in Docker on `127.0.0.1:5433`; the app runs on the host with `uv run poe serve`, or in Docker as well. The root `compose.yml` runs the whole stack behind nginx on `http://localhost:8080`: `--profile dev` with hot reload of uvicorn and Vite, `--profile prod` with the production images.
+
+## Deployment
+
+On the VPS, an nginx deployed from another repository terminates TLS and routes `/api/` to the backend and everything else to the web image over the shared Docker network `proxy`. Its site config lives in `deploy/nginx/` (see the README there). The backend and the web image join that network with their `compose.proxy.yml` overrides. Users and API tokens are created with `lexikon-admin`; the macOS app takes the token as `apiToken` in its `config.json` with `useStubs: false`. See `backend/docs/getting_started.md`.
