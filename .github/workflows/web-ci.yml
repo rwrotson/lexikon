@@ -101,7 +101,7 @@ jobs:
       - run: rm pnpm-lock.yaml
       - uses: ./.github/actions/web-setup
         with:
-          install-args: --resolution-mode=lowest-direct
+          install-args: --config.resolution-mode=lowest-direct
       - run: pnpm typecheck
       - run: pnpm test:fast
 

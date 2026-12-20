@@ -29,7 +29,7 @@
     "api:check": "tsx scripts/check-api-client.ts",
     "api:sync": "tsx scripts/sync-openapi.ts && pnpm api:generate",
     "docs:config": "tsx scripts/gen-config-page.ts",
-    "docs:reference": "typedoc",
+    "docs:reference": "pnpm css:types && typedoc",
     "docs": "pnpm docs:config && pnpm docs:reference && vitepress dev docs",
     "docs:build": "pnpm docs:config && pnpm docs:reference && vitepress build docs",
     "gen": "plop --plopfile plopfile.ts",
