@@ -1,7 +1,7 @@
 # syntax=docker/dockerfile:1
 # Dependabot updates the pinned digests.
 ARG NODE_IMAGE=node:24-alpine@sha256:ebfe2f90462722a7a4de65e91990e97fe0d401c70e0e762c5b53302f905ec1c1
-ARG NGINX_IMAGE=nginxinc/nginx-unprivileged:1.30-alpine@sha256:f5116ed4606f3eb015dd4a8e28cb9b351476dc0ad4bc6e9f93b19cec130cdf03
+ARG NGINX_IMAGE=nginxinc/nginx-unprivileged:mainline-alpine@sha256:b5047b9b76845eac124358373c6852377c52e4b05834a47647e955dd91cb8f1e
 
 FROM ${NODE_IMAGE} AS deps
 WORKDIR /app
@@ -24,6 +24,10 @@ RUN pnpm exec vite build && find dist -name '*.map' -delete
 FROM ${NGINX_IMAGE} AS production
 LABEL org.opencontainers.image.description="Lexikon web interface" \
       org.opencontainers.image.licenses="MIT"
+# Apply Alpine security updates released since the base image was built.
+USER 0
+RUN apk upgrade --no-cache
+USER 101
 ENV NGINX_ENVSUBST_OUTPUT_DIR=/tmp/nginx
 COPY docker/nginx/templates /etc/nginx/templates
 COPY docker/nginx/conf.d/default.conf /etc/nginx/conf.d/default.conf
