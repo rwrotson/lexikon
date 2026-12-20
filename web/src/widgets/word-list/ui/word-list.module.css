@@ -9,13 +9,42 @@
 
 .filters {
   display: grid;
-  grid-template-columns: 2fr 1fr 1fr;
-  gap: var(--space-3);
+  grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
+  align-items: end;
+  gap: var(--space-3) var(--space-4);
+}
+
+.chips {
+  display: flex;
+  flex-wrap: wrap;
+  grid-column: 1 / -1;
+  gap: var(--space-2);
+}
+
+.chip {
+  padding: var(--space-1) var(--space-4);
+  border: var(--outline-width) solid var(--color-outline);
+  border-radius: var(--radius-pill);
+  background-color: var(--color-surface);
+  color: var(--color-text);
+  font: inherit;
+  font-size: var(--font-size-sm);
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.chip:hover {
+  background-color: var(--color-primary-soft);
+}
+
+.chip[aria-pressed='true'] {
+  background-color: var(--color-text);
+  color: var(--color-bg);
 }
 
 .list {
   display: grid;
-  gap: var(--space-3);
+  gap: var(--space-2);
   margin: 0;
   padding: 0;
   list-style: none;

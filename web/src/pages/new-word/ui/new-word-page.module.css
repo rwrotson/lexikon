@@ -1,13 +1,17 @@
 .page {
   display: grid;
+  width: 100%;
+  max-width: var(--content-narrow);
   gap: var(--space-4);
 }
 
 .back {
-  color: var(--color-primary);
+  color: var(--color-text);
   font-size: var(--font-size-sm);
+  font-weight: 600;
 }
 
 .title {
-  font-size: var(--font-size-xl);
+  font-size: var(--font-size-2xl);
+  font-weight: 800;
 }

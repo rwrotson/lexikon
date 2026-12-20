@@ -1,25 +1,16 @@
 import { type ReactNode, useEffect, useState } from 'react';
 
-import {
-  LANGUAGE_PATTERN,
-  STATUS_LABELS,
-  type WordFilter,
-  WORD_STATUSES,
-  type WordStatus,
-} from '@/entities/word';
-import { SelectField, TextField } from '@/shared/ui';
+import { LANGUAGE_PATTERN, STATUS_LABELS, type WordFilter, WORD_STATUSES } from '@/entities/word';
+import { TextField } from '@/shared/ui';
 
 import styles from './word-list.module.css';
 
 const SEARCH_DELAY_MS = 300;
 
 const STATUS_OPTIONS = [
-  { value: '', label: 'Any' },
+  { value: undefined, label: 'Any' },
   ...WORD_STATUSES.map((status) => ({ value: status, label: STATUS_LABELS[status] })),
 ];
-
-const isStatus = (value: string): value is WordStatus =>
-  (WORD_STATUSES as readonly string[]).includes(value);
 
 const toQuery = (value: string): string | undefined =>
   value.trim() === '' ? undefined : value.trim();
@@ -80,15 +71,21 @@ export function WordFilters({
         onChange={changeLanguage}
         placeholder="Any"
       />
-      <SelectField
-        label="Status"
-        name="status"
-        value={filter.status ?? ''}
-        options={STATUS_OPTIONS}
-        onChange={(value) => {
-          onFilterChange({ ...filter, status: isStatus(value) ? value : undefined });
-        }}
-      />
+      <div role="group" aria-label="Status" className={styles.chips}>
+        {STATUS_OPTIONS.map((option) => (
+          <button
+            key={option.label}
+            type="button"
+            className={styles.chip}
+            aria-pressed={filter.status === option.value}
+            onClick={() => {
+              onFilterChange({ ...filter, status: option.value });
+            }}
+          >
+            {option.label}
+          </button>
+        ))}
+      </div>
     </div>
   );
 }

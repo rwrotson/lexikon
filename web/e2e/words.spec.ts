@@ -13,7 +13,7 @@ test.describe('editing words', () => {
     await page.getByRole('searchbox', { name: 'Search' }).fill('дом');
     await expect(page).toHaveURL(/q=/);
     await expect(list.getByRole('article')).toHaveCount(1);
-    await page.getByRole('combobox', { name: 'Status' }).selectOption('Mature');
+    await page.getByRole('button', { name: 'Mature' }).click();
     await expect(page.getByText('No words match these filters.')).toBeVisible();
 
     await page.getByRole('link', { name: 'Add word' }).first().click();

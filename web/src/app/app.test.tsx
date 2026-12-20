@@ -62,7 +62,7 @@ describe('App', () => {
 
     expect(await screen.findByRole('heading', { level: 1, name: 'Words' })).toBeVisible();
     expect(history.location.pathname).toBe('/words');
-    expect(screen.getByRole('combobox', { name: 'Status' })).toHaveValue('new');
+    expect(screen.getByRole('button', { name: 'New', pressed: true })).toBeVisible();
     expect(screen.getByText(DEMO_CREDENTIALS.email)).toBeVisible();
   });
 

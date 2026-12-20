@@ -105,13 +105,13 @@ describe('WordList', () => {
       await expect(titles()).resolves.toEqual(['maison']);
     });
     await userEvent.clear(language);
-    await userEvent.selectOptions(screen.getByRole('combobox', { name: 'Status' }), 'Learning');
+    await userEvent.click(screen.getByRole('button', { name: 'Learning' }));
 
     await waitFor(async () => {
       await expect(titles()).resolves.toEqual(['Baum']);
     });
     expect(onChange).toHaveBeenLastCalledWith({ language: undefined, status: 'learning' });
-    await userEvent.selectOptions(screen.getByRole('combobox', { name: 'Status' }), 'Any');
+    await userEvent.click(screen.getByRole('button', { name: 'Any' }));
     expect(onChange).toHaveBeenLastCalledWith({ language: undefined, status: undefined });
   });
 

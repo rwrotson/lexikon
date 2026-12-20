@@ -22,6 +22,26 @@ describe('WordCard', () => {
     expect(card).toHaveTextContent('due now');
   });
 
+  it('shows the first part of speech of the entry', () => {
+    render(
+      <WordCard
+        word={makeWord({
+          id: '1',
+          entry: {
+            headword: 'Haus',
+            lemma: null,
+            formOf: null,
+            lexemes: [{ partOfSpeech: 'noun', senses: [] }],
+            sourceUrl: null,
+            synonyms: [],
+          },
+        })}
+      />,
+    );
+
+    expect(screen.getByText('noun')).toBeVisible();
+  });
+
   it('renders a custom title', () => {
     render(
       <WordCard
