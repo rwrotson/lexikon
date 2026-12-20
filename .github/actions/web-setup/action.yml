@@ -13,6 +13,7 @@ runs:
       with:
         # Hook-only tools (actionlint, gitleaks) are not needed in CI.
         install_args: node pnpm
+        working_directory: web
     - id: store
       shell: bash
       working-directory: web
@@ -23,6 +24,7 @@ runs:
         key: pnpm-store-${{ runner.os }}-${{ hashFiles('web/pnpm-lock.yaml') }}
         restore-keys: pnpm-store-${{ runner.os }}-
     - shell: bash
+      working-directory: web
       run: pnpm install ${{ inputs.install-args }}
       env:
         LEFTHOOK: '0'

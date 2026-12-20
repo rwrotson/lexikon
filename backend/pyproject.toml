@@ -19,7 +19,7 @@ dependencies = [
     "pydantic-settings>=2.15.0",
     "structlog>=26.1.0",
     "prometheus-client>=0.26.0",
-    "opentelemetry-api>=1.45.1",
+    "opentelemetry-api>=1.45.2",
     "opentelemetry-sdk>=1.45.1",
     "opentelemetry-exporter-otlp-proto-http>=1.45.1",
     "opentelemetry-instrumentation-fastapi>=0.66b1",
@@ -84,7 +84,12 @@ build-backend = "uv_build"
 
 [tool.uv]
 # Security floors for transitive dependencies.
-constraint-dependencies = ["urllib3>=2.8.0", "virtualenv>=21.7.13"]
+constraint-dependencies = [
+    "certifi>=2026.10.18",
+    "dnspython>=2.9.2",
+    "urllib3>=2.8.0",
+    "virtualenv>=21.7.13",
+]
 
 [tool.uv.build-backend]
 module-name = "app"
