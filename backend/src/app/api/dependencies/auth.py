@@ -1,12 +1,19 @@
 from typing import Annotated
 from urllib.parse import urlsplit
-from uuid import UUID
 
 from fastapi import Depends, HTTPException, Request
 from fastapi.security import APIKeyCookie, HTTPAuthorizationCredentials, HTTPBearer
 
-from app.api.dependencies.lexikon import Signer, UnitOfWork
-from app.services.accounts import User, authenticate, authenticate_session, verify_api_token
+from app.api.dependencies.lexikon import Signer, UnitOfWork, open_unit_of_work
+from app.api.dependencies.storage import Storage
+from app.services.accounts import (
+    AccountsUnitOfWork,
+    TokenSigner,
+    User,
+    authenticate,
+    authenticate_session,
+    verify_api_token,
+)
 
 SESSION_COOKIE = "lexikon_session"
 SAFE_METHODS = frozenset({"GET", "HEAD", "OPTIONS"})
@@ -20,6 +27,7 @@ session_cookie = APIKeyCookie(
 CHALLENGE = {"WWW-Authenticate": "Bearer"}
 
 SessionSecret = Annotated[str | None, Depends(session_cookie)]
+BearerCredentials = Annotated[HTTPAuthorizationCredentials | None, Depends(bearer)]
 
 
 def require_same_origin(request: Request) -> None:
@@ -33,7 +41,7 @@ def require_same_origin(request: Request) -> None:
 
 async def get_current_user(
     request: Request,
-    credentials: Annotated[HTTPAuthorizationCredentials | None, Depends(bearer)],
+    credentials: BearerCredentials,
     session: SessionSecret,
     unit_of_work: UnitOfWork,
 ) -> User:
@@ -45,31 +53,42 @@ async def get_current_user(
         return user
     if session is not None:
         require_same_origin(request)
-        user = await authenticate_session(session, unit_of_work)
-        if user is None:
-            raise HTTPException(status_code=401, detail="Session expired", headers=CHALLENGE)
-        return user
+        return await _session_user(session, unit_of_work)
     raise HTTPException(status_code=401, detail="Missing bearer token", headers=CHALLENGE)
 
 
 CurrentUser = Annotated[User, Depends(get_current_user)]
 
 
-def get_api_client(
-    credentials: Annotated[HTTPAuthorizationCredentials | None, Depends(bearer)], signer: Signer
-) -> UUID:
-    """Accept a correctly signed bearer token without the database and return its identifier."""
-    if credentials is None:
-        raise HTTPException(status_code=401, detail="Missing bearer token", headers=CHALLENGE)
+async def _session_user(session: str, unit_of_work: AccountsUnitOfWork) -> User:
+    user = await authenticate_session(session, unit_of_work)
+    if user is None:
+        raise HTTPException(status_code=401, detail="Session expired", headers=CHALLENGE)
+    return user
+
+
+def _require_signed_token(token: str, signer: TokenSigner | None) -> None:
     if signer is None:
         raise HTTPException(status_code=503, detail="APP_TOKEN_SECRET is not configured")
-    token_id = verify_api_token(credentials.credentials, signer)
-    if token_id is None:
+    if verify_api_token(token, signer) is None:
         detail = "Invalid API token; issue a new one with lexikon-admin create-token"
         raise HTTPException(status_code=401, detail=detail, headers=CHALLENGE)
-    return token_id
 
 
-# Token holder for routes that must work while the database is unavailable; the token may have
-# been deleted since it was issued, so these routes must not expose user data.
-ApiClient = Annotated[UUID, Depends(get_api_client)]
+async def require_lookup_access(
+    request: Request,
+    credentials: BearerCredentials,
+    session: SessionSecret,
+    signer: Signer,
+    storage: Storage,
+) -> None:
+    """Verify a signed token or a same-origin browser session for provider lookups."""
+    if credentials is not None:
+        # A deleted token may still verify, so this dependency is only for provider lookups.
+        _require_signed_token(credentials.credentials, signer)
+        return
+    if session is None:
+        raise HTTPException(status_code=401, detail="Missing bearer token", headers=CHALLENGE)
+    require_same_origin(request)
+    async with open_unit_of_work(storage) as unit_of_work:
+        await _session_user(session, unit_of_work)

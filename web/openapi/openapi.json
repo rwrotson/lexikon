@@ -799,6 +799,13 @@
               "application/json": { "schema": { "$ref": "#/components/schemas/Problem" } }
             }
           },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": { "schema": { "$ref": "#/components/schemas/Problem" } },
+              "application/json": { "schema": { "$ref": "#/components/schemas/Problem" } }
+            }
+          },
           "502": {
             "description": "Bad Gateway",
             "content": {
@@ -807,7 +814,7 @@
             }
           }
         },
-        "security": [{ "HTTPBearer": [] }]
+        "security": [{ "HTTPBearer": [] }, { "APIKeyCookie": [] }]
       }
     },
     "/api/v1/dictionary/lookup": {
@@ -857,6 +864,13 @@
               "application/json": { "schema": { "$ref": "#/components/schemas/Problem" } }
             }
           },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": { "schema": { "$ref": "#/components/schemas/Problem" } },
+              "application/json": { "schema": { "$ref": "#/components/schemas/Problem" } }
+            }
+          },
           "404": {
             "description": "Not Found",
             "content": {
@@ -872,7 +886,7 @@
             }
           }
         },
-        "security": [{ "HTTPBearer": [] }]
+        "security": [{ "HTTPBearer": [] }, { "APIKeyCookie": [] }]
       }
     }
   },

@@ -933,6 +933,10 @@ export type TranslationsSuggestErrors = {
    */
   401: Problem;
   /**
+   * Forbidden
+   */
+  403: Problem;
+  /**
    * Unprocessable Content
    */
   422: Problem;
@@ -974,6 +978,10 @@ export type DictionaryLookupErrors = {
    * Unauthorized
    */
   401: Problem;
+  /**
+   * Forbidden
+   */
+  403: Problem;
   /**
    * Not Found
    */

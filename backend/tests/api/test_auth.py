@@ -1,12 +1,17 @@
 import re
-from collections.abc import Iterator
+from collections.abc import AsyncIterator, Iterator
+from contextlib import asynccontextmanager
+from dataclasses import replace
+from datetime import UTC, datetime, timedelta
 
 import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
+from app.api.dependencies import auth
 from app.api.dependencies.auth import SESSION_COOKIE
 from app.api.dependencies.lexikon import get_password_hasher, get_unit_of_work
+from app.api.dependencies.storage import Storage
 from app.config import Settings
 from app.services.accounts import create_user, hash_token, issue_token, set_password
 from tests.fakes import TOKEN_SIGNER, FakeDatabase, FakePasswordHasher, FakeUnitOfWork
@@ -15,6 +20,13 @@ PASSWORD = "correct horse battery"
 CREDENTIALS = {"email": "Ada@example.test", "password": PASSWORD}
 SAME_ORIGIN = {"Origin": "http://localhost"}
 WORD = {"text": "Haus", "language": "de", "translation": "дом"}
+LOOKUPS = [
+    ("/api/v1/dictionary/lookup", {"text": "Haus", "language": "de"}),
+    (
+        "/api/v1/translations/suggest",
+        {"text": "Haus", "source_language": "de", "target_language": "ru"},
+    ),
+]
 
 
 @pytest.fixture
@@ -122,6 +134,48 @@ def test_cookie_writes_require_the_same_origin(api: TestClient) -> None:
 
     assert (missing.status_code, foreign.status_code, same.status_code) == (403, 403, 201)
     assert missing.json()["detail"] == "Cross-origin request rejected"
+
+
+@pytest.mark.parametrize(("path", "payload"), LOOKUPS)
+def test_lookups_authenticate_same_origin_sessions(
+    api: TestClient,
+    database: FakeDatabase,
+    monkeypatch: pytest.MonkeyPatch,
+    path: str,
+    payload: dict[str, str],
+) -> None:
+    secret_hash = hash_token(log_in(api))
+    opened = 0
+
+    @asynccontextmanager
+    async def open_fake_unit_of_work(_storage: Storage) -> AsyncIterator[FakeUnitOfWork]:
+        nonlocal opened
+        opened += 1
+        yield FakeUnitOfWork(database)
+
+    monkeypatch.setattr(auth, "open_unit_of_work", open_fake_unit_of_work)
+
+    missing = api.post(path, json=payload)
+    foreign = api.post(path, json=payload, headers={"Origin": "https://evil.example"})
+    assert (missing.status_code, foreign.status_code, opened) == (403, 403, 0)
+    assert missing.json()["detail"] == "Cross-origin request rejected"
+
+    assert api.post(path, json=payload, headers=SAME_ORIGIN).status_code == 200
+    database.sessions[secret_hash] = replace(
+        database.sessions[secret_hash], expires_at=datetime.now(UTC) - timedelta(seconds=1)
+    )
+    expired = api.post(path, json=payload, headers=SAME_ORIGIN)
+    assert expired.status_code == 401
+    assert expired.json()["detail"] == "Session expired"
+
+
+def test_lookup_requires_postgres_for_a_session(api: TestClient) -> None:
+    log_in(api)
+    path, payload = LOOKUPS[0]
+    response = api.post(path, json=payload, headers=SAME_ORIGIN)
+
+    assert response.status_code == 503
+    assert response.json()["detail"] == "postgres_orm is not configured"
 
 
 def test_unknown_session_is_rejected(api: TestClient) -> None:

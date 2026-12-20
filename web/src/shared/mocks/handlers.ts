@@ -40,6 +40,37 @@ const searchParams = (request: Request): Record<string, string | number> =>
       .map(([key, value]) => [key, INTEGER_PARAMS.has(key) ? Number(value) : value]),
   );
 
+const germanTranslations = new Map([
+  ['Baum', 'дерево'],
+  ['Haus', 'дом'],
+]);
+const germanLemmas = new Map([
+  ['Bäume', 'Baum'],
+  ['Häuser', 'Haus'],
+]);
+const germanDefinitions = new Map([
+  ['Baum', 'a tree'],
+  ['Haus', 'a building'],
+]);
+
+function dictionaryEntry(text: string, language: string) {
+  const headword = language === 'de' ? (germanLemmas.get(text) ?? text) : text;
+  const definition = language === 'de' ? germanDefinitions.get(headword) : undefined;
+  return {
+    headword,
+    lemma: headword,
+    form_of: headword === text ? null : `plural of ${headword}`,
+    lexemes: [
+      {
+        part_of_speech: 'noun',
+        senses: [{ definition: definition ?? `«${text}» [${language}]`, examples: [] }],
+      },
+    ],
+    source_url: `https://en.wiktionary.org/wiki/${encodeURIComponent(headword)}`,
+    synonyms: [],
+  };
+}
+
 /** Handlers implementing the Lexikon contract from `openapi/openapi.json` on top of `db`. */
 export function createHandlers(db: LexikonDb, baseUrl = '') {
   const api = `${baseUrl}/api/v1`;
@@ -64,6 +95,31 @@ export function createHandlers(db: LexikonDb, baseUrl = '') {
     }),
 
     http.get(`${api}/auth/me`, () => (signedIn() ? HttpResponse.json(mockUser) : unauthorized())),
+
+    http.post(`${api}/translations/suggest`, async ({ request }) => {
+      if (!signedIn()) {
+        return unauthorized();
+      }
+      const body = apiSchemas.zSuggestTranslation.safeParse(await readJson(request));
+      if (!body.success || body.data.text.trim() === '') {
+        return invalid();
+      }
+      const { text, source_language: from, target_language: to } = body.data;
+      const translation = from === 'de' && to === 'ru' ? germanTranslations.get(text) : undefined;
+      return HttpResponse.json({ translation: translation ?? `«${text}» [${from}→${to}]` });
+    }),
+
+    http.post(`${api}/dictionary/lookup`, async ({ request }) => {
+      if (!signedIn()) {
+        return unauthorized();
+      }
+      const body = apiSchemas.zLookUpWord.safeParse(await readJson(request));
+      if (!body.success || body.data.text.trim() === '') {
+        return invalid();
+      }
+      const { text, language } = body.data;
+      return HttpResponse.json(dictionaryEntry(text, language));
+    }),
 
     http.get(words, ({ request }) => {
       if (!signedIn()) {

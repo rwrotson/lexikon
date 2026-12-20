@@ -22,7 +22,7 @@ test.describe('editing words', () => {
     await page.getByRole('textbox', { name: 'Translation' }).fill('дерево');
     await page.getByRole('textbox', { name: 'Context' }).fill('Der Baum ist hoch.');
     await page.getByRole('button', { name: 'Add word' }).click();
-    await expect(page.getByRole('status')).toHaveText('Saved “Baum”.');
+    await expect(page.getByText('Saved “Baum”.')).toBeVisible();
     await expect(page.getByRole('textbox', { name: 'Language' })).toHaveValue('de');
 
     await page.getByRole('button', { name: 'Add word' }).click();
@@ -56,4 +56,26 @@ test('shows a word with its dictionary entry', async ({ page }) => {
 
   await expect(page.getByRole('region', { name: 'Dictionary' })).toContainText('household, family');
   await expect(page.getByText('Not reviewed yet.')).toBeVisible();
+});
+
+test('adds a dictionary lemma with an automatic translation and saves its article', async ({
+  page,
+}) => {
+  await logIn(page, '/words/new');
+
+  await page.getByRole('textbox', { name: 'Word' }).fill('Bäume');
+  await page.getByRole('textbox', { name: 'Language' }).fill('de');
+
+  await expect(page.getByRole('textbox', { name: 'Word' })).toHaveValue('Baum');
+  await expect(page.getByRole('textbox', { name: 'Translation' })).toHaveValue('дерево');
+  await expect(page.getByText('a tree', { exact: true })).toBeVisible();
+  await page.getByRole('button', { name: 'Add word' }).click();
+  await expect(page.getByText('Saved “Baum”.')).toBeVisible();
+
+  await page.getByRole('link', { name: 'All words' }).click();
+  await page.getByRole('link', { name: 'Baum' }).click();
+
+  const dictionary = page.getByRole('region', { name: 'Dictionary' });
+  await expect(dictionary).toContainText('plural of Baum');
+  await expect(dictionary).toContainText('a tree');
 });

@@ -499,7 +499,14 @@ export const translationsSuggest = <ThrowOnError extends boolean = false>(
         })
         .parseAsync(data),
     responseValidator: async (data) => await zTranslationsSuggestResponse.parseAsync(data),
-    security: [{ scheme: 'bearer', type: 'http' }],
+    security: [
+      { scheme: 'bearer', type: 'http' },
+      {
+        in: 'cookie',
+        name: 'lexikon_session',
+        type: 'apiKey',
+      },
+    ],
     url: '/api/v1/translations/suggest',
     ...options,
     headers: {
@@ -526,7 +533,14 @@ export const dictionaryLookup = <ThrowOnError extends boolean = false>(
         })
         .parseAsync(data),
     responseValidator: async (data) => await zDictionaryLookupResponse.parseAsync(data),
-    security: [{ scheme: 'bearer', type: 'http' }],
+    security: [
+      { scheme: 'bearer', type: 'http' },
+      {
+        in: 'cookie',
+        name: 'lexikon_session',
+        type: 'apiKey',
+      },
+    ],
     url: '/api/v1/dictionary/lookup',
     ...options,
     headers: {

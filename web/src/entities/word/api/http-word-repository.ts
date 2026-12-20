@@ -1,10 +1,12 @@
 import {
   type ApiClient,
   type DictionaryEntry as DictionaryEntryDto,
+  dictionaryLookup,
   isApiError,
   reviewsCreate,
   reviewsHistory,
   reviewsQueue,
+  translationsSuggest,
   wordsCreate,
   wordsEdit,
   wordsListWords,
@@ -46,6 +48,21 @@ const toEntry = (entry: DictionaryEntryDto): DictionaryEntry => ({
   synonyms: entry.synonyms ?? [],
 });
 
+const toEntryDto = (entry: DictionaryEntry): DictionaryEntryDto => ({
+  headword: entry.headword,
+  lemma: entry.lemma,
+  form_of: entry.formOf,
+  lexemes: entry.lexemes.map((lexeme) => ({
+    part_of_speech: lexeme.partOfSpeech,
+    senses: lexeme.senses.map((sense) => ({
+      definition: sense.definition,
+      examples: [...sense.examples],
+    })),
+  })),
+  source_url: entry.sourceUrl,
+  synonyms: [...entry.synonyms],
+});
+
 const toWord = (word: WordResponse): Word => ({
   id: word.id,
   text: word.text,
@@ -75,7 +92,7 @@ async function mapErrors<T>(request: Promise<T>, id?: string, text?: string): Pr
   }
 }
 
-/** Word repository backed by the `/api/v1/words` and `/api/v1/reviews` endpoints. */
+/** Word repository backed by the Lexikon API. */
 export function createHttpWordRepository(client: ApiClient): WordRepository {
   return {
     list: async (filter, cursor) => {
@@ -112,6 +129,7 @@ export function createHttpWordRepository(client: ApiClient): WordRepository {
             translation: word.translation,
             context: word.context,
             source_url: word.sourceUrl,
+            entry: word.entry ? toEntryDto(word.entry) : null,
           },
           throwOnError: true,
         }),
@@ -119,6 +137,31 @@ export function createHttpWordRepository(client: ApiClient): WordRepository {
         word.text,
       );
       return toWord(data);
+    },
+    suggestTranslation: async ({ text, sourceLanguage, targetLanguage, context }, signal) => {
+      const { data } = await translationsSuggest({
+        client,
+        body: { text, source_language: sourceLanguage, target_language: targetLanguage, context },
+        ...(signal === undefined ? {} : { signal }),
+        throwOnError: true,
+      });
+      return data.translation;
+    },
+    lookupEntry: async (text, language, signal) => {
+      try {
+        const { data } = await dictionaryLookup({
+          client,
+          body: { text, language },
+          ...(signal === undefined ? {} : { signal }),
+          throwOnError: true,
+        });
+        return toEntry(data);
+      } catch (error) {
+        if (isApiError(error, 404)) {
+          return null;
+        }
+        throw error;
+      }
     },
     update: async (id, changes) => {
       const { data } = await mapErrors(

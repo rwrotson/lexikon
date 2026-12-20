@@ -1,4 +1,5 @@
 from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
 from typing import Annotated, Protocol
 
 from fastapi import Depends
@@ -17,13 +18,20 @@ class LexikonUnitOfWork(AccountsUnitOfWork, ReviewsUnitOfWork, Protocol):
     """Expose every repository in one request-scoped transaction."""
 
 
-async def get_unit_of_work(storage: Storage) -> AsyncIterator[LexikonUnitOfWork]:
-    """Yield a unit of work backed by a request-scoped ORM session."""
+@asynccontextmanager
+async def open_unit_of_work(storage: Storage) -> AsyncIterator[LexikonUnitOfWork]:
+    """Open an ORM session for a unit of work."""
     factory = await acquire(storage, POSTGRES_ORM)
     from app.infra.storage.repositories import PostgresUnitOfWork  # noqa: PLC0415 - optional extra
 
     async with factory() as session:
         yield PostgresUnitOfWork(session)
+
+
+async def get_unit_of_work(storage: Storage) -> AsyncIterator[LexikonUnitOfWork]:
+    """Yield a unit of work backed by a request-scoped ORM session."""
+    async with open_unit_of_work(storage) as unit_of_work:
+        yield unit_of_work
 
 
 def get_translator(

@@ -1,7 +1,13 @@
-import { useForm } from '@tanstack/react-form';
-import { type ReactNode, useState } from 'react';
+import { useForm, useSelector } from '@tanstack/react-form';
+import { type ReactNode, useEffect, useState } from 'react';
 
-import { blankToNull, DuplicateWordError, type Word, WORD_LIMITS } from '@/entities/word';
+import {
+  blankToNull,
+  DictionaryEntryView,
+  DuplicateWordError,
+  type Word,
+  WORD_LIMITS,
+} from '@/entities/word';
 import { getErrorMessage } from '@/shared/api';
 import { Button, TextAreaField, TextField } from '@/shared/ui';
 
@@ -9,8 +15,53 @@ import styles from './create-word-form.module.css';
 import { useLastLanguageStore } from '../model/language-store';
 import { createWordSchema } from '../model/schema';
 import { useCreateWord } from '../model/use-create-word';
+import { useWordSuggestions } from '../model/use-word-suggestions';
 
-/** Form that adds a word by hand; it clears for the next word and keeps the language. */
+function SuggestionFeedback({
+  pending,
+  message,
+  error,
+  retry,
+  retryLabel,
+}: {
+  readonly pending: boolean;
+  readonly message: string;
+  readonly error: Error | null;
+  readonly retry: () => void;
+  readonly retryLabel: string;
+}): ReactNode {
+  if (pending) {
+    return (
+      <p className={styles.note} aria-live="polite">
+        {message}
+      </p>
+    );
+  }
+  if (error === null) {
+    return null;
+  }
+  return (
+    <div className={styles.feedback}>
+      <p role="alert" className={styles.error}>
+        {getErrorMessage(error)}
+      </p>
+      <Button type="button" onClick={retry}>
+        {retryLabel}
+      </Button>
+    </div>
+  );
+}
+
+function saveErrorMessage(error: Error): string {
+  return error instanceof DuplicateWordError ? error.message : getErrorMessage(error);
+}
+
+function pendingLemma(lemma: string | null | undefined, text: string): string | undefined {
+  const trimmed = lemma?.trim();
+  return trimmed && trimmed !== text.trim() ? trimmed : undefined;
+}
+
+/** Adds a word with translation and dictionary suggestions, then clears the form. */
 export function CreateWordForm({
   onCreated,
 }: {
@@ -20,19 +71,27 @@ export function CreateWordForm({
   const createWord = useCreateWord();
   const { language, setLanguage } = useLastLanguageStore();
   const [saved, setSaved] = useState<Word>();
+  const [lookupText, setLookupText] = useState('');
+  const [manualTranslation, setManualTranslation] = useState(false);
   const form = useForm({
     defaultValues: { text: '', language, translation: '', context: '', sourceUrl: '' },
     validators: { onSubmit: createWordSchema },
-    onSubmit: async ({ value, formApi }) => {
+    onSubmit: async ({ value, formApi }): Promise<void> => {
+      if (waitingForEntry || (!manualTranslation && value.translation !== suggestion)) {
+        return;
+      }
       const word = await createWord.mutateAsync({
         text: value.text.trim(),
         language: value.language.trim(),
         translation: value.translation.trim(),
         context: blankToNull(value.context),
         sourceUrl: blankToNull(value.sourceUrl),
+        entry: entry ?? null,
       });
       setLanguage(word.language);
       setSaved(word);
+      setLookupText('');
+      setManualTranslation(false);
       formApi.reset({
         text: '',
         language: word.language,
@@ -43,6 +102,38 @@ export function CreateWordForm({
       onCreated?.(word);
     },
   });
+
+  const values = useSelector(form.store, (state) => state.values);
+  const {
+    entry,
+    lookupPending,
+    lookupError,
+    retryLookup,
+    suggestion,
+    translating,
+    translationError,
+    retryTranslation,
+  } = useWordSuggestions({
+    lookupText,
+    text: values.text.trim(),
+    language: values.language.trim(),
+    context: values.context.trim(),
+    manualTranslation,
+  });
+  const lemma = pendingLemma(entry?.lemma, values.text);
+  const waitingForEntry = lookupPending || lemma !== undefined;
+
+  useEffect(() => {
+    if (lemma !== undefined) {
+      form.setFieldValue('text', lemma);
+    }
+  }, [form, lemma]);
+
+  useEffect(() => {
+    if (!manualTranslation) {
+      form.setFieldValue('translation', suggestion ?? '', { dontUpdateMeta: true });
+    }
+  }, [form, manualTranslation, suggestion, values.text, values.language, values.context]);
 
   return (
     <form
@@ -62,7 +153,10 @@ export function CreateWordForm({
               label="Word"
               name={field.name}
               value={field.state.value}
-              onChange={field.handleChange}
+              onChange={(text) => {
+                setLookupText(text.trim());
+                field.handleChange(text);
+              }}
               onBlur={field.handleBlur}
               error={field.state.meta.errors[0]?.message}
             />
@@ -74,7 +168,10 @@ export function CreateWordForm({
               label="Language"
               name={field.name}
               value={field.state.value}
-              onChange={field.handleChange}
+              onChange={(language) => {
+                setLookupText(form.getFieldValue('text').trim());
+                field.handleChange(language);
+              }}
               onBlur={field.handleBlur}
               error={field.state.meta.errors[0]?.message}
               description="Code such as de or fr"
@@ -88,12 +185,35 @@ export function CreateWordForm({
             label="Translation"
             name={field.name}
             value={field.state.value}
-            onChange={field.handleChange}
+            onChange={(translation) => {
+              setManualTranslation(true);
+              field.handleChange(translation);
+            }}
             onBlur={field.handleBlur}
             error={field.state.meta.errors[0]?.message}
           />
         )}
       </form.Field>
+      <SuggestionFeedback
+        pending={translating}
+        message="Translating…"
+        error={translationError}
+        retry={() => void retryTranslation()}
+        retryLabel="Retry translation"
+      />
+      <SuggestionFeedback
+        pending={lookupPending}
+        message="Looking up dictionary entry…"
+        error={lookupError}
+        retry={() => void retryLookup()}
+        retryLabel="Retry dictionary lookup"
+      />
+      {entry === null && (
+        <p className={styles.note} aria-live="polite">
+          No dictionary entry found.
+        </p>
+      )}
+      {entry && <DictionaryEntryView entry={entry} />}
       <form.Field name="context">
         {(field) => (
           <TextAreaField
@@ -123,9 +243,7 @@ export function CreateWordForm({
       </form.Field>
       {createWord.isError && (
         <p role="alert" className={styles.error}>
-          {createWord.error instanceof DuplicateWordError
-            ? createWord.error.message
-            : getErrorMessage(createWord.error)}
+          {saveErrorMessage(createWord.error)}
         </p>
       )}
       <p role="status" className={styles.saved}>
@@ -133,7 +251,7 @@ export function CreateWordForm({
       </p>
       <form.Subscribe selector={(state) => state.isSubmitting}>
         {(isSubmitting) => (
-          <Button type="submit" disabled={isSubmitting}>
+          <Button type="submit" disabled={isSubmitting || waitingForEntry}>
             {isSubmitting ? 'Saving…' : 'Add word'}
           </Button>
         )}

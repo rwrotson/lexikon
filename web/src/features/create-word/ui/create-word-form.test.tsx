@@ -2,6 +2,8 @@ import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
+import { SessionRepositoryProvider } from '@/entities/session';
+import { createFakeSessionRepository } from '@/entities/session/testing';
 import { type WordRepository, WordRepositoryProvider } from '@/entities/word';
 import { createFakeWordRepository, makeWord } from '@/entities/word/testing';
 import { NetworkError } from '@/shared/api';
@@ -20,16 +22,22 @@ function renderForm(repository: WordRepository = createFakeWordRepository()) {
   const QueryWrapper = createQueryWrapper();
   render(
     <QueryWrapper>
-      <WordRepositoryProvider value={repository}>
-        <CreateWordForm onCreated={onCreated} />
-      </WordRepositoryProvider>
+      <SessionRepositoryProvider value={createFakeSessionRepository()}>
+        <WordRepositoryProvider value={repository}>
+          <CreateWordForm onCreated={onCreated} />
+        </WordRepositoryProvider>
+      </SessionRepositoryProvider>
     </QueryWrapper>,
   );
   return { repository, onCreated };
 }
 
 const field = (name: string) => screen.getByRole('textbox', { name });
-const submit = () => userEvent.click(screen.getByRole('button', { name: 'Add word' }));
+async function submit() {
+  const button = screen.getByRole('button', { name: 'Add word' });
+  await waitFor(() => expect(button).toBeEnabled());
+  await userEvent.click(button);
+}
 
 async function fillRequired(text: string, language: string, translation: string) {
   await userEvent.type(field('Word'), text);
@@ -67,6 +75,89 @@ describe('CreateWordForm', () => {
     });
     expect(field('Language')).toHaveValue('de');
     expect(useLastLanguageStore.getState().language).toBe('de');
+  });
+
+  it('fills and saves the lemma, its translation and the article for the original form', async () => {
+    const repository = createFakeWordRepository();
+    const entry = {
+      headword: 'Baum',
+      lemma: 'Baum',
+      formOf: 'plural of Baum',
+      lexemes: [{ partOfSpeech: 'noun', senses: [{ definition: 'a tree', examples: [] }] }],
+      sourceUrl: null,
+      synonyms: [],
+    };
+    vi.spyOn(repository, 'lookupEntry').mockResolvedValue(entry);
+    vi.spyOn(repository, 'suggestTranslation').mockImplementation(({ text, context }) =>
+      Promise.resolve(
+        text === 'Baum' ? (context === null ? 'дерево' : 'высокое дерево') : 'деревья',
+      ),
+    );
+    renderForm(repository);
+
+    await userEvent.type(field('Word'), 'Bäume');
+    await userEvent.type(field('Language'), 'de');
+    expect(await screen.findByText('plural of Baum')).toBeVisible();
+    expect(field('Word')).toHaveValue('Baum');
+    await waitFor(() => expect(field('Translation')).toHaveValue('дерево'));
+    await userEvent.type(field('Context'), 'Der Baum ist hoch.');
+    await waitFor(() => expect(field('Translation')).toHaveValue('высокое дерево'));
+    await submit();
+
+    await screen.findByText('Saved “Baum”.');
+    expect(repository.lookupEntry).toHaveBeenCalledTimes(1);
+    expect(repository.lookupEntry).toHaveBeenCalledWith('Bäume', 'de', expect.any(AbortSignal));
+    expect(repository.suggestTranslation).toHaveBeenLastCalledWith(
+      {
+        text: 'Baum',
+        sourceLanguage: 'de',
+        targetLanguage: 'ru',
+        context: 'Der Baum ist hoch.',
+      },
+      expect.any(AbortSignal),
+    );
+    expect((await repository.list({})).words[0]).toMatchObject({
+      text: 'Baum',
+      translation: 'высокое дерево',
+      entry,
+    });
+  });
+
+  it('ignores a late response for a previous word and keeps a manual translation', async () => {
+    const repository = createFakeWordRepository();
+    const lateEntry = Promise.withResolvers<Awaited<ReturnType<WordRepository['lookupEntry']>>>();
+    const lookup = vi
+      .spyOn(repository, 'lookupEntry')
+      .mockReturnValueOnce(lateEntry.promise)
+      .mockResolvedValue(null);
+    const lateTranslation = Promise.withResolvers<string>();
+    const translate = vi
+      .spyOn(repository, 'suggestTranslation')
+      .mockReturnValueOnce(lateTranslation.promise);
+    renderForm(repository);
+
+    await userEvent.type(field('Word'), 'Bäume');
+    await userEvent.type(field('Language'), 'de');
+    await waitFor(() => {
+      expect(lookup).toHaveBeenCalledTimes(1);
+    });
+    expect(translate).toHaveBeenCalledTimes(1);
+    await userEvent.type(field('Translation'), 'ручной');
+    await userEvent.clear(field('Word'));
+    await userEvent.type(field('Word'), 'Haus');
+    lateEntry.resolve({
+      headword: 'Baum',
+      lemma: 'Baum',
+      formOf: null,
+      lexemes: [],
+      sourceUrl: null,
+      synonyms: [],
+    });
+    lateTranslation.resolve('деревья');
+
+    expect(await screen.findByText('No dictionary entry found.')).toBeVisible();
+    expect(field('Word')).toHaveValue('Haus');
+    expect(field('Translation')).toHaveValue('ручной');
   });
 
   it('starts with the last language', () => {

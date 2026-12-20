@@ -100,6 +100,9 @@ export function createFakeWordRepository(seed: readonly Word[] = []): WordReposi
         return { words: page, nextCursor: hasMore && last !== undefined ? last.id : undefined };
       }),
     get: (id) => run(() => find(id).word),
+    suggestTranslation: ({ text, sourceLanguage, targetLanguage }) =>
+      Promise.resolve(`«${text}» [${sourceLanguage}→${targetLanguage}]`),
+    lookupEntry: () => Promise.resolve(null),
     create: (input: NewWord) =>
       run(() => {
         assertUnique(input.text, input.language);

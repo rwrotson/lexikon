@@ -1,8 +1,10 @@
 import type {
+  DictionaryEntry,
   Grade,
   NewWord,
   ReviewQueue,
   ReviewRecord,
+  TranslationRequest,
   Word,
   WordChanges,
   WordFilter,
@@ -18,6 +20,12 @@ export interface WordRepository {
   list(filter: WordFilter, cursor?: string): Promise<WordPage>;
   get(id: string): Promise<Word>;
   create(word: NewWord): Promise<Word>;
+  suggestTranslation(request: TranslationRequest, signal?: AbortSignal): Promise<string>;
+  lookupEntry(
+    text: string,
+    language: string,
+    signal?: AbortSignal,
+  ): Promise<DictionaryEntry | null>;
   update(id: string, changes: WordChanges): Promise<Word>;
   remove(id: string): Promise<void>;
   /** Words to review now, optionally in one language. */

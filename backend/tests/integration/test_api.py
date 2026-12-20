@@ -93,7 +93,34 @@ def test_browser_session_edits_and_deletes_words(
         assert login.status_code == 200
         assert client.get("/api/v1/auth/me").json()["email"] == email
 
-        for text in ("Haus", "Baum", "Hausaufgabe"):
+        translation = client.post(
+            "/api/v1/translations/suggest",
+            json={
+                "text": "Haus",
+                "source_language": "de",
+                "target_language": login.json()["native_language"],
+                "context": "Das Haus ist alt.",
+            },
+        )
+        assert translation.status_code == 200
+        lookup = client.post("/api/v1/dictionary/lookup", json={"text": "Haus", "language": "de"})
+        assert lookup.status_code == 200
+        entry = lookup.json()
+        created = client.post(
+            "/api/v1/words",
+            json={
+                "text": "Haus",
+                "language": "de",
+                "translation": translation.json()["translation"],
+                "entry": entry,
+            },
+        )
+        assert created.status_code == 201
+        saved = client.get(f"/api/v1/words/{created.json()['id']}")
+        assert saved.status_code == 200
+        assert saved.json()["entry"] == entry
+
+        for text in ("Baum", "Hausaufgabe"):
             word = {"text": text, "language": "de", "translation": f"{text} (ru)"}
             assert client.post("/api/v1/words", json=word).status_code == 201
         page = client.get("/api/v1/words", params={"q": "haus", "limit": 1})

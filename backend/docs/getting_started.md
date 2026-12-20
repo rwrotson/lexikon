@@ -49,11 +49,11 @@ The dev `api` and `migrate` services reach PostgreSQL as `postgres:5432` inside 
 
 ### Translation suggestions
 
-`POST /api/v1/translations/suggest` uses a local stub that returns `«text» [en→ru]`. Install the `deepl` extra and set `APP_DEEPL__API_KEY` to use DeepL; keys ending in `:fx` use the Free API. Provider failures return 502 with a problem detail that the macOS app shows.
+`POST /api/v1/translations/suggest` uses a local stub that returns `«text» [en→ru]`. Install the `deepl` extra and set `APP_DEEPL__API_KEY` to use DeepL; keys ending in `:fx` use the Free API. The web form suggests a translation into the user profile's native language. Provider failures return 502 with a problem detail that the clients show.
 
 ### Dictionary entries
 
-`POST /api/v1/dictionary/lookup` with `{"text": "Häuser", "language": "de"}` returns the dictionary form, parts of speech, definitions and examples; 404 means the dictionary has no entry. Without configuration a local stub answers. Install the `wiktionary` extra and set `APP_WIKTIONARY__USER_AGENT` to a User-Agent with contact details (Wikimedia's API policy requires one) to use English Wiktionary's definition API. Definitions are in English. An inflected form such as `Häuser` returns the lemma's entry (`Haus`) with `lemma` and `form_of` set; only definitions that link grammatical terms to Wiktionary's glossary count as inflections, so "synonym of" does not. `synonyms` come from Datamuse (English, no key) or the Wiktionary page (other languages); a synonym failure leaves the list empty. The macOS app saves the entry with the word in `words.entry`.
+`POST /api/v1/dictionary/lookup` with `{"text": "Häuser", "language": "de"}` returns the dictionary form, parts of speech, definitions and examples; 404 means the dictionary has no entry. Without configuration a local stub answers. Install the `wiktionary` extra and set `APP_WIKTIONARY__USER_AGENT` to a User-Agent with contact details (Wikimedia's API policy requires one) to use English Wiktionary's definition API. Definitions are in English. An inflected form such as `Häuser` returns the lemma's entry (`Haus`) with `lemma` and `form_of` set; only definitions that link grammatical terms to Wiktionary's glossary count as inflections, so "synonym of" does not. `synonyms` come from Datamuse (English, no key) or the Wiktionary page (other languages); a synonym failure leaves the list empty. The macOS and web forms save the entry with the word in `words.entry`.
 
 ## Quality checks
 

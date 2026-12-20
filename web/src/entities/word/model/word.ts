@@ -60,13 +60,22 @@ export interface Word {
   readonly status: WordStatus;
 }
 
-/** Fields of a word added by hand. */
+/** Inputs for a translation suggestion. */
+export interface TranslationRequest {
+  readonly text: string;
+  readonly sourceLanguage: string;
+  readonly targetLanguage: string;
+  readonly context: string | null;
+}
+
+/** Fields of a new word. */
 export interface NewWord {
   readonly text: string;
   readonly language: string;
   readonly translation: string;
   readonly context: string | null;
   readonly sourceUrl: string | null;
+  readonly entry?: DictionaryEntry | null;
 }
 
 /** Fields to change; `null` clears an optional field and omitted fields keep their value. */

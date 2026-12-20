@@ -1,6 +1,6 @@
 # Lexikon backend
 
-API for Lexikon: users, API tokens, saved words, and translation suggestions. Created from a typed FastAPI service template; PostgreSQL (the `postgres-orm` extra) stores the data.
+API for Lexikon: users, API tokens, saved words, translation suggestions, and dictionary lookups. Created from a typed FastAPI service template; PostgreSQL (the `postgres-orm` extra) stores the data.
 
 ## What is included
 

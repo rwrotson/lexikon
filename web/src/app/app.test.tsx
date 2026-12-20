@@ -122,7 +122,9 @@ describe('App', () => {
     await userEvent.type(await screen.findByRole('textbox', { name: 'Word' }), 'Baum');
     await userEvent.type(screen.getByRole('textbox', { name: 'Language' }), 'de');
     await userEvent.type(screen.getByRole('textbox', { name: 'Translation' }), 'дерево');
-    await userEvent.click(screen.getByRole('button', { name: 'Add word' }));
+    const addWord = screen.getByRole('button', { name: 'Add word' });
+    await waitFor(() => expect(addWord).toBeEnabled());
+    await userEvent.click(addWord);
 
     expect(await screen.findByText('Saved “Baum”.')).toBeVisible();
     await expect(dependencies.wordRepository.list({ q: 'Baum' })).resolves.toMatchObject({

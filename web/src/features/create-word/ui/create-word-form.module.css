@@ -25,3 +25,14 @@
 .saved:empty {
   display: none;
 }
+
+.note {
+  color: var(--color-text-muted);
+}
+
+.feedback {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}

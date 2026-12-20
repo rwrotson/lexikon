@@ -1,7 +1,7 @@
 import { infiniteQueryOptions, queryOptions } from '@tanstack/react-query';
 
 import type { WordRepository } from './repository';
-import type { WordFilter } from './word';
+import type { TranslationRequest, WordFilter } from './word';
 
 /** Query keys for word data; invalidate `wordKeys.all` after any change. */
 export const wordKeys = {
@@ -28,4 +28,22 @@ export const wordQueries = {
     queryOptions({ queryKey: wordKeys.history(id), queryFn: () => repository.history(id) }),
   queue: (repository: WordRepository, language?: string) =>
     queryOptions({ queryKey: wordKeys.queue(language), queryFn: () => repository.queue(language) }),
+  dictionaryEntry: (repository: WordRepository, userId: string, text: string, language: string) =>
+    queryOptions({
+      queryKey: ['word-draft', userId, 'dictionary', text, language],
+      queryFn: ({ signal }) => repository.lookupEntry(text, language, signal),
+      staleTime: Infinity,
+      gcTime: 0,
+      networkMode: 'always',
+      retry: false,
+    }),
+  translation: (repository: WordRepository, userId: string, request: TranslationRequest) =>
+    queryOptions({
+      queryKey: ['word-draft', userId, 'translation', request],
+      queryFn: ({ signal }) => repository.suggestTranslation(request, signal),
+      staleTime: Infinity,
+      gcTime: 0,
+      networkMode: 'always',
+      retry: false,
+    }),
 };
