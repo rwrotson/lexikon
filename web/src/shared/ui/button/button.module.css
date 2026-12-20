@@ -3,13 +3,15 @@
   align-items: center;
   justify-content: center;
   gap: var(--space-2);
-  padding: var(--space-2) var(--space-4);
-  border: 1px solid transparent;
-  border-radius: var(--radius-sm);
+  padding: var(--space-2) var(--space-5);
+  border: var(--outline-width) solid transparent;
+  border-radius: var(--radius-pill);
   font: inherit;
   font-weight: 600;
   cursor: pointer;
-  transition: background-color var(--duration-fast) ease;
+  transition:
+    background-color var(--duration-fast) ease,
+    border-color var(--duration-fast) ease;
 }
 
 .button[data-variant='primary'] {
@@ -22,13 +24,13 @@
 }
 
 .button[data-variant='secondary'] {
-  border-color: var(--color-border);
+  border-color: var(--color-outline);
   background-color: var(--color-surface);
   color: var(--color-text);
 }
 
 .button[data-variant='secondary']:hover {
-  border-color: var(--color-text-muted);
+  background-color: var(--color-primary-soft);
 }
 
 .button[data-variant='danger'] {

@@ -14,14 +14,15 @@
   width: min(28rem, calc(100vw - var(--space-8)));
   gap: var(--space-3);
   padding: var(--space-6);
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-md);
+  border: var(--outline-width) solid var(--color-outline);
+  border-radius: var(--radius-lg);
   background-color: var(--color-surface);
   box-shadow: var(--shadow-popup);
   transform: translate(-50%, -50%);
 }
 
 .title {
+  font-family: var(--font-display);
   font-size: var(--font-size-lg);
 }
 

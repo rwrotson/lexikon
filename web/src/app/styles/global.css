@@ -1,3 +1,6 @@
+@import url('@fontsource-variable/inter');
+@import url('@fontsource-variable/bricolage-grotesque');
+@import url('@fontsource-variable/newsreader');
 @import url('./tokens.css');
 
 *,
@@ -21,6 +24,15 @@ h2,
 h3,
 p {
   margin: 0;
+}
+
+h1,
+h2,
+h3 {
+  font-family: var(--font-display);
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  line-height: 1.1;
 }
 
 :focus-visible {
