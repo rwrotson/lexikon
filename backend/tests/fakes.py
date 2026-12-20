@@ -335,10 +335,14 @@ class FakeDictionary:
         self.missing = missing
         self.fail = fail
         self.requests: list[tuple[str, str]] = []
+        self.native_languages: list[str | None] = []
 
-    async def lookup(self, text: str, language: str) -> DictionaryEntry | None:
+    async def lookup(
+        self, text: str, language: str, native_language: str | None = None
+    ) -> DictionaryEntry | None:
         """Record the request and return an entry for the text."""
         self.requests.append((text, language))
+        self.native_languages.append(native_language)
         if self.fail:
             raise DictionaryUnavailableError("Dictionary provider is unavailable")
         if self.missing:

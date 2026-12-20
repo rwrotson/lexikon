@@ -51,7 +51,7 @@ jobs:
       - run: uv venv
       - run: >-
           uv pip install --resolution lowest-direct --group dev
-          -e ".[postgres-raw,postgres-orm,clickhouse,mongodb,redis,deepl,wiktionary]"
+          -e ".[postgres-raw,postgres-orm,clickhouse,mongodb,redis,deepl,wiktionary,lexicon]"
       - run: .venv/bin/pytest --no-cov -W default::DeprecationWarning
 
   integration:
@@ -107,7 +107,7 @@ jobs:
         with:
           context: ./backend
           target: production
-          build-args: UV_SYNC_EXTRAS=--extra postgres-orm --extra deepl --extra wiktionary
+          build-args: UV_SYNC_EXTRAS=--extra postgres-orm --extra deepl --extra wiktionary --extra lexicon
           load: true
           tags: lexikon-backend:ci
           cache-from: type=gha,scope=backend

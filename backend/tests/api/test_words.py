@@ -80,7 +80,19 @@ def test_optional_fields_may_be_omitted(api: TestClient) -> None:
     assert response.json()["context"] is None
 
 
-LEXEME = {"part_of_speech": "Noun", "senses": [{"definition": "house", "examples": ["Ein Haus."]}]}
+LEXEME = {
+    "part_of_speech": "Noun",
+    "senses": [
+        {
+            "definition": "house",
+            "examples": ["Ein Haus."],
+            "labels": ["rare"],
+            "synonyms": ["Gebäude"],
+            "antonyms": ["Freifläche"],
+            "translated_examples": [{"text": "Das Haus.", "translation": "Дом.", "source": None}],
+        }
+    ],
+}
 ENTRY = {
     "headword": "Häuser",
     "lemma": "Haus",
@@ -88,6 +100,16 @@ ENTRY = {
     "lexemes": [LEXEME],
     "source_url": "https://en.wiktionary.org/wiki/Haus#German",
     "synonyms": ["Gebäude"],
+    "antonyms": ["Freifläche"],
+    "derived": ["Hausbau"],
+    "collocations": ["zu Hause"],
+    "pronunciations": [{"ipa": "[haʊ̯s]", "region": "Germany", "audio_url": "https://a.test/h.mp3"}],
+    "etymology": "From Middle High German hūs.",
+    "grammar": {"gender": "neuter", "forms": [{"form": "Häuser", "tags": ["plural"]}]},
+    "examples": [{"text": "Haus!", "translation": "Дом!", "source": "Tatoeba, felix63"}],
+    "frequency": {"source": "wordfreq", "band": "common", "zipf": 5.4},
+    "sources": [{"name": "Tatoeba", "url": "https://tatoeba.org", "license": "CC BY 2.0 FR"}],
+    "monolingual_lexemes": [],
 }
 
 
@@ -122,15 +144,21 @@ def test_invalid_entry_is_422(api: TestClient, entry: dict[str, object]) -> None
     assert response.status_code == 422
 
 
-def test_entry_without_synonyms_defaults_to_empty(api: TestClient) -> None:
-    entry = {key: value for key, value in ENTRY.items() if key != "synonyms"}
+def test_entry_without_optional_fields_defaults_to_empty(api: TestClient) -> None:
+    entry = {"headword": "Häuser", "lexemes": [{"part_of_speech": "Noun", "senses": []}]}
 
     response = api.post(
         "/api/v1/words",
         json={"text": "Häuser", "language": "de", "translation": "дома", "entry": entry},
     )
 
-    assert response.json()["entry"]["synonyms"] == []
+    assert response.json()["entry"] == {
+        **entry,
+        **{key: [] for key in ("synonyms", "antonyms", "derived", "collocations")},
+        **{key: [] for key in ("pronunciations", "examples", "sources", "monolingual_lexemes")},
+        **dict.fromkeys(("lemma", "form_of", "source_url", "etymology", "grammar")),
+        "frequency": None,
+    }
 
 
 def test_duplicate_word_is_409_problem(api: TestClient) -> None:

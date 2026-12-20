@@ -40,6 +40,9 @@ pre-commit:
     - name: secrets
       run: gitleaks git --pre-commit --staged --redact --no-banner
     - name: large-files
+      # Lock files are generated and reviewed by their tools, not by size.
+      exclude:
+        - '**/uv.lock'
       run: |
         for file in {staged_files}; do
           if [ -f "$file" ] && [ "$(wc -c < "$file")" -gt 512000 ]; then

@@ -26,7 +26,7 @@ x-backend-prod: &backend-prod
     target: production
     args:
       # Same extras as the release image (repository variable UV_SYNC_EXTRAS, backend/docs/deployment.md).
-      UV_SYNC_EXTRAS: --extra postgres-orm --extra deepl --extra wiktionary
+      UV_SYNC_EXTRAS: --extra postgres-orm --extra deepl --extra wiktionary --extra lexicon
   image: lexikon-backend:prod
 
 services:

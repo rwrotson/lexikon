@@ -58,13 +58,38 @@ def test_lookup_returns_entry(api: TestClient, dictionary: FakeDictionary) -> No
         "lexemes": [
             {
                 "part_of_speech": "Noun",
-                "senses": [{"definition": "a building", "examples": ["Das Haus ist alt."]}],
+                "senses": [
+                    {
+                        "definition": "a building",
+                        "examples": ["Das Haus ist alt."],
+                        "labels": [],
+                        "synonyms": [],
+                        "antonyms": [],
+                        "translated_examples": [],
+                    }
+                ],
             }
         ],
         "source_url": None,
         "synonyms": [],
+        "antonyms": [],
+        "derived": [],
+        "collocations": [],
+        "pronunciations": [],
+        "etymology": None,
+        "grammar": None,
+        "examples": [],
+        "frequency": None,
+        "sources": [],
+        "monolingual_lexemes": [],
     }
     assert dictionary.requests == [("Haus", "de")]
+
+
+def test_lookup_passes_native_language(api: TestClient, dictionary: FakeDictionary) -> None:
+    api.post("/api/v1/dictionary/lookup", json={**LOOKUP, "native_language": "ru"})
+
+    assert dictionary.native_languages == ["ru"]
 
 
 def test_missing_entry_is_404_problem(api: TestClient, dictionary: FakeDictionary) -> None:

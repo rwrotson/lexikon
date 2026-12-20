@@ -206,7 +206,12 @@ class WiktionaryDictionaryProvider:
         synonyms = CombinedSynonyms(DatamuseSynonyms(datamuse), WiktionarySynonyms(client))
         return cls(client, synonyms, extra_clients=(datamuse,))
 
-    async def lookup(self, text: str, language: str) -> DictionaryEntry | None:
+    async def lookup(
+        self,
+        text: str,
+        language: str,
+        native_language: str | None = None,  # noqa: ARG002 - part of the provider port
+    ) -> DictionaryEntry | None:
         """Find the entry for a word or its lemma; raise `DictionaryUnavailableError` on failure."""
         found = await self._entry(text, language)
         if found is None:

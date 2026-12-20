@@ -1,0 +1,622 @@
+{
+ "data": [
+  {
+   "id": 7550704,
+   "text": "Haus!",
+   "lang": "deu",
+   "owner": "felix63",
+   "translations": [
+    {
+     "id": 1991390,
+     "text": "Я в домике!",
+     "lang": "rus",
+     "owner": "marafon"
+    }
+   ]
+  },
+  {
+   "id": 13434768,
+   "text": "Welches Haus?",
+   "lang": "deu",
+   "owner": "mhr",
+   "translations": [
+    {
+     "id": 13364884,
+     "text": "Какой дом?",
+     "lang": "rus",
+     "owner": "marafon"
+    }
+   ]
+  },
+  {
+   "id": 8243080,
+   "text": "Hau rein.",
+   "lang": "deu",
+   "owner": "MisterTrouser",
+   "translations": [
+    {
+     "id": 5335414,
+     "text": "Да пожалуйста.",
+     "lang": "rus",
+     "owner": "Wezel"
+    },
+    {
+     "id": 12247717,
+     "text": "Налегай!",
+     "lang": "rus",
+     "owner": "akeakamai"
+    }
+   ]
+  },
+  {
+   "id": 1745113,
+   "text": "Hau rein!",
+   "lang": "deu",
+   "owner": "al_ex_an_der",
+   "translations": [
+    {
+     "id": 2736765,
+     "text": "Дай пять!",
+     "lang": "rus",
+     "owner": "marafon"
+    },
+    {
+     "id": 4416394,
+     "text": "Дай краба!",
+     "lang": "rus",
+     "owner": "caponych"
+    }
+   ]
+  },
+  {
+   "id": 662285,
+   "text": "Hau ab!",
+   "lang": "deu",
+   "owner": "stefz",
+   "translations": [
+    {
+     "id": 390451,
+     "text": "Пошёл на хуй!",
+     "lang": "rus",
+     "owner": "Ooneykcall"
+    },
+    {
+     "id": 576521,
+     "text": "Убирайся!",
+     "lang": "rus",
+     "owner": "Tonari"
+    },
+    {
+     "id": 576522,
+     "text": "Уходи!",
+     "lang": "rus",
+     "owner": "Tonari"
+    },
+    {
+     "id": 646244,
+     "text": "Отойди!",
+     "lang": "rus",
+     "owner": "shanghainese"
+    },
+    {
+     "id": 809280,
+     "text": "Уходи.",
+     "lang": "rus",
+     "owner": "afyodor"
+    },
+    {
+     "id": 904230,
+     "text": "Уходи отсюда!",
+     "lang": "rus",
+     "owner": "FeuDRenais"
+    },
+    {
+     "id": 935945,
+     "text": "Пошла на хуй!",
+     "lang": "rus",
+     "owner": "Wadimiy"
+    },
+    {
+     "id": 1017315,
+     "text": "Пошёл вон!",
+     "lang": "rus",
+     "owner": "Aleksej"
+    },
+    {
+     "id": 1017316,
+     "text": "Пошла вон!",
+     "lang": "rus",
+     "owner": "Aleksej"
+    },
+    {
+     "id": 1017317,
+     "text": "Иди вон!",
+     "lang": "rus",
+     "owner": "Aleksej"
+    },
+    {
+     "id": 1103125,
+     "text": "Иди отсюда.",
+     "lang": "rus",
+     "owner": "shanghainese"
+    },
+    {
+     "id": 1518839,
+     "text": "Отвали!",
+     "lang": "rus",
+     "owner": "ABChessel"
+    },
+    {
+     "id": 1537874,
+     "text": "Проваливай!",
+     "lang": "rus",
+     "owner": "Biga"
+    },
+    {
+     "id": 1820554,
+     "text": "Исчезни!",
+     "lang": "rus",
+     "owner": "shanghainese"
+    },
+    {
+     "id": 1853903,
+     "text": "Катись отсюда.",
+     "lang": "rus",
+     "owner": "shanghainese"
+    },
+    {
+     "id": 1874008,
+     "text": "Исчезни.",
+     "lang": "rus",
+     "owner": "marafon"
+    },
+    {
+     "id": 1942005,
+     "text": "Уходи отсюда.",
+     "lang": "rus",
+     "owner": "valiar"
+    },
+    {
+     "id": 2597226,
+     "text": "Уходите!",
+     "lang": "rus",
+     "owner": "Olya"
+    },
+    {
+     "id": 2602134,
+     "text": "Пошел вон!",
+     "lang": "rus",
+     "owner": "sharptoothed"
+    },
+    {
+     "id": 2735053,
+     "text": "Вон.",
+     "lang": "rus",
+     "owner": "afyodor"
+    },
+    {
+     "id": 2936080,
+     "text": "Проваливай.",
+     "lang": "rus",
+     "owner": "Ooneykcall"
+    },
+    {
+     "id": 2936083,
+     "text": "Убирайся.",
+     "lang": "rus",
+     "owner": "Ooneykcall"
+    },
+    {
+     "id": 2937547,
+     "text": "Сдрисни.",
+     "lang": "rus",
+     "owner": "astyng"
+    },
+    {
+     "id": 3006019,
+     "text": "Вали отсюда.",
+     "lang": "rus",
+     "owner": "marafon"
+    },
+    {
+     "id": 3054176,
+     "text": "Уходите.",
+     "lang": "rus",
+     "owner": "marafon"
+    },
+    {
+     "id": 3895039,
+     "text": "Уматывай!",
+     "lang": "rus",
+     "owner": "marafon"
+    },
+    {
+     "id": 3895047,
+     "text": "Давай уматывай!",
+     "lang": "rus",
+     "owner": "marafon"
+    },
+    {
+     "id": 4408281,
+     "text": "Свали!",
+     "lang": "rus",
+     "owner": "lovermann"
+    },
+    {
+     "id": 5898152,
+     "text": "Уйди.",
+     "lang": "rus",
+     "owner": "marafon"
+    },
+    {
+     "id": 5898154,
+     "text": "Уйдите.",
+     "lang": "rus",
+     "owner": "marafon"
+    },
+    {
+     "id": 6614512,
+     "text": "А ну пошёл отсюда!",
+     "lang": "rus",
+     "owner": "marafon"
+    },
+    {
+     "id": 7008174,
+     "text": "Сгинь!",
+     "lang": "rus",
+     "owner": "marafon"
+    },
+    {
+     "id": 8192630,
+     "text": "А ну пошел отсюда!",
+     "lang": "rus",
+     "owner": "Ivanovb"
+    },
+    {
+     "id": 8192631,
+     "text": "Потеряйся!",
+     "lang": "rus",
+     "owner": "Ivanovb"
+    },
+    {
+     "id": 8192632,
+     "text": "Пошла прочь!",
+     "lang": "rus",
+     "owner": "Ivanovb"
+    },
+    {
+     "id": 8192633,
+     "text": "Пошёл прочь!",
+     "lang": "rus",
+     "owner": "Ivanovb"
+    },
+    {
+     "id": 8192634,
+     "text": "Гуляй, Вася!",
+     "lang": "rus",
+     "owner": "Ivanovb"
+    },
+    {
+     "id": 8192635,
+     "text": "Иди ты куда подальше!",
+     "lang": "rus",
+     "owner": "Ivanovb"
+    },
+    {
+     "id": 8192636,
+     "text": "Иди прочь!",
+     "lang": "rus",
+     "owner": "Ivanovb"
+    },
+    {
+     "id": 12305484,
+     "text": "Пошел отсюда!",
+     "lang": "rus",
+     "owner": "sharptoothed"
+    }
+   ]
+  },
+  {
+   "id": 13832353,
+   "text": "Verlass' mein Haus!",
+   "lang": "deu",
+   "owner": "scaui0",
+   "translations": [
+    {
+     "id": 13807752,
+     "text": "Уходите из моего дома!",
+     "lang": "rus",
+     "owner": "marafon"
+    },
+    {
+     "id": 13807764,
+     "text": "Уходи из моего дома!",
+     "lang": "rus",
+     "owner": "marafon"
+    }
+   ]
+  },
+  {
+   "id": 13564091,
+   "text": "Ich baue Häuser.",
+   "lang": "deu",
+   "owner": "maaster",
+   "translations": [
+    {
+     "id": 13564112,
+     "text": "Я строю дома.",
+     "lang": "rus",
+     "owner": "marafon"
+    }
+   ]
+  },
+  {
+   "id": 13564088,
+   "text": "Ich plane Häuser.",
+   "lang": "deu",
+   "owner": "maaster",
+   "translations": [
+    {
+     "id": 13564113,
+     "text": "Я проектирую дома.",
+     "lang": "rus",
+     "owner": "marafon"
+    }
+   ]
+  },
+  {
+   "id": 12293468,
+   "text": "Unser Haus brennt!",
+   "lang": "deu",
+   "owner": "Pfirsichbaeumchen",
+   "translations": [
+    {
+     "id": 12292388,
+     "text": "Наш дом горит.",
+     "lang": "rus",
+     "owner": "marafon"
+    },
+    {
+     "id": 12292389,
+     "text": "У нас дом горит.",
+     "lang": "rus",
+     "owner": "marafon"
+    }
+   ]
+  },
+  {
+   "id": 11488866,
+   "text": "Komm nach Haus!",
+   "lang": "deu",
+   "owner": "Adelpa",
+   "translations": [
+    {
+     "id": 4214624,
+     "text": "Приходи домой.",
+     "lang": "rus",
+     "owner": "marafon"
+    }
+   ]
+  },
+  {
+   "id": 8621182,
+   "text": "Bleibt zu Hause.",
+   "lang": "deu",
+   "owner": "maaster",
+   "translations": [
+    {
+     "id": 1942638,
+     "text": "Останься дома.",
+     "lang": "rus",
+     "owner": "Balamax"
+    },
+    {
+     "id": 1942642,
+     "text": "Оставайтесь дома.",
+     "lang": "rus",
+     "owner": "Balamax"
+    },
+    {
+     "id": 3299308,
+     "text": "Оставайся дома.",
+     "lang": "rus",
+     "owner": "marafon"
+    },
+    {
+     "id": 3299341,
+     "text": "Останьтесь дома.",
+     "lang": "rus",
+     "owner": "marafon"
+    },
+    {
+     "id": 5882118,
+     "text": "Побудь дома.",
+     "lang": "rus",
+     "owner": "marafon"
+    },
+    {
+     "id": 5882119,
+     "text": "Побудьте дома.",
+     "lang": "rus",
+     "owner": "marafon"
+    },
+    {
+     "id": 8621190,
+     "text": "Сиди дома.",
+     "lang": "rus",
+     "owner": "marafon"
+    },
+    {
+     "id": 8621191,
+     "text": "Сидите дома.",
+     "lang": "rus",
+     "owner": "marafon"
+    }
+   ]
+  },
+  {
+   "id": 7720864,
+   "text": "Durchsucht das Haus!",
+   "lang": "deu",
+   "owner": "manese",
+   "translations": [
+    {
+     "id": 4250039,
+     "text": "Обыщите дом.",
+     "lang": "rus",
+     "owner": "marafon"
+    },
+    {
+     "id": 10168301,
+     "text": "Обыщите дом!",
+     "lang": "rus",
+     "owner": "Selena777"
+    }
+   ]
+  },
+  {
+   "id": 7456505,
+   "text": "Verlasst unser Haus!",
+   "lang": "deu",
+   "owner": "Yorwba",
+   "translations": [
+    {
+     "id": 2517870,
+     "text": "Покинь наш дом.",
+     "lang": "rus",
+     "owner": "paul_lingvo"
+    },
+    {
+     "id": 2517871,
+     "text": "Покиньте наш дом.",
+     "lang": "rus",
+     "owner": "paul_lingvo"
+    },
+    {
+     "id": 3755705,
+     "text": "Уходи из нашего дома!",
+     "lang": "rus",
+     "owner": "marafon"
+    },
+    {
+     "id": 3755706,
+     "text": "Уходите из нашего дома!",
+     "lang": "rus",
+     "owner": "marafon"
+    },
+    {
+     "id": 10168299,
+     "text": "Покиньте наш дом!",
+     "lang": "rus",
+     "owner": "Selena777"
+    }
+   ]
+  },
+  {
+   "id": 7456502,
+   "text": "Verlass unser Haus!",
+   "lang": "deu",
+   "owner": "Yorwba",
+   "translations": [
+    {
+     "id": 2517870,
+     "text": "Покинь наш дом.",
+     "lang": "rus",
+     "owner": "paul_lingvo"
+    },
+    {
+     "id": 2517871,
+     "text": "Покиньте наш дом.",
+     "lang": "rus",
+     "owner": "paul_lingvo"
+    },
+    {
+     "id": 3755705,
+     "text": "Уходи из нашего дома!",
+     "lang": "rus",
+     "owner": "marafon"
+    },
+    {
+     "id": 3755706,
+     "text": "Уходите из нашего дома!",
+     "lang": "rus",
+     "owner": "marafon"
+    },
+    {
+     "id": 10168296,
+     "text": "Покинь наш дом!",
+     "lang": "rus",
+     "owner": "Selena777"
+    }
+   ]
+  },
+  {
+   "id": 7010510,
+   "text": "Verlass mein Haus!",
+   "lang": "deu",
+   "owner": "EzRhil",
+   "translations": [
+    {
+     "id": 2036025,
+     "text": "Выметайся из моего дома!",
+     "lang": "rus",
+     "owner": "marafon"
+    },
+    {
+     "id": 2982161,
+     "text": "Убирайся из моего дома.",
+     "lang": "rus",
+     "owner": "Lenin_1917"
+    },
+    {
+     "id": 3043381,
+     "text": "Вон из моего дома!",
+     "lang": "rus",
+     "owner": "marafon"
+    },
+    {
+     "id": 3043382,
+     "text": "Убирайтесь из моего дома!",
+     "lang": "rus",
+     "owner": "marafon"
+    },
+    {
+     "id": 3043383,
+     "text": "Прочь из моего дома!",
+     "lang": "rus",
+     "owner": "marafon"
+    },
+    {
+     "id": 5103654,
+     "text": "Убирайтесь из моего дома.",
+     "lang": "rus",
+     "owner": "marafon"
+    },
+    {
+     "id": 5772282,
+     "text": "Уходи из моего дома.",
+     "lang": "rus",
+     "owner": "marafon"
+    },
+    {
+     "id": 5772283,
+     "text": "Уходите из моего дома.",
+     "lang": "rus",
+     "owner": "marafon"
+    },
+    {
+     "id": 9728426,
+     "text": "Выметайтесь из моего дома!",
+     "lang": "rus",
+     "owner": "ZegPhig"
+    },
+    {
+     "id": 10168298,
+     "text": "Покинь мой дом!",
+     "lang": "rus",
+     "owner": "Selena777"
+    }
+   ]
+  }
+ ]
+}

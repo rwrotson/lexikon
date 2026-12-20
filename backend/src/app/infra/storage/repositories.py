@@ -26,7 +26,7 @@ from app.services.accounts import (
     UserAlreadyExistsError,
     WebSession,
 )
-from app.services.dictionary import DictionaryEntry, Lexeme, Sense
+from app.services.dictionary import DictionaryEntry, entry_from_data
 from app.services.errors import UnavailableError
 from app.services.reviews import QueueCounts, Review
 from app.services.words import (
@@ -84,26 +84,8 @@ def entry_to_json(entry: DictionaryEntry | None) -> dict[str, Any] | None:
 
 
 def entry_from_json(data: dict[str, Any] | None) -> DictionaryEntry | None:
-    """Read a dictionary entry stored by `entry_to_json`."""
-    if data is None:
-        return None
-    lexemes = tuple(
-        Lexeme(
-            lexeme["part_of_speech"],
-            tuple(
-                Sense(sense["definition"], tuple(sense["examples"])) for sense in lexeme["senses"]
-            ),
-        )
-        for lexeme in data["lexemes"]
-    )
-    return DictionaryEntry(
-        headword=data["headword"],
-        lexemes=lexemes,
-        lemma=data.get("lemma"),
-        form_of=data.get("form_of"),
-        source_url=data.get("source_url"),
-        synonyms=tuple(data.get("synonyms", ())),
-    )
+    """Read a dictionary entry stored by `entry_to_json`; fields added later default to empty."""
+    return entry_from_data(data) if data is not None else None
 
 
 def to_word(row: WordRow) -> Word:

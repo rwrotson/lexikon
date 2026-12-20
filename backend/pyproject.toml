@@ -53,6 +53,10 @@ deepl = [
 wiktionary = [
     "httpx2>=2.13.1",
 ]
+lexicon = [
+    "httpx2>=2.13.1",
+    "wordfreq>=3.1.1",
+]
 
 [dependency-groups]
 dev = [

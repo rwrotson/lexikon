@@ -1,11 +1,14 @@
 from app.config.settings import (
     ClickHouseSettings,
     DeepLSettings,
+    FrequencySettings,
+    KaikkiSettings,
     MongoDBSettings,
     PostgresOrmSettings,
     PostgresRawSettings,
     RedisSettings,
     Settings,
+    TatoebaSettings,
     WiktionarySettings,
     load_settings,
 )
@@ -13,11 +16,14 @@ from app.config.settings import (
 __all__ = [
     "ClickHouseSettings",
     "DeepLSettings",
+    "FrequencySettings",
+    "KaikkiSettings",
     "MongoDBSettings",
     "PostgresOrmSettings",
     "PostgresRawSettings",
     "RedisSettings",
     "Settings",
+    "TatoebaSettings",
     "WiktionarySettings",
     "load_settings",
 ]

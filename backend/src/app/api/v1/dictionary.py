@@ -20,10 +20,13 @@ class LookUpWord(BaseModel):
 
     text: str = Field(min_length=1, max_length=200)
     language: LanguageCode
+    native_language: LanguageCode | None = Field(
+        default=None, description="Language of the example translations; none without it"
+    )
 
 
 @router.post("/lookup")
 async def lookup(payload: LookUpWord, dictionary: Dictionary) -> DictionaryEntry:
     """Return a dictionary entry; 404 when the dictionary has none, 502 when it fails."""
-    entry = await look_up_word(payload.text, payload.language, dictionary)
+    entry = await look_up_word(payload.text, payload.language, dictionary, payload.native_language)
     return DictionaryEntry.from_entry(entry)

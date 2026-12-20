@@ -20,7 +20,7 @@ The SPA and the API must share one origin: the backend rejects cookie-authentica
    cd web && docker compose -f compose.yml -f compose.proxy.yml up -d
    ```
 
-   Set `PROXY_NETWORK` if the network has another name. In `backend/.env`, set `APP_ALLOWED_HOSTS=["<domain>"]`. `APP_SESSION_COOKIE_SECURE` defaults to `true` in production. The backend image needs the extras `--extra postgres-orm --extra deepl --extra wiktionary` (repository variable `UV_SYNC_EXTRAS`, see `backend/docs/deployment.md`).
+   Set `PROXY_NETWORK` if the network has another name. In `backend/.env`, set `APP_ALLOWED_HOSTS=["<domain>"]`. `APP_SESSION_COOKIE_SECURE` defaults to `true` in production. The backend image needs the extras `--extra postgres-orm --extra deepl --extra wiktionary --extra lexicon` (repository variable `UV_SYNC_EXTRAS`, see `backend/docs/deployment.md`).
 3. In the nginx container (official `nginx` image), joined to the `proxy` network:
    - mount `lexikon.conf.template` into `/etc/nginx/templates/`, and `lexikon-locations.conf` as `/etc/nginx/snippets/lexikon-locations.conf`;
    - set `LEXIKON_DOMAIN=<domain>`; the image's entrypoint substitutes only defined variables, so nginx's own `$host` and similar stay intact;

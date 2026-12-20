@@ -65,7 +65,13 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                 proxy_url = proxy.get_secret_value() if proxy is not None else None
                 translator = create_translator(config.deepl, proxy_url=proxy_url)
                 cleanup.push_async_callback(translator.close)
-                dictionary = create_dictionary(config.wiktionary, proxy_url=proxy_url)
+                dictionary = create_dictionary(
+                    config.wiktionary,
+                    kaikki=config.kaikki,
+                    tatoeba=config.tatoeba,
+                    frequency=config.frequency,
+                    proxy_url=proxy_url,
+                )
                 cleanup.push_async_callback(dictionary.close)
                 structlog.get_logger().info("application_started", environment=config.environment)
                 yield {
