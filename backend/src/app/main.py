@@ -25,6 +25,7 @@ from app.infra.dictionary.factory import create_dictionary
 from app.infra.security.passwords import Argon2PasswordHasher
 from app.infra.security.tokens import create_token_signer
 from app.infra.storage.base import StorageManager
+from app.infra.storage.migrations import migrate_on_startup
 from app.infra.translation.factory import create_translator
 
 DISTRIBUTION = "lexikon-backend"
@@ -53,15 +54,18 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             async with AsyncExitStack() as cleanup:
                 if tracer_provider is not None:
                     cleanup.callback(tracer_provider.shutdown)
+                await migrate_on_startup(config.postgres_orm)
                 storage = StorageManager(
                     readiness_timeout=config.readiness_timeout,
                     readiness_cache_ttl=config.readiness_cache_ttl,
                 )
                 await storage.open(config)
                 cleanup.push_async_callback(storage.close)
-                translator = create_translator(config.deepl)
+                proxy = config.external_api_proxy_url
+                proxy_url = proxy.get_secret_value() if proxy is not None else None
+                translator = create_translator(config.deepl, proxy_url=proxy_url)
                 cleanup.push_async_callback(translator.close)
-                dictionary = create_dictionary(config.wiktionary)
+                dictionary = create_dictionary(config.wiktionary, proxy_url=proxy_url)
                 cleanup.push_async_callback(dictionary.close)
                 structlog.get_logger().info("application_started", environment=config.environment)
                 yield {

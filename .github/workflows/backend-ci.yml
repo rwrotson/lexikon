@@ -1,18 +1,20 @@
-name: CI
+name: Backend CI
 
 on:
   push:
-    branches: [main, dev]
+    branches: [dev]
+    paths: [backend/**, .github/**]
   pull_request:
     branches: [main, dev]
+    paths: [backend/**, .github/**]
   workflow_call:
 
 permissions:
   contents: read
 
-concurrency:
-  group: ci-${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+defaults:
+  run:
+    working-directory: backend
 
 jobs:
   quality:
@@ -22,6 +24,7 @@ jobs:
       - uses: astral-sh/setup-uv@c18668ad3cf93ea998bef934396af7bb5c839dc7 # v10.2.0
         with:
           enable-cache: true
+          working-directory: backend
       - run: uv sync --locked --all-extras --all-groups
       - run: uv run --no-sync poe fmt-check
       - run: uv run --no-sync poe lint
@@ -35,6 +38,7 @@ jobs:
       - uses: astral-sh/setup-uv@c18668ad3cf93ea998bef934396af7bb5c839dc7 # v10.2.0
         with:
           enable-cache: true
+          working-directory: backend
       - run: uv sync --locked --all-extras --all-groups
       - run: uv run --no-sync poe test
 
@@ -47,7 +51,7 @@ jobs:
       - run: uv venv
       - run: >-
           uv pip install --resolution lowest-direct --group dev
-          -e ".[postgres-raw,postgres-orm,clickhouse,mongodb,redis]"
+          -e ".[postgres-raw,postgres-orm,clickhouse,mongodb,redis,deepl,wiktionary]"
       - run: .venv/bin/pytest --no-cov -W default::DeprecationWarning
 
   integration:
@@ -73,6 +77,7 @@ jobs:
       - uses: astral-sh/setup-uv@c18668ad3cf93ea998bef934396af7bb5c839dc7 # v10.2.0
         with:
           enable-cache: true
+          working-directory: backend
       - run: uv sync --locked --all-extras --all-groups
       - name: Apply migrations and compare them with the models
         run: |
@@ -87,6 +92,7 @@ jobs:
       - uses: astral-sh/setup-uv@c18668ad3cf93ea998bef934396af7bb5c839dc7 # v10.2.0
         with:
           enable-cache: true
+          working-directory: backend
       - run: uv sync --locked --all-extras --all-groups
       - run: uv build
       - run: uv run --no-sync properdocs build --strict
@@ -99,12 +105,13 @@ jobs:
       - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
       - uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
-          context: .
+          context: ./backend
           target: production
+          build-args: UV_SYNC_EXTRAS=--extra postgres-orm --extra deepl --extra wiktionary
           load: true
           tags: lexikon-backend:ci
-          cache-from: type=gha
-          cache-to: type=gha,mode=max
+          cache-from: type=gha,scope=backend
+          cache-to: type=gha,mode=max,scope=backend
       - uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
         with:
           image-ref: lexikon-backend:ci

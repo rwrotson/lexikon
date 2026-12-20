@@ -21,6 +21,11 @@ class PostgresOrmSettings(BaseModel):
     """SQLAlchemy async engine used by the ORM adapters and Alembic."""
 
     dsn: SecretStr = Field(description="SQLAlchemy URL, for example postgresql+psycopg://...")
+    migration_dsn: SecretStr | None = Field(
+        default=None,
+        min_length=1,
+        description="Separate SQLAlchemy URL for Alembic; enables migrations at startup",
+    )
     pool_size: int = Field(default=5, ge=1, description="Persistent connections in the pool")
     max_overflow: int = Field(default=10, ge=0, description="Extra connections above pool_size")
     pool_timeout: float = Field(default=10.0, gt=0, description="Seconds to wait for a pooled one")
@@ -131,6 +136,11 @@ class Settings(BaseSettings):
     )
     otlp_endpoint: str | None = Field(
         default=None, description="OTLP/HTTP traces endpoint; tracing is off when unset"
+    )
+    external_api_proxy_url: SecretStr | None = Field(
+        default=None,
+        min_length=1,
+        description="Forward proxy URL for DeepL, Wiktionary and Datamuse",
     )
     readiness_timeout: float = Field(
         default=2.0, gt=0, description="Seconds allowed for each storage readiness probe"

@@ -1,18 +1,20 @@
-name: CI
+name: Web CI
 
 on:
   push:
-    branches: [main, dev]
+    branches: [dev]
+    paths: [web/**, .github/**]
   pull_request:
     branches: [main, dev]
+    paths: [web/**, .github/**]
   workflow_call:
 
 permissions:
   contents: read
 
-concurrency:
-  group: ci-${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+defaults:
+  run:
+    working-directory: web
 
 jobs:
   quality:
@@ -20,7 +22,7 @@ jobs:
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: ./.github/actions/setup
+      - uses: ./.github/actions/web-setup
       - run: pnpm fmt:check
       - run: pnpm typecheck
       - run: pnpm lint
@@ -34,13 +36,13 @@ jobs:
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: ./.github/actions/setup
+      - uses: ./.github/actions/web-setup
       - run: pnpm test
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:
           name: coverage
-          path: coverage/
+          path: web/coverage/
           retention-days: 7
 
   e2e:
@@ -48,7 +50,7 @@ jobs:
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: ./.github/actions/setup
+      - uses: ./.github/actions/web-setup
       - id: playwright
         run: echo "version=$(pnpm exec playwright --version | cut -d ' ' -f 2)" >> "$GITHUB_OUTPUT"
       - id: browsers
@@ -66,7 +68,7 @@ jobs:
         if: failure()
         with:
           name: playwright-report
-          path: playwright-report/
+          path: web/playwright-report/
           retention-days: 7
 
   # Every `pnpm gen` template must produce code that passes the checks.
@@ -75,7 +77,7 @@ jobs:
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: ./.github/actions/setup
+      - uses: ./.github/actions/web-setup
       - name: Generate one slice per layer and a shared UI component
         run: |
           pnpm gen slice entities sample-item
@@ -97,7 +99,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - run: rm pnpm-lock.yaml
-      - uses: ./.github/actions/setup
+      - uses: ./.github/actions/web-setup
         with:
           install-args: --resolution-mode=lowest-direct
       - run: pnpm typecheck
@@ -108,7 +110,7 @@ jobs:
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: ./.github/actions/setup
+      - uses: ./.github/actions/web-setup
       # `quality` already type-checks; `pnpm build` would repeat it.
       - run: pnpm exec vite build
       - run: pnpm docs:build
@@ -116,8 +118,8 @@ jobs:
       - uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
         with:
           scan-type: fs
-          scan-ref: .
-          skip-dirs: node_modules
+          scan-ref: web
+          skip-dirs: web/node_modules
           exit-code: '1'
           severity: CRITICAL,HIGH
           ignore-unfixed: true
@@ -130,12 +132,12 @@ jobs:
       - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
       - uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
-          context: .
+          context: ./web
           target: production
           load: true
           tags: lexikon-web:ci
-          cache-from: type=gha
-          cache-to: type=gha,mode=max
+          cache-from: type=gha,scope=web
+          cache-to: type=gha,mode=max,scope=web
       - name: Reject an invalid API origin
         run: |
           if docker run --rm -e APP_API_BASE_URL='https://x; script-src *' lexikon-web:ci; then
@@ -165,7 +167,7 @@ jobs:
           # API requests must not fall back to index.html.
           test "$(curl -sS -o /dev/null -w '%{http_code} %{content_type}' http://localhost:8080/api/v1/words)" = \
             '404 application/problem+json'
-      - uses: ./.github/actions/setup
+      - uses: ./.github/actions/web-setup
       - id: playwright
         run: echo "version=$(pnpm exec playwright --version | cut -d ' ' -f 2)" >> "$GITHUB_OUTPUT"
       - id: browsers
@@ -187,7 +189,7 @@ jobs:
         if: failure()
         with:
           name: playwright-report-image
-          path: playwright-report/
+          path: web/playwright-report/
           retention-days: 7
       - uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
         with:

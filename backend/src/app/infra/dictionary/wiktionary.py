@@ -194,11 +194,15 @@ class WiktionaryDictionaryProvider:
         self._extra_clients = extra_clients
 
     @classmethod
-    def from_settings(cls, settings: WiktionarySettings) -> WiktionaryDictionaryProvider:
+    def from_settings(
+        cls, settings: WiktionarySettings, *, proxy_url: str | None = None
+    ) -> WiktionaryDictionaryProvider:
         """Create a provider with its own connection pool."""
         headers = {"User-Agent": settings.user_agent}
-        client = create_client(settings.base_url, headers, settings.timeout, follow_redirects=True)
-        datamuse = create_client(DATAMUSE_URL, headers, settings.timeout)
+        client = create_client(
+            settings.base_url, headers, settings.timeout, follow_redirects=True, proxy_url=proxy_url
+        )
+        datamuse = create_client(DATAMUSE_URL, headers, settings.timeout, proxy_url=proxy_url)
         synonyms = CombinedSynonyms(DatamuseSynonyms(datamuse), WiktionarySynonyms(client))
         return cls(client, synonyms, extra_clients=(datamuse,))
 

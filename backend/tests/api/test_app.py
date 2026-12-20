@@ -1,18 +1,61 @@
-from unittest.mock import AsyncMock, MagicMock
+from unittest.mock import AsyncMock, MagicMock, Mock
 from uuid import uuid4
 
+import httpx2
 import pytest
+from alembic import command
+from alembic.config import Config
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
+from pydantic import SecretStr
 
 from app import main
-from app.config import Settings
+from app.config import DeepLSettings, PostgresOrmSettings, Settings, WiktionarySettings
 from app.infra.storage.base import StorageManager
 from app.main import create_app
 
 
 def test_live(client: TestClient) -> None:
     assert client.get("/live").json() == {"status": "ok"}
+
+
+def test_startup_migrates_with_its_own_dsn(
+    settings: Settings, fake_backends: AsyncMock, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    migration_dsn = "postgresql+psycopg://migrator@localhost/lexikon"
+    settings.postgres_orm = PostgresOrmSettings(
+        dsn=SecretStr("postgresql+psycopg://runtime@localhost/lexikon"),
+        migration_dsn=SecretStr(migration_dsn),
+    )
+    migration = Mock()
+    monkeypatch.setattr(command, "upgrade", migration)
+
+    with TestClient(create_app(settings), base_url="http://localhost") as client:
+        assert client.get("/live").status_code == 200
+
+    migration.assert_called_once()
+    config, target = migration.call_args.args
+    assert isinstance(config, Config)
+    assert config.attributes["migration_dsn"] == migration_dsn
+    assert target == "head"
+    fake_backends.assert_awaited_once_with(settings.postgres_orm)
+
+
+def test_external_clients_use_explicit_proxy(
+    settings: Settings, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    proxy = "http://forward-proxy.test:3128"
+    settings.external_api_proxy_url = SecretStr(proxy)
+    settings.deepl = DeepLSettings(api_key=SecretStr("test-key"))
+    settings.wiktionary = WiktionarySettings(user_agent="Lexikon")
+    transport = Mock(wraps=httpx2.AsyncHTTPTransport)
+    monkeypatch.setattr(httpx2, "AsyncHTTPTransport", transport)
+    monkeypatch.setenv("NO_PROXY", "*")
+
+    with TestClient(create_app(settings), base_url="http://localhost") as client:
+        assert client.get("/live").status_code == 200
+
+    assert [call.kwargs["proxy"] for call in transport.call_args_list] == [proxy] * 3
 
 
 def test_ready_without_backends(client: TestClient) -> None:

@@ -13,7 +13,9 @@ class ClosableDictionaryProvider(DictionaryProvider, Protocol):
         ...
 
 
-def create_dictionary(settings: WiktionarySettings | None) -> ClosableDictionaryProvider:
+def create_dictionary(
+    settings: WiktionarySettings | None, *, proxy_url: str | None = None
+) -> ClosableDictionaryProvider:
     """Use Wiktionary when configured, otherwise the local stub."""
     if settings is None:
         return StubDictionaryProvider()
@@ -24,4 +26,4 @@ def create_dictionary(settings: WiktionarySettings | None) -> ClosableDictionary
         if exc.name != "httpx2":
             raise
         raise RuntimeError("Install the 'wiktionary' extra to configure Wiktionary") from exc
-    return WiktionaryDictionaryProvider.from_settings(settings)
+    return WiktionaryDictionaryProvider.from_settings(settings, proxy_url=proxy_url)

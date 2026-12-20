@@ -36,7 +36,7 @@ Requests that reach nginx under `/api/` get a `404` problem response instead of 
 `compose.yml` runs the image from `IMAGE_REF` on `127.0.0.1:${WEB_PORT:-8080}`, with a read-only filesystem and log rotation. Put a reverse proxy in front for TLS.
 
 ```bash
-IMAGE_REF=ghcr.io/<owner>/<repo>:1.2.3 docker compose up -d
+IMAGE_REF=ghcr.io/rwrotson/lexikon-web:<commit-sha> docker compose up -d
 ```
 
 `compose.dev.yml` runs the dev server in a container with `src/` mounted, on the MSW mocks. For the whole stack (PostgreSQL, migrations, the backend, this app, and nginx), use the repository root's `compose.yml`:
@@ -48,10 +48,4 @@ docker compose --profile dev up --build                       # repository root:
 
 ## Releases
 
-Pushing a `v*` tag runs `.github/workflows/release.yml`:
-
-1. The full CI workflow.
-2. A Trivy scan of the production image (CRITICAL/HIGH fail the release), then a multi-arch (amd64/arm64) image pushed to GHCR, tagged with the version, `major.minor`, and the commit SHA.
-3. The documentation site deployed to GitHub Pages.
-
-Pages must use **GitHub Actions** as its source, and the `github-pages` environment must allow `v*` tags. Updating the server is a manual step.
+Pushing to `main` runs the repository's `deploy.yml` workflow. It runs both CI suites, including the web image smoke test and Trivy scan, then publishes `ghcr.io/rwrotson/lexikon-web` and `ghcr.io/rwrotson/lexikon-backend` for `linux/amd64` with the same full commit SHA tag. The workflow signs both digests with Cosign and verifies both signatures before promotion to `latest`.

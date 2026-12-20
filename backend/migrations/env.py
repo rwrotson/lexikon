@@ -2,7 +2,7 @@ import asyncio
 from logging.config import fileConfig
 
 from alembic import context
-from sqlalchemy import pool
+from sqlalchemy import pool, text
 from sqlalchemy.engine import Connection
 from sqlalchemy.ext.asyncio import async_engine_from_config
 
@@ -11,7 +11,8 @@ from app.infra.storage.models import Base
 from app.infra.storage.tables import UserRow  # noqa: F401 - registers every table
 
 config = context.config
-if config.config_file_name is not None:
+migration_dsn: str | None = config.attributes.get("migration_dsn")
+if config.config_file_name is not None and migration_dsn is None:
     fileConfig(config.config_file_name)
 
 target_metadata = Base.metadata
@@ -19,10 +20,12 @@ target_metadata = Base.metadata
 
 def get_url() -> str:
     """Return the configured async PostgreSQL DSN."""
+    if migration_dsn is not None:
+        return migration_dsn
     orm = load_settings().postgres_orm
     if orm is None:
         raise RuntimeError("APP_POSTGRES_ORM__DSN is required for Alembic")
-    return orm.dsn.get_secret_value()
+    return (orm.migration_dsn or orm.dsn).get_secret_value()
 
 
 def run_migrations_offline() -> None:
@@ -44,9 +47,13 @@ async def run_migrations_online() -> None:
     configuration = config.get_section(config.config_ini_section, {})
     configuration["sqlalchemy.url"] = get_url()
     engine = async_engine_from_config(configuration, prefix="sqlalchemy.", poolclass=pool.NullPool)
-    async with engine.connect() as connection:
-        await connection.run_sync(do_run_migrations)
-    await engine.dispose()
+    try:
+        async with engine.begin() as connection:
+            # Keep version checks and schema changes under the same database transaction lock.
+            await connection.execute(text("SELECT pg_advisory_xact_lock(897713263540700247)"))
+            await connection.run_sync(do_run_migrations)
+    finally:
+        await engine.dispose()
 
 
 if context.is_offline_mode():

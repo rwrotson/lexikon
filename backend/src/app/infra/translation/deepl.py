@@ -44,11 +44,16 @@ class DeepLTranslationProvider:
         self._client = client
 
     @classmethod
-    def from_settings(cls, settings: DeepLSettings) -> DeepLTranslationProvider:
+    def from_settings(
+        cls, settings: DeepLSettings, *, proxy_url: str | None = None
+    ) -> DeepLTranslationProvider:
         """Create a provider with its own connection pool."""
         key = settings.api_key.get_secret_value()
         client = create_client(
-            api_url(settings), {"Authorization": f"DeepL-Auth-Key {key}"}, settings.timeout
+            api_url(settings),
+            {"Authorization": f"DeepL-Auth-Key {key}"},
+            settings.timeout,
+            proxy_url=proxy_url,
         )
         return cls(client)
 

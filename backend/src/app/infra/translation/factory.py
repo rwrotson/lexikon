@@ -13,7 +13,9 @@ class ClosableTranslationProvider(TranslationProvider, Protocol):
         ...
 
 
-def create_translator(settings: DeepLSettings | None) -> ClosableTranslationProvider:
+def create_translator(
+    settings: DeepLSettings | None, *, proxy_url: str | None = None
+) -> ClosableTranslationProvider:
     """Use DeepL when configured, otherwise the local stub."""
     if settings is None:
         return StubTranslationProvider()
@@ -24,4 +26,4 @@ def create_translator(settings: DeepLSettings | None) -> ClosableTranslationProv
         if exc.name != "httpx2":
             raise
         raise RuntimeError("Install the 'deepl' extra to configure DeepL") from exc
-    return DeepLTranslationProvider.from_settings(settings)
+    return DeepLTranslationProvider.from_settings(settings, proxy_url=proxy_url)

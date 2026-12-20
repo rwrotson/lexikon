@@ -48,18 +48,20 @@ docker compose -f compose.yml -f compose.dev.yml up --build
 docker compose -f compose.yml -f compose.dev.yml --profile postgres up --build
 ```
 
-For a VPS, set `IMAGE_REF=ghcr.io/OWNER/REPO:0.1.0` and the production settings in `.env`, then run `docker compose pull && docker compose up -d`. Set the repository variable `UV_SYNC_EXTRAS` before tagging if the release image needs storage extras. The service binds to `127.0.0.1:8000` on the host. Put your reverse proxy in front of that address and **block `/metrics`** from public access. See the [deployment guide](docs/deployment.md).
+The main-branch deployment workflow signs and publishes `ghcr.io/rwrotson/lexikon-backend` with the PostgreSQL ORM, DeepL, and Wiktionary extras. For manual Compose deployments, set `IMAGE_REF` to a published commit SHA tag and add the production settings to `.env`. The service binds to `127.0.0.1:8000` on the host. Put your reverse proxy in front of that address and **block `/metrics`** from public access. See the [deployment guide](docs/deployment.md).
 
 ## Configuration
 
 `app.config.Settings` defines defaults in code and reads `APP_*` environment variables and `.env`. Storage settings are nested with `__`, for example `APP_POSTGRES_ORM__DSN`; a backend is enabled when its DSN (or ClickHouse host) is set. Secrets are `SecretStr` values and are masked in logs and reprs. CORS defaults to no browser origins and trusted hosts default to localhost; add your external hostname to `APP_ALLOWED_HOSTS`. OpenAPI docs are disabled when `APP_ENVIRONMENT=production` unless `APP_DOCS_ENABLED=true`. See [.env.example](.env.example) and the generated configuration page in the documentation site.
+
+Set `APP_POSTGRES_ORM__MIGRATION_DSN` to apply Alembic migrations during startup through a separate role. The service uses `APP_POSTGRES_ORM__DSN` for its queries and readiness checks. Set `APP_EXTERNAL_API_PROXY_URL` to route DeepL, Wiktionary, and Datamuse requests through an HTTP forward proxy. Provider requests fail through their normal error handling if the configured proxy is unavailable.
 
 ## Use as a template
 
 1. Select **Use this template** on GitHub and clone your new repository.
 2. Change the distribution name in `pyproject.toml` and `DISTRIBUTION` in `src/app/main.py`, the project title in README and `properdocs.yml`, `APP_NAME`, and the GitHub URLs. Rename the `app` package only if your project needs a unique import name, and then update `module-name`, imports, import-linter, coverage, MyPy, and documentation generation together.
 3. Choose storage extras, add your own API routers and models, and configure secrets in `.env` or your deployment secret store. Keep `.env` untracked.
-4. Configure GitHub Pages to use GitHub Actions. A `v*` tag runs CI, then publishes the docs and a GHCR image. The VPS pull and Compose restart are manual.
+4. Update the image names and deployment workflow for your repository.
 
 ## Project layout
 
