@@ -1,3 +1,4 @@
+from typing import Any
 from uuid import uuid4
 
 import pytest
@@ -36,7 +37,7 @@ def test_words_persist_across_requests(postgres_dsn: str, token: str) -> None:
     settings = Settings(
         environment="test", postgres_orm=PostgresOrmSettings(dsn=SecretStr(postgres_dsn))
     )
-    entry = {
+    entry: dict[str, Any] = {
         "headword": "Gemütlichkeit",
         "lemma": None,
         "form_of": None,
@@ -46,7 +47,24 @@ def test_words_persist_across_requests(postgres_dsn: str, token: str) -> None:
         "source_url": "https://en.wiktionary.org/wiki/Gem%C3%BCtlichkeit#German",
         "synonyms": ["Behaglichkeit"],
     }
-    word = {"text": "Gemütlichkeit", "language": "de", "translation": "уют", "entry": entry}
+    entry = {
+        **entry,
+        "etymology": "From gemütlich.",
+        "pronunciations": [{"ipa": "[gemytlikait]", "region": None, "audio_url": None}],
+        "grammar": {
+            "gender": "feminine",
+            "forms": [{"form": "Gemütlichkeiten", "tags": ["plural"]}],
+        },
+    }
+    word = {
+        "text": "Gemütlichkeit",
+        "language": "de",
+        "translation": "уют",
+        "entry": entry,
+        "notes": "cosy",
+        "tags": ["b2"],
+        "own_examples": ["Das ist Gemütlichkeit."],
+    }
     with TestClient(
         create_app(settings),
         base_url="http://localhost",
@@ -55,14 +73,28 @@ def test_words_persist_across_requests(postgres_dsn: str, token: str) -> None:
         assert client.get("/ready").json()["dependencies"] == {"postgres_orm": "ok"}
         created = client.post("/api/v1/words", json=word)
         assert created.status_code == 201
-        assert created.json()["entry"] == entry
+        body = created.json()
+        assert {key: body["entry"][key] for key in ("etymology", "grammar", "synonyms")} == {
+            key: entry[key] for key in ("etymology", "grammar", "synonyms")
+        }
+        assert body["entry"]["lexemes"][0]["senses"][0]["labels"] == []
+        assert (body["notes"], body["tags"], body["own_examples"], body["entry_edited"]) == (
+            "cosy",
+            ["b2"],
+            ["Das ist Gemütlichkeit."],
+            False,
+        )
+        edited = client.patch(f"/api/v1/words/{body['id']}", json={"tags": ["b2", "x"]})
+        assert edited.json()["tags"] == ["b2", "x"]
+        assert client.get(f"/api/v1/words/{body['id']}").json() == edited.json()
+        created = edited
         assert (
             client.post("/api/v1/words", json={**word, "text": "gemütlichkeit"}).status_code == 409
         )
 
         listed = client.get("/api/v1/words")
         assert listed.status_code == 200
-        assert listed.json() == [created.json()]
+        assert listed.json() == [edited.json()]
         assert (
             client.get("/api/v1/words", headers={"Authorization": "Bearer lx_no"}).status_code
             == 401

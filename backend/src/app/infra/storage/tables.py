@@ -3,6 +3,8 @@ from typing import Any
 from uuid import UUID
 
 from sqlalchemy import (
+    ARRAY,
+    Boolean,
     DateTime,
     Float,
     ForeignKey,
@@ -11,6 +13,7 @@ from sqlalchemy import (
     SmallInteger,
     String,
     Text,
+    false,
     text,
 )
 from sqlalchemy.dialects.postgresql import JSONB
@@ -60,6 +63,9 @@ class WebSessionRow(Base):
     last_used_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
 
+EMPTY_ARRAY = text("'{}'::text[]")
+
+
 class WordRow(Base):
     """Map saved words with their SM-2 review schedule."""
 
@@ -80,6 +86,12 @@ class WordRow(Base):
     source_app: Mapped[str | None] = mapped_column(String(200))
     source_url: Mapped[str | None] = mapped_column(String(2048))
     entry: Mapped[dict[str, Any] | None] = mapped_column(JSONB)
+    entry_edited: Mapped[bool] = mapped_column(Boolean, default=False, server_default=false())
+    notes: Mapped[str | None] = mapped_column(Text)
+    tags: Mapped[list[str]] = mapped_column(ARRAY(Text), default=list, server_default=EMPTY_ARRAY)
+    own_examples: Mapped[list[str]] = mapped_column(
+        ARRAY(Text), default=list, server_default=EMPTY_ARRAY
+    )
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
     due_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))

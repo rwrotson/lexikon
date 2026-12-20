@@ -36,6 +36,9 @@ class WordDraft:
     source_app: str | None = None
     source_url: str | None = None
     entry: DictionaryEntry | None = None
+    notes: str | None = None
+    tags: tuple[str, ...] = ()
+    own_examples: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True, slots=True)
@@ -65,6 +68,11 @@ class Word:
     updated_at: datetime
     schedule: Schedule
     entry: DictionaryEntry | None = None
+    # Set once the user edited the entry, so refreshing from the dictionary must keep it.
+    entry_edited: bool = False
+    notes: str | None = None
+    tags: tuple[str, ...] = ()
+    own_examples: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True, slots=True)
@@ -76,6 +84,10 @@ class WordChanges:
     context: str | Unset | None = UNSET
     source_url: str | Unset | None = UNSET
     entry: DictionaryEntry | Unset | None = UNSET
+    entry_edited: bool | Unset = UNSET
+    notes: str | Unset | None = UNSET
+    tags: tuple[str, ...] | Unset = UNSET
+    own_examples: tuple[str, ...] | Unset = UNSET
 
 
 @dataclass(frozen=True, slots=True)
@@ -190,6 +202,9 @@ async def add_word(
         updated_at=now,
         schedule=Schedule(due_at=now),
         entry=draft.entry,
+        notes=optional_text(draft.notes),
+        tags=normalize_tags(draft.tags),
+        own_examples=normalize_lines(draft.own_examples),
     )
     async with unit_of_work:
         await unit_of_work.words.add(word)
@@ -231,6 +246,19 @@ async def get_word(user: User, word_id: UUID, unit_of_work: WordsUnitOfWork) -> 
     return word
 
 
+def normalize_tags(tags: tuple[str, ...]) -> tuple[str, ...]:
+    """Collapse whitespace in tags and drop blanks and case-insensitive duplicates."""
+    unique: dict[str, str] = {}
+    for tag in map(collapse_whitespace, tags):
+        unique.setdefault(tag.casefold(), tag)
+    return tuple(tag for tag in unique.values() if tag)
+
+
+def normalize_lines(lines: tuple[str, ...]) -> tuple[str, ...]:
+    """Trim texts and drop blank ones."""
+    return tuple(stripped for line in lines if (stripped := line.strip()))
+
+
 def apply_changes(word: Word, changes: WordChanges, now: datetime) -> Word:
     """Validate and normalize changed fields the same way `add_word` does."""
     text = word.text if isinstance(changes.text, Unset) else collapse_whitespace(changes.text)
@@ -246,6 +274,19 @@ def apply_changes(word: Word, changes: WordChanges, now: datetime) -> Word:
         else optional_text(changes.source_url)
     )
     entry = word.entry if isinstance(changes.entry, Unset) else changes.entry
+    # Replacing the entry marks it as edited unless the client says otherwise.
+    entry_edited = (
+        word.entry_edited or not isinstance(changes.entry, Unset)
+        if isinstance(changes.entry_edited, Unset)
+        else changes.entry_edited
+    )
+    notes = word.notes if isinstance(changes.notes, Unset) else optional_text(changes.notes)
+    tags = word.tags if isinstance(changes.tags, Unset) else normalize_tags(changes.tags)
+    own_examples = (
+        word.own_examples
+        if isinstance(changes.own_examples, Unset)
+        else normalize_lines(changes.own_examples)
+    )
     return replace(
         word,
         text=text,
@@ -253,6 +294,10 @@ def apply_changes(word: Word, changes: WordChanges, now: datetime) -> Word:
         context=context,
         source_url=source_url,
         entry=entry,
+        entry_edited=entry_edited,
+        notes=notes,
+        tags=tags,
+        own_examples=own_examples,
         updated_at=now,
     )
 

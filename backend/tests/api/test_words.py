@@ -63,8 +63,22 @@ def test_create_word_returns_contract_shape(api: TestClient, database: FakeDatab
 
     assert response.status_code == 201
     body = response.json()
-    assert set(body) == {*WORD, "id", "entry", "created_at", "updated_at", "status", "due_at"}
+    assert set(body) == {
+        *WORD,
+        "id",
+        "entry",
+        "entry_edited",
+        "notes",
+        "tags",
+        "own_examples",
+        "created_at",
+        "updated_at",
+        "status",
+        "due_at",
+    }
     assert (body["entry"], body["status"]) == (None, "new")
+    assert (body["entry_edited"], body["notes"], body["tags"]) == (False, None, [])
+    assert body["own_examples"] == []
     assert {key: body[key] for key in WORD} == WORD
     assert UUID(body["id"]) in database.words
     for key in ("created_at", "updated_at", "due_at"):
@@ -483,3 +497,49 @@ def test_delete_removes_the_word(api: TestClient, database: FakeDatabase) -> Non
     assert database.words == {}
     assert api.delete(url).status_code == 404
     assert api.get(url).status_code == 404
+
+
+def test_create_keeps_user_fields(api: TestClient) -> None:
+    created = add(
+        api,
+        "Haus",
+        notes=" Haus = house ",
+        tags=["A1", "a1", " travel "],
+        own_examples=["Mein Haus."],
+    )
+
+    assert created["notes"] == "Haus = house"
+    assert created["tags"] == ["A1", "travel"]
+    assert created["own_examples"] == ["Mein Haus."]
+    assert api.get(f"/api/v1/words/{created['id']}").json() == created
+
+
+def test_patch_user_fields_and_entry_edit_flag(api: TestClient) -> None:
+    created = add(api, "Haus", entry=ENTRY)
+    url = f"/api/v1/words/{created['id']}"
+
+    body = api.patch(url, json={"notes": "n", "tags": ["x"], "own_examples": ["e"]}).json()
+    assert (body["notes"], body["tags"], body["own_examples"]) == ("n", ["x"], ["e"])
+    assert body["entry_edited"] is False
+
+    body = api.patch(url, json={"entry": {**ENTRY, "etymology": "mine"}}).json()
+    assert (body["entry_edited"], body["entry"]["etymology"]) == (True, "mine")
+
+    body = api.patch(url, json={"entry_edited": False, "notes": None}).json()
+    assert (body["entry_edited"], body["notes"], body["tags"]) == (False, None, ["x"])
+
+
+@pytest.mark.parametrize(
+    "change",
+    [
+        {"tags": None},
+        {"own_examples": None},
+        {"entry_edited": None},
+        {"tags": [""]},
+        {"tags": ["x"] * 21},
+    ],
+)
+def test_patch_rejects_invalid_user_fields(api: TestClient, change: dict[str, object]) -> None:
+    created = add(api, "Haus")
+
+    assert api.patch(f"/api/v1/words/{created['id']}", json=change).status_code == 422

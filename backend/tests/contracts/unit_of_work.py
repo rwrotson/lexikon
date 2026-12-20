@@ -57,6 +57,10 @@ def make_word(user: User, text: str, language: str = "en", minutes: int = 0) -> 
         created_at=created_at,
         updated_at=created_at,
         schedule=Schedule(due_at=created_at),
+        entry_edited=True,
+        notes=f"Remember {text}",
+        tags=("travel", "b1"),
+        own_examples=(f"My own {text}.",),
         entry=DictionaryEntry(
             headword=text,
             lexemes=(Lexeme("Noun", (Sense(f"meaning of {text}", (f"{text} here.",)),)),),
@@ -282,6 +286,10 @@ class LexikonUnitOfWorkContract:
             context=None,
             source_url=None,
             entry=None,
+            entry_edited=False,
+            notes=None,
+            tags=(),
+            own_examples=("Neues Haus.", "Altes Haus."),
             updated_at=START + timedelta(days=1),
         )
         async with unit_of_work_factory() as unit_of_work:

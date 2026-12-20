@@ -29,6 +29,12 @@ from app.services.words import (
 
 NEXT_CURSOR_HEADER = "X-Next-Cursor"
 
+NOTES_LENGTH = 5000
+Tags = Annotated[list[Annotated[str, Field(min_length=1, max_length=50)]], Field(max_length=20)]
+OwnExamples = Annotated[
+    list[Annotated[str, Field(min_length=1, max_length=2000)]], Field(max_length=20)
+]
+
 router = APIRouter(prefix="/words", tags=["words"], responses=problem_responses(401))
 
 
@@ -42,6 +48,9 @@ class CreateWord(BaseModel):
     source_app: str | None = Field(default=None, max_length=200)
     source_url: str | None = Field(default=None, max_length=2048)
     entry: DictionaryEntry | None = None
+    notes: str | None = Field(default=None, max_length=NOTES_LENGTH)
+    tags: Tags = []
+    own_examples: OwnExamples = []
 
 
 class WordResponse(BaseModel):
@@ -55,6 +64,10 @@ class WordResponse(BaseModel):
     source_app: str | None
     source_url: str | None
     entry: DictionaryEntry | None
+    entry_edited: bool
+    notes: str | None
+    tags: list[str]
+    own_examples: list[str]
     created_at: Timestamp
     updated_at: Timestamp
     status: WordStatus
@@ -69,11 +82,15 @@ class UpdateWord(BaseModel):
     context: str | None = Field(default=None, max_length=2000)
     source_url: str | None = Field(default=None, max_length=2048)
     entry: DictionaryEntry | None = None
+    entry_edited: bool | None = None
+    notes: str | None = Field(default=None, max_length=NOTES_LENGTH)
+    tags: Tags | None = None
+    own_examples: OwnExamples | None = None
 
-    @field_validator("text", "translation")
+    @field_validator("text", "translation", "entry_edited", "tags", "own_examples")
     @classmethod
     def required(cls, value: str | None) -> str:
-        """Reject null for fields every word must have."""
+        """Reject null for fields that have no empty value to clear them with."""
         if value is None:
             raise ValueError("must not be null")
         return value
@@ -91,6 +108,10 @@ class UpdateWord(BaseModel):
             context=self.context if "context" in sent else UNSET,
             source_url=self.source_url if "source_url" in sent else UNSET,
             entry=(self.entry.to_entry() if self.entry else None) if "entry" in sent else UNSET,
+            entry_edited=self.entry_edited if self.entry_edited is not None else UNSET,
+            notes=self.notes if "notes" in sent else UNSET,
+            tags=tuple(self.tags) if self.tags is not None else UNSET,
+            own_examples=tuple(self.own_examples) if self.own_examples is not None else UNSET,
         )
 
 
@@ -121,6 +142,10 @@ def to_response(word: Word) -> WordResponse:
         source_app=word.source_app,
         source_url=word.source_url,
         entry=DictionaryEntry.from_entry(word.entry) if word.entry else None,
+        entry_edited=word.entry_edited,
+        notes=word.notes,
+        tags=list(word.tags),
+        own_examples=list(word.own_examples),
         created_at=word.created_at,
         updated_at=word.updated_at,
         status=word_status(word.schedule),
@@ -132,8 +157,10 @@ def to_response(word: Word) -> WordResponse:
 async def create(payload: CreateWord, user: CurrentUser, unit_of_work: UnitOfWork) -> WordResponse:
     """Save a word; 409 when it is already in the dictionary for that language."""
     draft = WordDraft(
-        **payload.model_dump(exclude={"entry"}),
+        **payload.model_dump(exclude={"entry", "tags", "own_examples"}),
         entry=payload.entry.to_entry() if payload.entry else None,
+        tags=tuple(payload.tags),
+        own_examples=tuple(payload.own_examples),
     )
     return to_response(await add_word(user, draft, unit_of_work))
 

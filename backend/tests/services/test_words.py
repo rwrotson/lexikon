@@ -208,3 +208,25 @@ async def test_delete_word_removes_it_once(user: User) -> None:
     assert database.words == {}
     with pytest.raises(WordNotFoundError):
         await delete_word(user, word.id, FakeUnitOfWork(database))
+
+
+async def test_update_word_sets_user_fields_and_flags_entry_edits(user: User) -> None:
+    database = FakeDatabase()
+    word = replace(make_word(user, "Haus", "de"), entry_edited=False)
+    await save(database, word)
+
+    updated = await update_word(
+        user,
+        word.id,
+        WordChanges(notes=" mnemonic ", tags=(" A1 ", "a1", ""), own_examples=(" x ", " ")),
+        FakeUnitOfWork(database),
+    )
+
+    assert (updated.notes, updated.tags, updated.own_examples) == ("mnemonic", ("A1",), ("x",))
+    assert updated.entry_edited is False
+    edited = await update_word(
+        user, word.id, WordChanges(entry=word.entry), FakeUnitOfWork(database)
+    )
+    assert edited.entry_edited is True
+    kept = await update_word(user, word.id, WordChanges(notes=None), FakeUnitOfWork(database))
+    assert (kept.entry_edited, kept.notes) == (True, None)

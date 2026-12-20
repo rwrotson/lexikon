@@ -109,6 +109,10 @@ def to_word(row: WordRow) -> Word:
             repetitions=row.repetitions,
         ),
         entry=entry_from_json(row.entry),
+        entry_edited=row.entry_edited,
+        notes=row.notes,
+        tags=tuple(row.tags),
+        own_examples=tuple(row.own_examples),
     )
 
 
@@ -155,6 +159,10 @@ def word_values(word: Word) -> dict[str, Any]:
         "context": word.context,
         "source_url": word.source_url,
         "entry": entry_to_json(word.entry),
+        "entry_edited": word.entry_edited,
+        "notes": word.notes,
+        "tags": list(word.tags),
+        "own_examples": list(word.own_examples),
         "updated_at": word.updated_at,
         "due_at": word.schedule.due_at,
         "interval_days": word.schedule.interval_days,
@@ -320,6 +328,10 @@ class PostgresWordRepository:
             source_app=word.source_app,
             source_url=word.source_url,
             entry=entry_to_json(word.entry),
+            entry_edited=word.entry_edited,
+            notes=word.notes,
+            tags=list(word.tags),
+            own_examples=list(word.own_examples),
             created_at=word.created_at,
             updated_at=word.updated_at,
             due_at=word.schedule.due_at,
