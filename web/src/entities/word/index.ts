@@ -1,5 +1,5 @@
 export { createHttpWordRepository } from './api/http-word-repository';
-export { formatDateTime, formatDue, STATUS_LABELS } from './lib/format';
+export { formatDateTime, formatDue, languageName, languageTone, STATUS_LABELS } from './lib/format';
 export { wordKeys, wordQueries } from './model/queries';
 export type { WordRepository } from './model/repository';
 export { blankToNull, wordFieldSchemas } from './model/schema';

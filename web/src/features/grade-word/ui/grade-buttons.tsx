@@ -72,7 +72,8 @@ export function GradeButtons({
       {GRADES.map((value, index) => (
         <Button
           key={value}
-          variant={value === 'again' ? 'danger' : value === 'good' ? 'primary' : 'secondary'}
+          variant="secondary"
+          data-grade={value}
           disabled={gradeWord.isPending}
           aria-keyshortcuts={String(index + 1)}
           aria-description={HINTS[value]}

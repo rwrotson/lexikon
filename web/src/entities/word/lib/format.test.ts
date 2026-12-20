@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { formatDateTime, formatDue, splitContext } from './format';
+import { formatDateTime, formatDue, languageName, languageTone, splitContext } from './format';
 
 const NOW = Date.parse('2026-03-10T12:00:00Z');
 
@@ -40,5 +40,18 @@ describe('splitContext', () => {
       { part: ' c', match: false, start: 5 },
     ]);
     expect(splitContext('a b', ' ')).toEqual([{ part: 'a b', match: false, start: 0 }]);
+  });
+});
+
+describe('language helpers', () => {
+  it('picks a stable tone from the language subtag', () => {
+    expect(languageTone('de')).toBe(languageTone('DE'));
+    expect(languageTone('pt-BR')).toBe(languageTone('pt'));
+    expect([1, 2, 3, 4]).toContain(languageTone('fr'));
+  });
+
+  it('names languages and falls back to the tag', () => {
+    expect(languageName('de')).toBe('German');
+    expect(languageName('not a tag!')).toBe('not a tag!');
   });
 });

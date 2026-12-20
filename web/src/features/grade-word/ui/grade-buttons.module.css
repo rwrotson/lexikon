@@ -1,10 +1,26 @@
 .buttons {
   display: grid;
-  grid-template-columns: repeat(4, 1fr);
+  grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: var(--space-2);
 }
 
+.buttons > button[data-variant] {
+  min-height: 3.5rem;
+  border-color: var(--tone-ink);
+  border-radius: var(--radius-md);
+  background-color: var(--tone-paper);
+  color: var(--tone-ink);
+}
+
+.buttons > button[data-variant]:hover,
+.buttons > button[data-variant][data-grade='good'] {
+  background-color: var(--tone-ink);
+  color: var(--tone-paper);
+}
+
 .key {
-  font-family: var(--font-mono);
+  font-family: var(--font-sans);
   font-size: var(--font-size-sm);
+  font-weight: 500;
+  opacity: 0.8;
 }

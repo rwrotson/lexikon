@@ -6,6 +6,8 @@ import {
   DictionaryEntryView,
   formatDateTime,
   formatDue,
+  languageName,
+  languageTone,
   useWordRepository,
   type Word,
   WordNotFoundError,
@@ -55,8 +57,6 @@ function ReviewHistory({ wordId }: { readonly wordId: string }): ReactNode {
 function Details({ word }: { readonly word: Word }): ReactNode {
   return (
     <dl className={styles.fields}>
-      <dt>Translation</dt>
-      <dd>{word.translation}</dd>
       {word.context !== null && (
         <>
           <dt>Context</dt>
@@ -120,52 +120,71 @@ export function WordDetails({ wordId, onDeleted }: WordDetailsProps): ReactNode 
 
   return (
     <article className={styles.root} aria-labelledby={`${id}-title`}>
-      <header className={styles.header}>
-        <h1 id={`${id}-title`} className={styles.title} lang={word.data.language}>
-          {word.data.text}
-        </h1>
-        <span className={styles.language}>{word.data.language}</span>
+      <header className={styles.hero} data-tone={languageTone(word.data.language)}>
+        <div className={styles.headword}>
+          <p className={styles.language}>
+            {word.data.language.toUpperCase()} · {languageName(word.data.language)}
+          </p>
+          <h1 id={`${id}-title`} className={styles.title} lang={word.data.language}>
+            {word.data.text}
+          </h1>
+        </div>
+        <div className={styles.translationPanel}>
+          <p className={styles.label}>Translation</p>
+          <p className={styles.translation}>{word.data.translation}</p>
+        </div>
       </header>
-      {editing ? (
-        <EditWordForm
-          word={word.data}
-          onSaved={() => {
-            setEditing(false);
-          }}
-          onCancel={() => {
-            setEditing(false);
-          }}
-        />
-      ) : (
-        <>
-          <Details word={word.data} />
-          <div className={styles.actions}>
-            <Button
-              variant="secondary"
-              onClick={() => {
-                setEditing(true);
-              }}
-            >
-              Edit
-            </Button>
-            <DeleteWordButton word={word.data} onDeleted={onDeleted} />
-          </div>
-        </>
-      )}
-      {word.data.entry !== null && (
-        <section className={styles.section} aria-labelledby={`${id}-entry`}>
-          <h2 id={`${id}-entry`} className={styles.subtitle}>
-            Dictionary
-          </h2>
-          <DictionaryEntryView entry={word.data.entry} />
-        </section>
-      )}
-      <section className={styles.section} aria-labelledby={`${id}-history`}>
-        <h2 id={`${id}-history`} className={styles.subtitle}>
-          Review history
-        </h2>
-        <ReviewHistory wordId={wordId} />
-      </section>
+      <div className={styles.columns}>
+        <div className={styles.main}>
+          {word.data.entry !== null && (
+            <section className={styles.panel} aria-labelledby={`${id}-entry`}>
+              <h2 id={`${id}-entry`} className={styles.subtitle}>
+                Dictionary
+              </h2>
+              <DictionaryEntryView entry={word.data.entry} />
+            </section>
+          )}
+        </div>
+        <div className={styles.side}>
+          <section className={styles.panel} aria-labelledby={`${id}-details`}>
+            <h2 id={`${id}-details`} className={styles.subtitle}>
+              Details
+            </h2>
+            {editing ? (
+              <EditWordForm
+                word={word.data}
+                onSaved={() => {
+                  setEditing(false);
+                }}
+                onCancel={() => {
+                  setEditing(false);
+                }}
+              />
+            ) : (
+              <>
+                <Details word={word.data} />
+                <div className={styles.actions}>
+                  <Button
+                    variant="secondary"
+                    onClick={() => {
+                      setEditing(true);
+                    }}
+                  >
+                    Edit
+                  </Button>
+                  <DeleteWordButton word={word.data} onDeleted={onDeleted} />
+                </div>
+              </>
+            )}
+          </section>
+          <section className={styles.panel} aria-labelledby={`${id}-history`}>
+            <h2 id={`${id}-history`} className={styles.subtitle}>
+              Review history
+            </h2>
+            <ReviewHistory wordId={wordId} />
+          </section>
+        </div>
+      </div>
     </article>
   );
 }

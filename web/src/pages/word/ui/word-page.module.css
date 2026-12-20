@@ -4,6 +4,12 @@
 }
 
 .back {
-  color: var(--color-primary);
+  justify-self: start;
+  color: var(--color-text);
   font-size: var(--font-size-sm);
+  font-weight: 600;
+}
+
+.back:hover {
+  color: var(--color-primary);
 }

@@ -42,3 +42,24 @@ export function splitContext(
       return piece;
     });
 }
+
+const TONE_COUNT = 4;
+const languageNames = new Intl.DisplayNames(['en'], { type: 'language', fallback: 'code' });
+
+/** Card tone from 1 to 4, the same for every word of a language. */
+export function languageTone(language: string): 1 | 2 | 3 | 4 {
+  let hash = 0;
+  for (const char of language.toLowerCase().split('-')[0] ?? '') {
+    hash = (hash * 31 + char.charCodeAt(0)) % 997;
+  }
+  return ((hash % TONE_COUNT) + 1) as 1 | 2 | 3 | 4;
+}
+
+/** English name of a language tag, such as "German" for `de`; the tag itself when unknown. */
+export function languageName(language: string): string {
+  try {
+    return languageNames.of(language) ?? language;
+  } catch {
+    return language;
+  }
+}

@@ -80,8 +80,8 @@ describe('DictionaryEntryView', () => {
       within(entry)
         .getAllByRole('listitem')
         .map((item) => item.textContent),
-    ).toEqual(['houseDas Haus ist groß.', 'Das Haus ist groß.', 'family']);
-    expect(entry).toHaveTextContent('Synonyms: Heim');
+    ).toEqual(['houseDas Haus ist groß.', 'Das Haus ist groß.', 'family', 'Heim']);
+    expect(entry).toHaveTextContent('SynonymsHeim');
     expect(within(entry).getByRole('link', { name: 'Wiktionary' })).toHaveAttribute(
       'href',
       'https://en.wiktionary.org/wiki/Haus',

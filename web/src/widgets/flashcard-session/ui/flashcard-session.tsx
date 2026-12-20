@@ -4,6 +4,9 @@ import { type ReactNode, useEffect, useEffectEvent, useState } from 'react';
 import {
   ContextSentence,
   DictionaryEntryView,
+  languageName,
+  languageTone,
+  STATUS_LABELS,
   useWordRepository,
   type Word,
   wordQueries,
@@ -41,33 +44,54 @@ function Flashcard({
   }, []);
 
   return (
-    <article className={styles.card} aria-label="Flashcard">
-      <p className={styles.language}>{word.language}</p>
-      <h2 className={styles.word} lang={word.language}>
-        {word.text}
-      </h2>
-      {word.context !== null && (
-        <div lang={word.language}>
-          <ContextSentence context={word.context} text={word.text} />
+    <div className={styles.layout} data-revealed={revealed}>
+      <article
+        className={styles.card}
+        data-tone={languageTone(word.language)}
+        aria-label="Flashcard"
+      >
+        <div className={styles.tags}>
+          <span className={styles.language}>
+            {word.language.toUpperCase()} · {languageName(word.language)}
+          </span>
+          <span className={styles.status}>{STATUS_LABELS[word.status].toLowerCase()}</span>
         </div>
+        <h2 className={styles.word} lang={word.language}>
+          {word.text}
+        </h2>
+        {word.context !== null && (
+          <div className={styles.context} lang={word.language}>
+            <ContextSentence context={word.context} text={word.text} />
+            {word.sourceApp !== null && (
+              <p className={styles.source}>Saved from {word.sourceApp}</p>
+            )}
+          </div>
+        )}
+        {revealed ? (
+          <div className={styles.answer}>
+            <div className={styles.translationPanel}>
+              <p className={styles.label}>Translation</p>
+              <p className={styles.translation}>{word.translation}</p>
+            </div>
+            <GradeButtons word={word} onGraded={onGraded} />
+          </div>
+        ) : (
+          <Button
+            aria-keyshortcuts="Space"
+            onClick={() => {
+              setRevealed(true);
+            }}
+          >
+            Show answer <kbd className={styles.key}>Space</kbd>
+          </Button>
+        )}
+      </article>
+      {revealed && word.entry !== null && (
+        <aside className={styles.entry} aria-label="Dictionary entry">
+          <DictionaryEntryView entry={word.entry} />
+        </aside>
       )}
-      {revealed ? (
-        <div className={styles.answer}>
-          <p className={styles.translation}>{word.translation}</p>
-          {word.entry !== null && <DictionaryEntryView entry={word.entry} />}
-          <GradeButtons word={word} onGraded={onGraded} />
-        </div>
-      ) : (
-        <Button
-          aria-keyshortcuts="Space"
-          onClick={() => {
-            setRevealed(true);
-          }}
-        >
-          Show answer <kbd className={styles.key}>Space</kbd>
-        </Button>
-      )}
-    </article>
+    </div>
   );
 }
 
@@ -123,10 +147,18 @@ export function FlashcardSession({ language }: { readonly language?: string }): 
 
   return (
     <section className={styles.session} aria-label="Review session">
-      <p className={styles.progress}>
-        Card {index + 1} of {words.length}
-        {` · ${String(queue.data.due)} due, ${String(queue.data.new)} new`}
-      </p>
+      <div className={styles.progress}>
+        <p>
+          Card {index + 1} of {words.length}
+          {` · ${String(queue.data.due)} due, ${String(queue.data.new)} new`}
+        </p>
+        <progress
+          className={styles.bar}
+          max={words.length}
+          value={index + 1}
+          aria-label="Session progress"
+        />
+      </div>
       <Flashcard
         key={word.id}
         word={word}
