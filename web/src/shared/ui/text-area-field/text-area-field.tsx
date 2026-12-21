@@ -1,6 +1,7 @@
 import { Field } from '@base-ui/react/field';
 import type { ReactNode } from 'react';
 
+import { FieldHelp } from '../field-help';
 import styles from './text-area-field.module.css';
 
 export interface TextAreaFieldProps {
@@ -12,6 +13,7 @@ export interface TextAreaFieldProps {
   /** Validation message; the field is marked invalid while it is set. */
   readonly error?: string | undefined;
   readonly description?: string;
+  readonly help?: string;
   readonly placeholder?: string;
   readonly rows?: number;
   readonly disabled?: boolean;
@@ -26,6 +28,7 @@ export function TextAreaField({
   onBlur,
   error,
   description,
+  help,
   placeholder,
   rows = 3,
   disabled = false,
@@ -37,7 +40,11 @@ export function TextAreaField({
       disabled={disabled}
       className={styles.field}
     >
-      <Field.Label className={styles.label}>{label}</Field.Label>
+      {help === undefined ? (
+        <Field.Label className={styles.label}>{label}</Field.Label>
+      ) : (
+        <FieldHelp label={label} description={help} labelClassName={styles.label} />
+      )}
       <Field.Control
         render={<textarea rows={rows} />}
         value={value}

@@ -108,7 +108,7 @@ export function EditWordForm({ word, onSaved, onCancel }: EditWordFormProps): Re
           <TextAreaField
             label="Notes"
             name={field.name}
-            description="A mnemonic or anything you want to remember."
+            help="A mnemonic or anything you want to remember."
             value={field.state.value}
             onChange={field.handleChange}
             onBlur={field.handleBlur}
@@ -121,7 +121,7 @@ export function EditWordForm({ word, onSaved, onCancel }: EditWordFormProps): Re
           <TextField
             label="Tags"
             name={field.name}
-            description="Separate tags with commas."
+            help="Separate tags with commas."
             value={field.state.value}
             onChange={field.handleChange}
             onBlur={field.handleBlur}
@@ -134,7 +134,7 @@ export function EditWordForm({ word, onSaved, onCancel }: EditWordFormProps): Re
           <TextAreaField
             label="Your examples"
             name={field.name}
-            description="One sentence per line."
+            help="One sentence per line."
             value={field.state.value}
             onChange={field.handleChange}
             onBlur={field.handleBlur}

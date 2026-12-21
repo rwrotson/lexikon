@@ -1,6 +1,7 @@
 import { Field } from '@base-ui/react/field';
 import type { ReactNode } from 'react';
 
+import { FieldHelp } from '../field-help';
 import styles from './text-field.module.css';
 
 export interface TextFieldProps {
@@ -12,6 +13,7 @@ export interface TextFieldProps {
   /** Validation message; the field is marked invalid while it is set. */
   readonly error?: string | undefined;
   readonly description?: string;
+  readonly help?: string;
   readonly placeholder?: string;
   readonly type?: 'text' | 'email' | 'password' | 'search' | 'url';
   readonly autoComplete?: string;
@@ -27,6 +29,7 @@ export function TextField({
   onBlur,
   error,
   description,
+  help,
   placeholder,
   type = 'text',
   autoComplete,
@@ -39,7 +42,11 @@ export function TextField({
       disabled={disabled}
       className={styles.field}
     >
-      <Field.Label className={styles.label}>{label}</Field.Label>
+      {help === undefined ? (
+        <Field.Label className={styles.label}>{label}</Field.Label>
+      ) : (
+        <FieldHelp label={label} description={help} labelClassName={styles.label} />
+      )}
       <Field.Control
         type={type}
         value={value}

@@ -1,0 +1,40 @@
+.heading {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+}
+
+.trigger {
+  display: inline-grid;
+  min-width: var(--space-6);
+  min-height: var(--space-6);
+  padding: 0;
+  place-items: center;
+  border: 0;
+  border-radius: var(--radius-full);
+  background: transparent;
+  color: var(--color-text-muted);
+  font: inherit;
+  cursor: pointer;
+}
+
+.trigger:hover,
+.trigger[data-popup-open] {
+  color: var(--color-primary);
+}
+
+.positioner {
+  z-index: var(--z-dialog);
+}
+
+.popup {
+  max-width: min(calc(var(--space-12) * 7), var(--available-width));
+  padding: var(--space-2) var(--space-3);
+  border: var(--outline-width) solid var(--color-border);
+  border-radius: var(--radius-sm);
+  background-color: var(--color-surface);
+  color: var(--color-text);
+  font-size: var(--font-size-sm);
+  overflow-wrap: anywhere;
+  box-shadow: var(--shadow-popup);
+}
