@@ -5,7 +5,7 @@ API for Lexikon: users, API tokens, saved words, translation suggestions, and di
 ## What is included
 
 - FastAPI app factory, Pydantic Settings, JSON logs with request and trace IDs, Prometheus metrics, optional OpenTelemetry traces
-- `/api/v1` routes, `/live` and dependency-aware `/ready`, RFC 9457 problem details for errors, OpenAPI at `/docs` outside production
+- `/api/v1` routes, `/live` (status plus the build `version` and `git_sha`) and dependency-aware `/ready`, RFC 9457 problem details for errors, OpenAPI at `/docs` outside production
 - Strict MyPy, Ruff, import-linter layer contracts, pytest with a 95% coverage gate and random test order, a lowest-dependency test job, uv, poethepoet, pre-commit
 - Multi-stage Docker image with cached dependency layers, hot reload Compose with optional database profiles, VPS Compose with log rotation and a migration service
 - Images on GHCR, ProperDocs reference on GitHub Pages

@@ -37,4 +37,4 @@ Set `APP_ALLOWED_HOSTS=["api.example.com"]` for this example. Scrape Prometheus 
 
 The container runs as a non-root user with a read-only root filesystem and a `/tmp` tmpfs. It writes logs to stdout, and Compose rotates them at 3 × 10 MB. Docker stops the app with a 30-second grace period, and Uvicorn finishes in-flight requests for up to 20 seconds.
 
-`/live` is the container healthcheck; use `/ready` for traffic admission. No automatic SSH deployment occurs. To roll back, set `IMAGE_REF` to an earlier tag and repeat the pull/up commands.
+`/live` is the container healthcheck and returns `{"status", "version", "git_sha"}` from `APP_VERSION` and `APP_GIT_SHA`; use `/ready` for traffic admission. No automatic SSH deployment occurs. To roll back, set `IMAGE_REF` to an earlier tag and repeat the pull/up commands.

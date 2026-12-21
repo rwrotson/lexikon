@@ -2,7 +2,7 @@
 
 This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
 
-Lexikon saves unfamiliar words in several foreign languages, with translations, from any macOS app through the context menu, and trains them in a web interface. Multi-user backend on a VPS. See `docs/architecture.md` for the components, the PostgreSQL decision, the draft schema, and the API contract.
+Lexikon saves unfamiliar words in several foreign languages, with translations, from any macOS app through the context menu, and trains them in a web interface. Multi-user backend on a VPS. See `docs/architecture.md` for the components, the PostgreSQL decision, the draft schema, and the API contract. See `docs/releases.md` for deploys on every push to main and CalVer releases (`scripts/release.sh`, `cliff.toml`).
 
 ## Layout
 

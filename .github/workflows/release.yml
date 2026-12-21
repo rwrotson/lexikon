@@ -1,0 +1,71 @@
+name: Release
+
+# A CalVer tag vYYYY.MM.N builds, signs and deploys the tagged commit with a versioned
+# image tag, then publishes a GitHub Release; see docs/releases.md.
+on:
+  push:
+    tags: ['v*.*.*']
+
+permissions:
+  contents: read
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      version: ${{ steps.check.outputs.version }}
+    steps:
+      - id: check
+        env:
+          TAG: ${{ github.ref_name }}
+        run: |
+          set -euo pipefail
+          if [[ ! "$TAG" =~ ^v[0-9]{4}\.(0[1-9]|1[0-2])\.[1-9][0-9]*$ ]]; then
+            echo "::error::Tag '$TAG' is not a CalVer tag vYYYY.MM.N"
+            exit 1
+          fi
+          echo "version=${TAG#v}" >> "$GITHUB_OUTPUT"
+
+  backend-checks:
+    needs: validate
+    uses: ./.github/workflows/backend-ci.yml
+
+  web-checks:
+    needs: validate
+    uses: ./.github/workflows/web-ci.yml
+
+  build-deploy:
+    needs: [validate, backend-checks, web-checks]
+    uses: ./.github/workflows/build-deploy.yml
+    permissions:
+      contents: read
+      packages: write
+      id-token: write
+    with:
+      version: ${{ needs.validate.outputs.version }}
+      extra-tags: ${{ needs.validate.outputs.version }} latest
+    secrets: inherit
+
+  github-release:
+    needs: [validate, build-deploy]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+      - id: cliff
+        uses: orhun/git-cliff-action@a9a95522b26fe6403f7bb24031f21fb573d0f5ff # v4.9.1
+        with:
+          config: cliff.toml
+          args: --latest --strip header
+        env:
+          OUTPUT: RELEASE_NOTES.md
+      - name: Create the GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: gh release create "$TAG" --title "$TAG" --verify-tag --notes-file RELEASE_NOTES.md

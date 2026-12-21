@@ -1,0 +1,30 @@
+# git-cliff configuration for GitHub Release notes; see docs/releases.md.
+
+[changelog]
+header = ""
+body = """
+{% for group, commits in commits | group_by(attribute="group") %}\
+### {{ group | striptags | trim }}
+{% for commit in commits %}\
+- {{ commit.message | split(pat="\n") | first | upper_first | trim }} ({{ commit.id | truncate(length=7, end="") }})
+{% endfor %}
+{% endfor %}\
+"""
+trim = true
+
+[git]
+conventional_commits = true
+filter_unconventional = true
+filter_commits = true
+protect_breaking_commits = false
+topo_order = false
+sort_commits = "oldest"
+tag_pattern = "v[0-9]{4}\\.[0-9]{2}\\.[0-9]+"
+commit_parsers = [
+  { message = "^Merge ", skip = true },
+  { message = "^(chore|docs|ci|build|test|tests|refactor|perf|style|revert)", skip = true },
+  { field = "scope", pattern = "^web$", group = "<!-- 0 -->Web" },
+  { field = "scope", pattern = "^backend$", group = "<!-- 1 -->Backend" },
+  { field = "scope", pattern = "^macos$", group = "<!-- 2 -->macOS" },
+  { message = ".*", group = "<!-- 3 -->Other" },
+]
