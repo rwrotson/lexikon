@@ -151,7 +151,7 @@ jobs:
           for _ in $(seq 1 20); do curl -fsS http://localhost:8080/healthz && break; sleep 1; done
           # Only schema settings are published; scripts/runtime-config-entrypoint.test.ts covers escaping.
           test "$(curl -fsS http://localhost:8080/config.js)" = \
-            'window.__APP_CONFIG__ = {"ENABLE_MOCKS":"true","LOG_LEVEL":"debug"};'
+            'window.__APP_CONFIG__ = {"ENABLE_MOCKS":"true","GIT_SHA":"unknown","LOG_LEVEL":"debug","VERSION":"dev"};'
           header() { curl -fsSI "$1" | tr -d '\r' | grep -i "^$2: $3"; }
           header http://localhost:8080/config.js cache-control no-store
           header http://localhost:8080/words cache-control no-cache
