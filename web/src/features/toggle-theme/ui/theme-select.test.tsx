@@ -55,4 +55,15 @@ describe('applyTheme', () => {
 
     expect(document.documentElement.dataset['theme']).toBe('dark');
   });
+
+  it('prefers the account theme and remembers it in this browser', () => {
+    useThemeStore.setState({ theme: 'light' });
+
+    renderHook(() => {
+      useApplyTheme('dark');
+    });
+
+    expect(document.documentElement.dataset['theme']).toBe('dark');
+    expect(useThemeStore.getState().theme).toBe('dark');
+  });
 });

@@ -1,0 +1,24 @@
+.root {
+  display: grid;
+  gap: var(--space-5);
+}
+
+.section {
+  display: grid;
+  gap: var(--space-4);
+  min-width: 0;
+  padding: var(--space-5);
+  border: var(--outline-width) solid var(--color-outline);
+  border-radius: var(--radius-lg);
+  background-color: var(--color-surface);
+}
+
+.title {
+  font-size: var(--font-size-lg);
+}
+
+.status {
+  min-height: calc(var(--font-size-sm) * var(--line-height));
+  color: var(--color-text-muted);
+  font-size: var(--font-size-sm);
+}

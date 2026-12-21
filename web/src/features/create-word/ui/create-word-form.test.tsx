@@ -32,7 +32,8 @@ function renderForm(repository: WordRepository = createFakeWordRepository()) {
   return { repository, onCreated };
 }
 
-const field = (name: string) => screen.getByRole('textbox', { name });
+const field = (name: string) =>
+  screen.getByRole(name === 'Language' ? 'combobox' : 'textbox', { name });
 async function submit() {
   const button = screen.getByRole('button', { name: 'Add word' });
   await waitFor(() => expect(button).toBeEnabled());
@@ -42,7 +43,7 @@ async function submit() {
 async function fillRequired(text: string, language: string, translation: string) {
   await userEvent.type(field('Word'), text);
   await userEvent.clear(field('Language'));
-  await userEvent.type(field('Language'), language);
+  await userEvent.type(field('Language'), `${language}{Enter}`);
   await userEvent.type(field('Translation'), translation);
 }
 
@@ -73,7 +74,7 @@ describe('CreateWordForm', () => {
     await waitFor(() => {
       expect(field('Word')).toHaveValue('');
     });
-    expect(field('Language')).toHaveValue('de');
+    expect(field('Language')).toHaveValue('German');
     expect(useLastLanguageStore.getState().language).toBe('de');
   });
 
@@ -129,7 +130,7 @@ describe('CreateWordForm', () => {
     renderForm(repository);
 
     await userEvent.type(field('Word'), 'Bäume');
-    await userEvent.type(field('Language'), 'de');
+    await userEvent.type(field('Language'), 'de{Enter}');
     expect(await screen.findByText('plural of Baum')).toBeVisible();
     expect(field('Word')).toHaveValue('Baum');
     await waitFor(() => expect(field('Translation')).toHaveValue('дерево'));
@@ -175,7 +176,7 @@ describe('CreateWordForm', () => {
     renderForm(repository);
 
     await userEvent.type(field('Word'), 'Bäume');
-    await userEvent.type(field('Language'), 'de');
+    await userEvent.type(field('Language'), 'de{Enter}');
     await waitFor(() => {
       expect(lookup).toHaveBeenCalledTimes(1);
     });
@@ -191,11 +192,47 @@ describe('CreateWordForm', () => {
     expect(field('Translation')).toHaveValue('ручной');
   });
 
+  it('looks up only after a language is confirmed', async () => {
+    const repository = createFakeWordRepository();
+    const lookup = vi.spyOn(repository, 'lookupEntry');
+    renderForm(repository);
+
+    await userEvent.type(field('Word'), 'Haus');
+    await userEvent.type(field('Language'), 'de');
+    await new Promise((resolve) => setTimeout(resolve, 800));
+    expect(lookup).not.toHaveBeenCalled();
+    await userEvent.tab();
+
+    await waitFor(() => {
+      expect(lookup).toHaveBeenCalledWith('Haus', 'de', expect.any(AbortSignal), 'ru');
+    });
+  });
+
+  it('lists the languages of saved words first and works without them', async () => {
+    renderForm(createFakeWordRepository([makeWord({ id: '1', text: 'flâner', language: 'fr' })]));
+
+    await userEvent.click(field('Language'));
+
+    await waitFor(() => {
+      expect(screen.getAllByRole('option')[0]).toHaveTextContent('French');
+    });
+  });
+
+  it('keeps the language field usable when the overview fails', async () => {
+    const repository = createFakeWordRepository();
+    vi.spyOn(repository, 'overview').mockRejectedValue(new Error('offline'));
+    renderForm(repository);
+
+    await userEvent.type(field('Language'), 'germ{Enter}');
+
+    expect(field('Language')).toHaveValue('German');
+  });
+
   it('starts with the last language', () => {
     useLastLanguageStore.setState({ language: 'fr' });
     renderForm();
 
-    expect(field('Language')).toHaveValue('fr');
+    expect(field('Language')).toHaveValue('French');
   });
 
   it('saves blank optional fields as empty', async () => {
@@ -211,7 +248,7 @@ describe('CreateWordForm', () => {
   it('validates the fields', async () => {
     const { repository } = renderForm();
 
-    await userEvent.type(field('Language'), 'German');
+    await userEvent.type(field('Language'), 'Klingonish{Enter}');
     await userEvent.type(screen.getByRole('textbox', { name: 'Source link' }), 'example');
     await submit();
 

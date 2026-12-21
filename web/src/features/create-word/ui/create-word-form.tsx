@@ -6,9 +6,11 @@ import {
   DictionaryEntryView,
   DuplicateWordError,
   EntryPronunciation,
+  LanguageField,
   languageTone,
   splitLines,
   splitTags,
+  useOwnLanguages,
   type Word,
   WORD_LIMITS,
 } from '@/entities/word';
@@ -77,6 +79,7 @@ export function CreateWordForm({
   readonly showSources?: boolean | undefined;
 }): ReactNode {
   const createWord = useCreateWord();
+  const ownLanguages = useOwnLanguages();
   const { language, setLanguage } = useLastLanguageStore();
   const [saved, setSaved] = useState<Word>();
   const [lookupText, setLookupText] = useState('');
@@ -188,17 +191,18 @@ export function CreateWordForm({
           </form.Field>
           <form.Field name="language">
             {(field) => (
-              <TextField
+              <LanguageField
                 label="Language"
                 name={field.name}
                 value={field.state.value}
+                ownLanguages={ownLanguages}
                 onChange={(language) => {
                   setLookupText(form.getFieldValue('text').trim());
                   field.handleChange(language);
                 }}
                 onBlur={field.handleBlur}
                 error={field.state.meta.errors[0]?.message}
-                help="Code such as de or fr"
+                help="Name or code, such as German or de"
               />
             )}
           </form.Field>

@@ -6,6 +6,8 @@ import type { SessionRepository } from './repository';
 export const sessionKeys = {
   all: ['session'] as const,
   current: () => [...sessionKeys.all, 'current'] as const,
+  /** Mutation key of preference writes for one account. */
+  preferences: (userId: string) => [...sessionKeys.all, 'preferences', userId] as const,
 };
 
 /** Query options for the session read through `repository`. */

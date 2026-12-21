@@ -18,12 +18,13 @@ test.describe('editing words', () => {
 
     await page.getByRole('link', { name: 'Add word' }).first().click();
     await page.getByRole('textbox', { name: 'Word' }).fill('Baum');
-    await page.getByRole('textbox', { name: 'Language' }).fill('de');
+    await page.getByRole('combobox', { name: 'Language' }).fill('de');
+    await page.getByRole('combobox', { name: 'Language' }).press('Enter');
     await page.getByRole('textbox', { name: 'Translation' }).fill('дерево');
     await page.getByRole('textbox', { name: 'Context' }).fill('Der Baum ist hoch.');
     await page.getByRole('button', { name: 'Add word' }).click();
     await expect(page.getByText('Saved “Baum”.')).toBeVisible();
-    await expect(page.getByRole('textbox', { name: 'Language' })).toHaveValue('de');
+    await expect(page.getByRole('combobox', { name: 'Language' })).toHaveValue('German');
 
     await page.getByRole('button', { name: 'Add word' }).click();
     await expect(page.getByText('Enter the word')).toBeVisible();
@@ -75,7 +76,8 @@ test('adds a dictionary lemma with an automatic translation and saves its articl
   await logIn(page, '/words/new');
 
   await page.getByRole('textbox', { name: 'Word' }).fill('Bäume');
-  await page.getByRole('textbox', { name: 'Language' }).fill('de');
+  await page.getByRole('combobox', { name: 'Language' }).fill('de');
+  await page.getByRole('combobox', { name: 'Language' }).press('Enter');
 
   await expect(page.getByRole('textbox', { name: 'Word' })).toHaveValue('Baum');
   await expect(page.getByRole('textbox', { name: 'Translation' })).toHaveValue('дерево');

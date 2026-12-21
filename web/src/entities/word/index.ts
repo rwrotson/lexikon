@@ -11,6 +11,7 @@ export {
   wordNoteFieldSchemas,
 } from './model/schema';
 export { useWordRepository, WordRepositoryProvider } from './model/repository-context';
+export { useOwnLanguages } from './model/use-own-languages';
 export {
   type DictionaryEntry,
   type EntrySource,
@@ -50,5 +51,6 @@ export {
 export { ContextSentence, type ContextSentenceProps } from './ui/context-sentence';
 export { DictionaryEntryView } from './ui/dictionary-entry-view';
 export { EntryPronunciation } from './ui/entry-pronunciation';
+export { LanguageField } from './ui/language-field';
 export { WordCard, type WordCardProps } from './ui/word-card';
 export { WordStatusBadge } from './ui/word-status-badge';

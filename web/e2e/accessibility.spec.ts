@@ -20,6 +20,7 @@ for (const path of [
   '/words/new',
   '/words/0d9f1d2c-4d1b-4c55-9a43-0a2a5b0c0001',
   '/review',
+  '/settings',
   '/missing',
 ]) {
   test(`has no detectable accessibility violations on ${path}`, async ({ page }) => {
@@ -47,3 +48,21 @@ test('has no violations with the answer shown and the delete dialog open in dark
     (await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa']).analyze()).violations,
   ).toEqual([]);
 });
+
+for (const colorScheme of ['light', 'dark'] as const) {
+  test(`has no violations with the account menu and language list open, ${colorScheme}`, async ({
+    page,
+  }) => {
+    await page.emulateMedia({ colorScheme });
+    await logIn(page, '/words/new');
+
+    await page.getByRole('button', { name: 'Account menu' }).click();
+    await expect(page.getByRole('menu')).toBeVisible();
+    expect((await scan(page)).violations).toEqual([]);
+    await page.keyboard.press('Escape');
+
+    await page.getByRole('combobox', { name: 'Language' }).click();
+    await expect(page.getByRole('listbox')).toBeVisible();
+    expect((await scan(page)).violations).toEqual([]);
+  });
+}

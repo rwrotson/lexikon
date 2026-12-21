@@ -16,10 +16,20 @@ export function applyStoredTheme(): void {
   applyTheme(useThemeStore.getState().theme);
 }
 
-/** Keeps the document theme in sync with the selected theme. */
+/**
+ * Keeps the document theme in sync with the selected theme. The account theme wins and is copied
+ * to this browser, so it also applies on the next load before the session is known and after
+ * signing out.
+ */
 export function useApplyTheme(accountTheme?: Theme): void {
   const localTheme = useThemeStore((state) => state.theme);
+  const setTheme = useThemeStore((state) => state.setTheme);
   const theme = accountTheme ?? localTheme;
+  useEffect(() => {
+    if (accountTheme !== undefined) {
+      setTheme(accountTheme);
+    }
+  }, [accountTheme, setTheme]);
   useEffect(() => {
     applyTheme(theme);
   }, [theme]);

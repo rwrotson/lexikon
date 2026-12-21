@@ -2,9 +2,9 @@ import { useQuery } from '@tanstack/react-query';
 import { Link, Navigate, Outlet, useLocation } from '@tanstack/react-router';
 import type { ReactNode } from 'react';
 
-import { sessionQueries, useSessionRepository } from '@/entities/session';
-import { LogOutButton } from '@/features/log-out';
+import { sessionQueries, useCurrentUser, useSessionRepository } from '@/entities/session';
 import { APP_NAME } from '@/shared/config';
+import { ProfileMenu } from '@/widgets/profile-menu';
 
 import styles from './authenticated-layout.module.css';
 
@@ -12,6 +12,7 @@ import styles from './authenticated-layout.module.css';
 export function AuthenticatedLayout(): ReactNode {
   const session = useQuery(sessionQueries.current(useSessionRepository()));
   const location = useLocation();
+  const user = useCurrentUser();
 
   // `beforeLoad` has loaded the session; `null` arrives on log-out or a 401 from any request.
   if (session.data === null) {
@@ -37,13 +38,11 @@ export function AuthenticatedLayout(): ReactNode {
             Add word
           </Link>
         </nav>
-        <div className={styles.account}>
-          {session.data !== undefined && <span className={styles.email}>{session.data.email}</span>}
-          <Link to="/settings" className={styles.link}>
-            Settings
-          </Link>
-          <LogOutButton />
-        </div>
+        {user && (
+          <div className={styles.account}>
+            <ProfileMenu user={user} settingsLink={<Link to="/settings" />} />
+          </div>
+        )}
       </header>
       <main className={styles.main}>
         <Outlet />

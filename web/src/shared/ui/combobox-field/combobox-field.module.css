@@ -1,0 +1,110 @@
+.field {
+  display: grid;
+  align-content: start;
+  gap: var(--space-1);
+}
+
+.label {
+  font-size: var(--font-size-sm);
+  font-weight: 600;
+}
+
+.input {
+  position: relative;
+  display: grid;
+}
+
+/* Decorative chevron; clicks fall through to the input, which opens the list. */
+.input::after {
+  position: absolute;
+  inset-inline-end: var(--space-4);
+  top: 50%;
+  width: var(--space-2);
+  height: var(--space-2);
+  border-right: var(--outline-width) solid var(--color-text-muted);
+  border-bottom: var(--outline-width) solid var(--color-text-muted);
+  content: '';
+  pointer-events: none;
+  transform: translateY(-75%) rotate(45deg);
+}
+
+.control {
+  width: 100%;
+  min-width: 0;
+  padding: var(--space-3) var(--space-10) var(--space-3) var(--space-4);
+  border: var(--outline-width) solid var(--color-border);
+  border-radius: var(--radius-md);
+  background-color: var(--color-surface);
+  color: var(--color-text);
+  font: inherit;
+  text-overflow: ellipsis;
+}
+
+.control[data-invalid] {
+  border-color: var(--color-danger);
+}
+
+.control:focus-visible {
+  border-color: var(--color-primary);
+}
+
+.positioner {
+  z-index: var(--z-dialog);
+}
+
+.popup {
+  width: max(var(--anchor-width), 16rem);
+  max-width: var(--available-width);
+  overflow: hidden;
+  border: var(--outline-width) solid var(--color-outline);
+  border-radius: var(--radius-md);
+  background-color: var(--color-surface);
+  color: var(--color-text);
+  box-shadow: var(--shadow-popup);
+}
+
+/* The list scrolls, not the popup: it is the element the input controls. */
+.list {
+  max-height: min(20rem, var(--available-height));
+  padding: var(--space-1);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.list:empty {
+  padding: 0;
+}
+
+.item {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--space-3);
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+}
+
+.item[data-highlighted] {
+  background-color: var(--color-primary-soft);
+}
+
+.hint {
+  color: var(--color-text-muted);
+  font-size: var(--font-size-sm);
+}
+
+.empty {
+  padding: var(--space-3);
+  color: var(--color-text-muted);
+  font-size: var(--font-size-sm);
+}
+
+.description {
+  color: var(--color-text-muted);
+  font-size: var(--font-size-sm);
+}
+
+.error {
+  color: var(--color-danger);
+  font-size: var(--font-size-sm);
+}

@@ -6,6 +6,13 @@ export interface Preferences {
   readonly showReviewContextBeforeAnswer: boolean;
 }
 
+/** Color themes with their names. */
+export const THEME_OPTIONS = [
+  { value: 'system', label: 'System' },
+  { value: 'light', label: 'Light' },
+  { value: 'dark', label: 'Dark' },
+] as const satisfies readonly { value: Preferences['theme']; label: string }[];
+
 /** The signed-in person. */
 export interface User {
   readonly id: string;

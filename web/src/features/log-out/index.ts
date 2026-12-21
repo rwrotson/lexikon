@@ -1,1 +1,1 @@
-export { LogOutButton } from './ui/log-out-button';
+export { useLogOut } from './model/use-log-out';

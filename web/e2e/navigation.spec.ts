@@ -26,7 +26,8 @@ test.describe('session', () => {
     await page.reload();
     await expect(page.getByRole('heading', { name: 'Words' })).toBeVisible();
 
-    await page.getByRole('button', { name: 'Log out' }).click();
+    await page.getByRole('button', { name: 'Account menu' }).click();
+    await page.getByRole('menuitem', { name: 'Log out' }).click();
     await expect(page.getByRole('form', { name: 'Log in' })).toBeVisible();
   });
 });

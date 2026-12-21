@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react';
 
 import { useCurrentUser } from '@/entities/session';
-import { PreferencesForm } from '@/features/update-preferences';
+import { PreferencesSettings } from '@/features/update-preferences';
 
 import styles from './settings-page.module.css';
 
@@ -11,7 +11,7 @@ export function SettingsPage(): ReactNode {
   return (
     <section className={styles.root}>
       <h1 className={styles.title}>Settings</h1>
-      {user && <PreferencesForm key={user.id} user={user} />}
+      {user && <PreferencesSettings key={user.id} user={user} />}
     </section>
   );
 }

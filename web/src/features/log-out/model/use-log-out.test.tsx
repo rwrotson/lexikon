@@ -8,7 +8,12 @@ import { createFakeSessionRepository, demoUser } from '@/entities/session/testin
 import { createQueryWrapper, createTestQueryClient } from '@/shared/testing';
 import { ToastProvider } from '@/shared/ui';
 
-import { LogOutButton } from './log-out-button';
+import { useLogOut } from './use-log-out';
+
+function LogOut() {
+  const { logOut } = useLogOut();
+  return <button onClick={logOut}>Log out</button>;
+}
 
 function renderButton(repository: SessionRepository): { queryClient: QueryClient } {
   const queryClient = createTestQueryClient();
@@ -19,7 +24,7 @@ function renderButton(repository: SessionRepository): { queryClient: QueryClient
     <QueryWrapper>
       <SessionRepositoryProvider value={repository}>
         <ToastProvider>
-          <LogOutButton />
+          <LogOut />
         </ToastProvider>
       </SessionRepositoryProvider>
     </QueryWrapper>,
@@ -27,7 +32,7 @@ function renderButton(repository: SessionRepository): { queryClient: QueryClient
   return { queryClient };
 }
 
-describe('LogOutButton', () => {
+describe('useLogOut', () => {
   it('ends the session and clears cached data', async () => {
     const repository = createFakeSessionRepository();
     const { queryClient } = renderButton(repository);

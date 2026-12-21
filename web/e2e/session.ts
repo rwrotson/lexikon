@@ -8,5 +8,5 @@ export async function logIn(page: Page, path = '/'): Promise<void> {
   await page.getByRole('textbox', { name: 'Email' }).fill(MOCK_CREDENTIALS.email);
   await page.getByLabel('Password').fill(MOCK_CREDENTIALS.password);
   await page.getByRole('button', { name: 'Log in' }).click();
-  await page.getByRole('button', { name: 'Log out' }).waitFor();
+  await page.getByRole('button', { name: 'Account menu' }).waitFor();
 }

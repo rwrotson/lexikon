@@ -70,7 +70,8 @@ describe('App', () => {
     expect(await screen.findByRole('heading', { level: 1, name: 'Words' })).toBeVisible();
     expect(history.location.pathname).toBe('/words');
     expect(screen.getByRole('button', { name: 'New', pressed: true })).toBeVisible();
-    expect(screen.getByText(DEMO_CREDENTIALS.email)).toBeVisible();
+    await userEvent.click(screen.getByRole('button', { name: 'Account menu' }));
+    expect(await screen.findByRole('menu')).toHaveTextContent(DEMO_CREDENTIALS.email);
   });
 
   it('leaves the log-in page for a signed-in user', async () => {
@@ -90,7 +91,8 @@ describe('App', () => {
   it('logs out', async () => {
     renderApp('/');
 
-    await userEvent.click(await screen.findByRole('button', { name: 'Log out' }));
+    await userEvent.click(await screen.findByRole('button', { name: 'Account menu' }));
+    await userEvent.click(await screen.findByRole('menuitem', { name: 'Log out' }));
 
     expect(await screen.findByRole('form', { name: 'Log in' })).toBeVisible();
   });
@@ -127,7 +129,7 @@ describe('App', () => {
     const { dependencies } = renderApp('/words/new');
 
     await userEvent.type(await screen.findByRole('textbox', { name: 'Word' }), 'Baum');
-    await userEvent.type(screen.getByRole('textbox', { name: 'Language' }), 'de');
+    await userEvent.type(screen.getByRole('combobox', { name: 'Language' }), 'de{Enter}');
     await userEvent.type(screen.getByRole('textbox', { name: 'Translation' }), 'дерево');
     const addWord = screen.getByRole('button', { name: 'Add word' });
     await waitFor(() => expect(addWord).toBeEnabled());
@@ -139,65 +141,60 @@ describe('App', () => {
     });
   });
 
-  it('saves changed settings and clears the fixed language independently', async () => {
+  it('opens settings from the account menu and saves each change at once', async () => {
     const repository = createFakeSessionRepository();
     const update = vi.spyOn(repository, 'updatePreferences');
-    renderApp('/settings', { sessionRepository: repository });
-    const form = within(await screen.findByRole('form', { name: 'Interface settings' }));
-    const language = form.getByRole('textbox', { name: 'Default word language' });
-    const save = form.getByRole('button', { name: 'Save settings' });
+    renderApp('/', { sessionRepository: repository });
 
-    expect(save).toBeDisabled();
-    await userEvent.type(language, 'invalid');
-    await userEvent.click(save);
-    expect(await form.findByText('Use a language code such as de, fr, or pt-BR')).toBeVisible();
-    expect(update).not.toHaveBeenCalled();
+    await userEvent.click(await screen.findByRole('button', { name: 'Account menu' }));
+    await userEvent.click(await screen.findByRole('menuitem', { name: 'Settings' }));
+    expect(await screen.findByRole('heading', { level: 1, name: 'Settings' })).toBeVisible();
 
-    await userEvent.clear(language);
-    await userEvent.type(language, 'pt-BR');
-    await userEvent.click(form.getByRole('checkbox', { name: 'Show dictionary sources' }));
-    await userEvent.click(form.getByRole('checkbox', { name: 'Show context before the answer' }));
-    await userEvent.selectOptions(form.getByRole('combobox', { name: 'Theme' }), 'dark');
-    await userEvent.click(save);
+    await userEvent.click(screen.getByRole('switch', { name: 'Show dictionary sources' }));
+    await userEvent.click(screen.getByRole('switch', { name: 'Show context before the answer' }));
+    await userEvent.click(screen.getByRole('radio', { name: 'Dark' }));
+    const language = screen.getByRole('combobox', { name: 'Default word language' });
+    await userEvent.type(language, 'pt-BR{Enter}');
 
-    await waitFor(() => expect(form.getByRole('status')).toHaveTextContent('Settings saved.'));
-    expect(update).toHaveBeenLastCalledWith({
-      defaultWordLanguage: 'pt-BR',
-      showDictionarySources: false,
-      showReviewContextBeforeAnswer: false,
-      theme: 'dark',
-    });
+    await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent('Settings saved.'));
+    expect(update.mock.calls.map(([changes]) => changes)).toEqual([
+      { showDictionarySources: false },
+      { showReviewContextBeforeAnswer: false },
+      { theme: 'dark' },
+      { defaultWordLanguage: 'pt-BR' },
+    ]);
     expect(document.documentElement).toHaveAttribute('data-theme', 'dark');
 
     await userEvent.clear(language);
-    await userEvent.click(save);
-    await waitFor(() => expect(form.getByRole('status')).toHaveTextContent('Settings saved.'));
-    expect(update).toHaveBeenLastCalledWith({ defaultWordLanguage: null });
+    await userEvent.type(language, 'Klingonish{Enter}');
+    expect(await screen.findByText(/Choose a language or enter a code/)).toBeVisible();
+    expect(update).toHaveBeenCalledTimes(4);
+
+    await userEvent.clear(language);
+    await userEvent.tab();
+    await waitFor(() => {
+      expect(update).toHaveBeenLastCalledWith({ defaultWordLanguage: null });
+    });
     await expect(repository.current()).resolves.toMatchObject({
       preferences: { theme: 'dark', defaultWordLanguage: null },
     });
   });
 
-  it('keeps unsaved settings after an error and applies them only after a retry', async () => {
+  it('rolls a setting back and shows a toast when saving fails', async () => {
     const repository = createFakeSessionRepository();
-    const update = vi.spyOn(repository, 'updatePreferences');
-    update.mockRejectedValueOnce(new Error('Could not save settings'));
+    const saving = Promise.withResolvers<never>();
+    vi.spyOn(repository, 'updatePreferences').mockReturnValueOnce(saving.promise);
     renderApp('/settings', { sessionRepository: repository });
-    const form = within(await screen.findByRole('form', { name: 'Interface settings' }));
-    const theme = form.getByRole('combobox', { name: 'Theme' });
-    const save = form.getByRole('button', { name: 'Save settings' });
+    const sources = await screen.findByRole('switch', { name: 'Show dictionary sources' });
 
-    await userEvent.selectOptions(theme, 'light');
-    await userEvent.click(save);
-    expect(await form.findByRole('alert')).toHaveTextContent(
-      'Something unexpected happened. Try again later.',
-    );
-    expect(theme).toHaveValue('light');
-    expect(document.documentElement).not.toHaveAttribute('data-theme', 'light');
+    await userEvent.click(sources);
+    expect(sources).not.toBeChecked();
+    expect(screen.getByRole('status')).toHaveTextContent('Saving…');
+    saving.reject(new Error('offline'));
 
-    await userEvent.click(save);
-    await waitFor(() => expect(form.getByRole('status')).toHaveTextContent('Settings saved.'));
-    expect(document.documentElement).toHaveAttribute('data-theme', 'light');
+    expect(await screen.findByRole('alert')).toHaveTextContent('Could not save settings');
+    expect(sources).toBeChecked();
+    expect(screen.getByRole('status')).toBeEmptyDOMElement();
   });
 
   it('reviews one language from the URL', async () => {

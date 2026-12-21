@@ -1,0 +1,40 @@
+.root {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: var(--space-4);
+}
+
+.label {
+  flex: 1;
+  cursor: pointer;
+}
+
+.track {
+  display: inline-flex;
+  flex: none;
+  width: var(--space-12);
+  padding: var(--outline-width);
+  border: var(--outline-width) solid var(--color-outline);
+  border-radius: var(--radius-pill);
+  cursor: pointer;
+  background-color: var(--color-surface-muted);
+  transition: background-color var(--duration-fast) ease;
+}
+
+.track[data-checked] {
+  background-color: var(--color-primary);
+}
+
+.thumb {
+  width: var(--space-5);
+  height: var(--space-5);
+  border-radius: var(--radius-full);
+  background-color: var(--color-text);
+  transition: translate var(--duration-fast) ease;
+}
+
+.thumb[data-checked] {
+  background-color: var(--color-primary-contrast);
+  translate: calc(var(--space-12) - var(--space-5) - 4 * var(--outline-width)) 0;
+}
