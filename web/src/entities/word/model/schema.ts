@@ -30,6 +30,30 @@ export const wordFieldSchemas = {
   ),
 };
 
+/** Validation of the notes, tags, and own examples fields shared by the add and edit forms. */
+export const wordNoteFieldSchemas = {
+  notes: z.string().max(2000, 'Keep it under 2000 characters'),
+  tags: z.string().max(500, 'Keep it under 500 characters'),
+  ownExamples: z.string().max(4000, 'Keep it under 4000 characters'),
+};
+
+/** Splits comma-separated tags, dropping blanks and repeats. */
+export const splitTags = (value: string): string[] => [
+  ...new Set(
+    value
+      .split(',')
+      .map((tag) => tag.trim().replace(/^#/, ''))
+      .filter((tag) => tag !== ''),
+  ),
+];
+
+/** Splits text into trimmed non-empty lines. */
+export const splitLines = (value: string): string[] =>
+  value
+    .split('\n')
+    .map((line) => line.trim())
+    .filter((line) => line !== '');
+
 /** Converts an optional form field to the API value: `null` when blank. */
 export const blankToNull = (value: string): string | null =>
   value.trim() === '' ? null : value.trim();

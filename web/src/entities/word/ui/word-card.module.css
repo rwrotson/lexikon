@@ -1,6 +1,7 @@
 .card {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr) auto;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr) 14rem;
+  min-height: 4.5rem;
   align-items: center;
   gap: var(--space-2) var(--space-6);
   padding: var(--space-4) var(--space-6);
@@ -58,6 +59,7 @@
 
 .meta {
   display: flex;
+  justify-content: end;
   align-items: center;
   gap: var(--space-3);
   color: var(--color-text-muted);
@@ -67,5 +69,9 @@
 @media (width <= 48rem) {
   .card {
     grid-template-columns: minmax(0, 1fr);
+  }
+
+  .meta {
+    justify-content: start;
   }
 }

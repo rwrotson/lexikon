@@ -11,7 +11,7 @@
   --color-text: light-dark(#17132b, #f0eefb);
   --color-text-muted: light-dark(#5a5675, #b0abc8);
   --color-border: light-dark(#d4d0ea, #3a3550);
-  --color-outline: light-dark(#17132b, #f0eefb);
+  --color-outline: light-dark(#17132b, #4a4466);
   --color-primary: light-dark(#5b3df5, #a898ff);
   --color-primary-hover: light-dark(#4727e0, #c0b4ff);
   --color-primary-contrast: light-dark(#fff, #14102a);

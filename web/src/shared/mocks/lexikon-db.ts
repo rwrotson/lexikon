@@ -54,6 +54,19 @@ export interface SeedWord {
 /** Result of a write that may conflict with an existing word or miss its target. */
 export type WriteResult = WordResponse | 'not-found' | 'duplicate';
 
+/** Optional fields of a created word; omitted ones become `null` or empty. */
+function optionalFields(input: CreateWord) {
+  return {
+    context: input.context ?? null,
+    source_app: input.source_app ?? null,
+    source_url: input.source_url ?? null,
+    entry: input.entry ?? null,
+    notes: input.notes ?? null,
+    tags: input.tags ?? [],
+    own_examples: input.own_examples ?? [],
+  };
+}
+
 /** In-memory backend state behind the mock handlers. */
 export interface LexikonDb {
   readonly signedIn: boolean;
@@ -258,14 +271,8 @@ export function createLexikonDb(
         text: input.text,
         language: input.language,
         translation: input.translation,
-        context: input.context ?? null,
-        source_app: input.source_app ?? null,
-        source_url: input.source_url ?? null,
-        entry: input.entry ?? null,
+        ...optionalFields(input),
         entry_edited: false,
-        notes: null,
-        tags: [],
-        own_examples: [],
         created_at: now,
         updated_at: now,
         due_at: now,

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { blankToNull, wordFieldSchemas } from './schema';
+import { blankToNull, splitLines, splitTags, wordFieldSchemas } from './schema';
 
 describe('wordFieldSchemas', () => {
   it('accepts language codes the API accepts', () => {
@@ -19,5 +19,18 @@ describe('blankToNull', () => {
   it('trims values and turns blanks into null', () => {
     expect(blankToNull('  a ')).toBe('a');
     expect(blankToNull('   ')).toBeNull();
+  });
+});
+
+describe('splitTags', () => {
+  it('trims, drops blanks and hashes, and removes repeats', () => {
+    expect(splitTags(' a, #b ,, a ,')).toEqual(['a', 'b']);
+    expect(splitTags('')).toEqual([]);
+  });
+});
+
+describe('splitLines', () => {
+  it('keeps trimmed non-empty lines', () => {
+    expect(splitLines(' one \n\n two\n  ')).toEqual(['one', 'two']);
   });
 });

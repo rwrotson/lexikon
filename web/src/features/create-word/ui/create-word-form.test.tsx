@@ -77,6 +77,27 @@ describe('CreateWordForm', () => {
     expect(useLastLanguageStore.getState().language).toBe('de');
   });
 
+  it('saves notes, tags, and own examples from the notes section', async () => {
+    const { repository } = renderForm();
+
+    await fillRequired('Haus', 'de', 'дом');
+    await userEvent.click(screen.getByText('Your notes'));
+    await userEvent.type(field('Notes'), ' Mnemonic ');
+    await userEvent.type(field('Tags'), 'home, #house, home');
+    await userEvent.type(field('Your examples'), 'Ein Haus.{Enter}{Enter} Das Haus. ');
+    await submit();
+
+    expect(await screen.findByRole('status')).toHaveTextContent('Saved “Haus”.');
+    expect((await repository.list({})).words[0]).toMatchObject({
+      notes: 'Mnemonic',
+      tags: ['home', 'house'],
+      ownExamples: ['Ein Haus.', 'Das Haus.'],
+    });
+    await waitFor(() => {
+      expect(field('Notes')).toHaveValue('');
+    });
+  });
+
   it('fills and saves the lemma, its translation and the article for the original form', async () => {
     const repository = createFakeWordRepository();
     const entry = makeEntry({

@@ -1,5 +1,8 @@
 .page {
   display: grid;
+  width: 100%;
+  max-width: var(--content-narrow);
+  margin-inline: auto;
   gap: var(--space-6);
 }
 

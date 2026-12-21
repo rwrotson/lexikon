@@ -3,7 +3,13 @@ export { formatFrequency, formatGrammar } from './lib/entry';
 export { formatDateTime, formatDue, languageName, languageTone, STATUS_LABELS } from './lib/format';
 export { wordKeys, wordQueries } from './model/queries';
 export type { WordRepository } from './model/repository';
-export { blankToNull, wordFieldSchemas } from './model/schema';
+export {
+  blankToNull,
+  splitLines,
+  splitTags,
+  wordFieldSchemas,
+  wordNoteFieldSchemas,
+} from './model/schema';
 export { useWordRepository, WordRepositoryProvider } from './model/repository-context';
 export {
   type DictionaryEntry,

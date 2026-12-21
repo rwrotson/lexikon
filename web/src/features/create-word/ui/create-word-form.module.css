@@ -1,5 +1,6 @@
 .form {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   justify-items: stretch;
   gap: var(--space-4);
 }
@@ -10,7 +11,8 @@
 
 .row {
   display: grid;
-  grid-template-columns: 2fr 1fr;
+  grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
+  align-items: start;
   gap: var(--space-4);
 }
 
@@ -37,10 +39,66 @@
   gap: var(--space-2);
 }
 
-.preview {
+.layout {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-6);
+}
+
+.preview {
+  --color-text-muted: color-mix(in srgb, var(--tone-ink) 72%, transparent);
+  --color-primary: var(--tone-ink);
+  --color-border: color-mix(in srgb, var(--tone-ink) 25%, transparent);
+  --color-bg: var(--tone-paper);
+
+  display: grid;
+  align-content: start;
   gap: var(--space-4);
   padding: var(--space-6);
-  border-radius: var(--radius-lg);
-  background-color: var(--color-surface);
+  border: var(--outline-width) solid var(--tone-ink);
+  border-radius: var(--radius-xl);
+  background-color: var(--tone-1);
+  color: var(--tone-ink);
+}
+
+.preview[data-tone='2'] {
+  background-color: var(--tone-2);
+}
+
+.preview[data-tone='3'] {
+  background-color: var(--tone-3);
+}
+
+.preview[data-tone='4'] {
+  background-color: var(--tone-4);
+}
+
+@media (width >= 64rem) {
+  .layout {
+    grid-template-columns: minmax(0, 40rem) minmax(0, 1fr);
+    align-items: start;
+  }
+
+  .preview {
+    position: sticky;
+    top: var(--space-6);
+  }
+}
+
+.more {
+  display: grid;
+  gap: var(--space-3);
+}
+
+.summary {
+  width: fit-content;
+  color: var(--color-primary);
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.moreFields {
+  display: grid;
+  gap: var(--space-4);
+  margin-top: var(--space-3);
 }

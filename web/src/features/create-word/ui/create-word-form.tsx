@@ -6,6 +6,9 @@ import {
   DictionaryEntryView,
   DuplicateWordError,
   EntryPronunciation,
+  languageTone,
+  splitLines,
+  splitTags,
   type Word,
   WORD_LIMITS,
 } from '@/entities/word';
@@ -75,7 +78,16 @@ export function CreateWordForm({
   const [lookupText, setLookupText] = useState('');
   const [manualTranslation, setManualTranslation] = useState(false);
   const form = useForm({
-    defaultValues: { text: '', language, translation: '', context: '', sourceUrl: '' },
+    defaultValues: {
+      text: '',
+      language,
+      translation: '',
+      context: '',
+      sourceUrl: '',
+      notes: '',
+      tags: '',
+      ownExamples: '',
+    },
     validators: { onSubmit: createWordSchema },
     onSubmit: async ({ value, formApi }): Promise<void> => {
       if (waitingForEntry || (!manualTranslation && value.translation !== suggestion)) {
@@ -88,6 +100,9 @@ export function CreateWordForm({
         context: blankToNull(value.context),
         sourceUrl: blankToNull(value.sourceUrl),
         entry: entry ?? null,
+        notes: blankToNull(value.notes),
+        tags: splitTags(value.tags),
+        ownExamples: splitLines(value.ownExamples),
       });
       setLanguage(word.language);
       setSaved(word);
@@ -99,6 +114,9 @@ export function CreateWordForm({
         translation: '',
         context: '',
         sourceUrl: '',
+        notes: '',
+        tags: '',
+        ownExamples: '',
       });
       onCreated?.(word);
     },
@@ -137,131 +155,181 @@ export function CreateWordForm({
   }, [form, manualTranslation, suggestion, values.text, values.language, values.context]);
 
   return (
-    <form
-      className={styles.form}
-      aria-label="Add a word"
-      noValidate
-      onSubmit={(event) => {
-        event.preventDefault();
-        setSaved(undefined);
-        void form.handleSubmit().catch(() => undefined);
-      }}
-    >
-      <div className={styles.row}>
-        <form.Field name="text">
+    <div className={styles.layout}>
+      <form
+        className={styles.form}
+        aria-label="Add a word"
+        noValidate
+        onSubmit={(event) => {
+          event.preventDefault();
+          setSaved(undefined);
+          void form.handleSubmit().catch(() => undefined);
+        }}
+      >
+        <div className={styles.row}>
+          <form.Field name="text">
+            {(field) => (
+              <TextField
+                label="Word"
+                name={field.name}
+                value={field.state.value}
+                onChange={(text) => {
+                  setLookupText(text.trim());
+                  field.handleChange(text);
+                }}
+                onBlur={field.handleBlur}
+                error={field.state.meta.errors[0]?.message}
+              />
+            )}
+          </form.Field>
+          <form.Field name="language">
+            {(field) => (
+              <TextField
+                label="Language"
+                name={field.name}
+                value={field.state.value}
+                onChange={(language) => {
+                  setLookupText(form.getFieldValue('text').trim());
+                  field.handleChange(language);
+                }}
+                onBlur={field.handleBlur}
+                error={field.state.meta.errors[0]?.message}
+                description="Code such as de or fr"
+              />
+            )}
+          </form.Field>
+        </div>
+        <form.Field name="translation">
           {(field) => (
             <TextField
-              label="Word"
+              label="Translation"
               name={field.name}
               value={field.state.value}
-              onChange={(text) => {
-                setLookupText(text.trim());
-                field.handleChange(text);
+              onChange={(translation) => {
+                setManualTranslation(true);
+                field.handleChange(translation);
               }}
               onBlur={field.handleBlur}
               error={field.state.meta.errors[0]?.message}
             />
           )}
         </form.Field>
-        <form.Field name="language">
-          {(field) => (
-            <TextField
-              label="Language"
-              name={field.name}
-              value={field.state.value}
-              onChange={(language) => {
-                setLookupText(form.getFieldValue('text').trim());
-                field.handleChange(language);
-              }}
-              onBlur={field.handleBlur}
-              error={field.state.meta.errors[0]?.message}
-              description="Code such as de or fr"
-            />
-          )}
-        </form.Field>
-      </div>
-      <form.Field name="translation">
-        {(field) => (
-          <TextField
-            label="Translation"
-            name={field.name}
-            value={field.state.value}
-            onChange={(translation) => {
-              setManualTranslation(true);
-              field.handleChange(translation);
-            }}
-            onBlur={field.handleBlur}
-            error={field.state.meta.errors[0]?.message}
-          />
+        <SuggestionFeedback
+          pending={translating}
+          message="Translating…"
+          error={translationError}
+          retry={() => void retryTranslation()}
+          retryLabel="Retry translation"
+        />
+        <SuggestionFeedback
+          pending={lookupPending}
+          message="Looking up dictionary entry…"
+          error={lookupError}
+          retry={() => void retryLookup()}
+          retryLabel="Retry dictionary lookup"
+        />
+        {entry === null && (
+          <p className={styles.note} aria-live="polite">
+            No dictionary entry found.
+          </p>
         )}
-      </form.Field>
-      <SuggestionFeedback
-        pending={translating}
-        message="Translating…"
-        error={translationError}
-        retry={() => void retryTranslation()}
-        retryLabel="Retry translation"
-      />
-      <SuggestionFeedback
-        pending={lookupPending}
-        message="Looking up dictionary entry…"
-        error={lookupError}
-        retry={() => void retryLookup()}
-        retryLabel="Retry dictionary lookup"
-      />
-      {entry === null && (
-        <p className={styles.note} aria-live="polite">
-          No dictionary entry found.
+        <form.Field name="context">
+          {(field) => (
+            <TextAreaField
+              label="Context"
+              name={field.name}
+              value={field.state.value}
+              onChange={field.handleChange}
+              onBlur={field.handleBlur}
+              error={field.state.meta.errors[0]?.message}
+              description={`Optional sentence with the word, up to ${String(WORD_LIMITS.context)} characters`}
+            />
+          )}
+        </form.Field>
+        <form.Field name="sourceUrl">
+          {(field) => (
+            <TextField
+              label="Source link"
+              name={field.name}
+              type="url"
+              value={field.state.value}
+              onChange={field.handleChange}
+              onBlur={field.handleBlur}
+              error={field.state.meta.errors[0]?.message}
+              description="Optional"
+            />
+          )}
+        </form.Field>
+        <details className={styles.more}>
+          <summary className={styles.summary}>Your notes</summary>
+          <div className={styles.moreFields}>
+            <form.Field name="notes">
+              {(field) => (
+                <TextAreaField
+                  label="Notes"
+                  name={field.name}
+                  description="A mnemonic or anything you want to remember."
+                  value={field.state.value}
+                  onChange={field.handleChange}
+                  onBlur={field.handleBlur}
+                  error={field.state.meta.errors[0]?.message}
+                />
+              )}
+            </form.Field>
+            <form.Field name="tags">
+              {(field) => (
+                <TextField
+                  label="Tags"
+                  name={field.name}
+                  description="Separate tags with commas."
+                  value={field.state.value}
+                  onChange={field.handleChange}
+                  onBlur={field.handleBlur}
+                  error={field.state.meta.errors[0]?.message}
+                />
+              )}
+            </form.Field>
+            <form.Field name="ownExamples">
+              {(field) => (
+                <TextAreaField
+                  label="Your examples"
+                  name={field.name}
+                  description="One sentence per line."
+                  value={field.state.value}
+                  onChange={field.handleChange}
+                  onBlur={field.handleBlur}
+                  error={field.state.meta.errors[0]?.message}
+                />
+              )}
+            </form.Field>
+          </div>
+        </details>
+        {createWord.isError && (
+          <p role="alert" className={styles.error}>
+            {saveErrorMessage(createWord.error)}
+          </p>
+        )}
+        <p role="status" className={styles.saved}>
+          {saved === undefined ? '' : `Saved “${saved.text}”.`}
         </p>
-      )}
+        <form.Subscribe selector={(state) => state.isSubmitting}>
+          {(isSubmitting) => (
+            <Button type="submit" disabled={isSubmitting || waitingForEntry}>
+              {isSubmitting ? 'Saving…' : 'Add word'}
+            </Button>
+          )}
+        </form.Subscribe>
+      </form>
       {entry && (
-        <div className={styles.preview}>
+        <aside
+          className={styles.preview}
+          data-tone={languageTone(values.language.trim())}
+          aria-label="Dictionary entry"
+        >
           <EntryPronunciation entry={entry} lang={values.language.trim()} />
           <DictionaryEntryView entry={entry} />
-        </div>
+        </aside>
       )}
-      <form.Field name="context">
-        {(field) => (
-          <TextAreaField
-            label="Context"
-            name={field.name}
-            value={field.state.value}
-            onChange={field.handleChange}
-            onBlur={field.handleBlur}
-            error={field.state.meta.errors[0]?.message}
-            description={`Optional sentence with the word, up to ${String(WORD_LIMITS.context)} characters`}
-          />
-        )}
-      </form.Field>
-      <form.Field name="sourceUrl">
-        {(field) => (
-          <TextField
-            label="Source link"
-            name={field.name}
-            type="url"
-            value={field.state.value}
-            onChange={field.handleChange}
-            onBlur={field.handleBlur}
-            error={field.state.meta.errors[0]?.message}
-            description="Optional"
-          />
-        )}
-      </form.Field>
-      {createWord.isError && (
-        <p role="alert" className={styles.error}>
-          {saveErrorMessage(createWord.error)}
-        </p>
-      )}
-      <p role="status" className={styles.saved}>
-        {saved === undefined ? '' : `Saved “${saved.text}”.`}
-      </p>
-      <form.Subscribe selector={(state) => state.isSubmitting}>
-        {(isSubmitting) => (
-          <Button type="submit" disabled={isSubmitting || waitingForEntry}>
-            {isSubmitting ? 'Saving…' : 'Add word'}
-          </Button>
-        )}
-      </form.Subscribe>
-    </form>
+    </div>
   );
 }

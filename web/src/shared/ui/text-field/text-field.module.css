@@ -1,5 +1,6 @@
 .field {
   display: grid;
+  align-content: start;
   gap: var(--space-1);
 }
 
@@ -9,6 +10,7 @@
 }
 
 .control {
+  min-width: 0;
   padding: var(--space-3) var(--space-4);
   border: var(--outline-width) solid var(--color-border);
   border-radius: var(--radius-md);

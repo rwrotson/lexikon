@@ -36,7 +36,8 @@
 }
 
 .play:hover {
-  background-color: var(--color-primary-soft);
+  background-color: var(--tone-ink);
+  color: var(--tone-paper);
 }
 
 .icon {

@@ -1,12 +1,12 @@
 import { useForm } from '@tanstack/react-form';
 import type { ReactNode } from 'react';
 
-import { blankToNull, DuplicateWordError, type Word } from '@/entities/word';
+import { blankToNull, DuplicateWordError, splitLines, splitTags, type Word } from '@/entities/word';
 import { getErrorMessage } from '@/shared/api';
 import { Button, TextAreaField, TextField } from '@/shared/ui';
 
 import styles from './edit-word-form.module.css';
-import { editWordSchema, splitLines, splitTags } from '../model/schema';
+import { editWordSchema } from '../model/schema';
 import { useEditWord } from '../model/use-edit-word';
 
 export interface EditWordFormProps {

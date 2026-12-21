@@ -138,6 +138,9 @@ export interface NewWord {
   readonly context: string | null;
   readonly sourceUrl: string | null;
   readonly entry?: DictionaryEntry | null;
+  readonly notes?: string | null;
+  readonly tags?: readonly string[];
+  readonly ownExamples?: readonly string[];
 }
 
 /** Fields to change; `null` clears an optional field and omitted fields keep their value. */
