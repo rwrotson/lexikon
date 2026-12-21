@@ -67,7 +67,7 @@ The workflows live in `web/.github/` and are inactive there, like `backend/.gith
 - **`build`**: `vite build` (`quality` already type-checks), `pnpm docs:build`, `pnpm deps:audit`, and a Trivy filesystem scan (CRITICAL/HIGH).
 - **`image`**: builds the production image, checks that an invalid `APP_API_BASE_URL` stops it, smoke-tests it read-only (config, headers, `/api/` 404), runs the E2E suite against it with mocks enabled, and scans it with Trivy.
 
-`.github/workflows/release.yml` runs on `v*` tags and manual dispatch. It runs CI, scans the production image with Trivy, then pushes an amd64/arm64 image to GHCR and deploys the docs to GitHub Pages (`DOCS_BASE=/<repo>/`). Dependabot opens weekly grouped updates for npm, GitHub Actions (including the composite action), and Docker base images.
+Versioning is CalVer (`YYYY.MM.N`, tag `vYYYY.MM.N`) at the repository root, shared with the backend; there are no per-component changelogs or release workflows, and `package.json` keeps `version` `0.0.0`. Dependabot opens weekly grouped updates for npm, GitHub Actions (including the composite action), and Docker base images.
 
 ## Lexikon specifics
 

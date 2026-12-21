@@ -15,7 +15,7 @@ The add-word form suggests a translation into the language from your profile and
 | Quality           | ESLint (typescript-eslint strict, React, jsx-a11y, import-x, FSD boundaries), Steiger, Stylelint, Prettier                    |
 | Tests             | Vitest + Testing Library + MSW (90% coverage), Playwright + axe                                                               |
 | Delivery          | Multi-stage Docker image on unprivileged nginx with runtime config and a strict CSP; GitHub Actions; GHCR; VitePress on Pages |
-| Workflow          | lefthook, commitlint, commit-and-tag-version, Dependabot, AGENTS.md and Claude Code settings, hooks, and skills               |
+| Workflow          | lefthook, commitlint, Dependabot, AGENTS.md and Claude Code settings, hooks, and skills                                       |
 
 ## Quick start
 

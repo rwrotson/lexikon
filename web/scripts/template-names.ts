@@ -6,9 +6,8 @@ export const TEMPLATE_NAMES = [
   'fastapi-template',
 ] as const;
 
-/** Files that define the check itself or keep the template's history. */
+/** Files that define the check itself. */
 export const IGNORED_FILES: readonly string[] = [
-  'CHANGELOG.md',
   'scripts/template-names.ts',
   'scripts/template-names.test.ts',
 ];

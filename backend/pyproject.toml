@@ -1,6 +1,6 @@
 [project]
 name = "lexikon-backend"
-version = "0.1.0"
+version = "0.0.0"
 description = "Lexikon API: personal multilingual vocabulary and exercises"
 authors = [{ name = "Igor Lashkov", email = "rwrotson@yandex.ru" }]
 readme = "README.md"
@@ -60,7 +60,6 @@ lexicon = [
 
 [dependency-groups]
 dev = [
-    "commitizen>=4.19.2",
     "httpx2>=2.13.1",
     "import-linter>=2.15",
     "mypy>=2.4.0",
@@ -211,14 +210,6 @@ max-complexity = 8
 
 [tool.ruff.lint.isort]
 known-first-party = ["app"]
-
-[tool.commitizen]
-name = "cz_conventional_commits"
-tag_format = "v$version"
-version_scheme = "pep440"
-version_provider = "uv"
-update_changelog_on_bump = true
-major_version_zero = true
 
 [tool.importlinter]
 root_package = "app"

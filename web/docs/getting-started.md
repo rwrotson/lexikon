@@ -33,12 +33,11 @@ To use a real backend, set `APP_ENABLE_MOCKS=false` in `.env`. The dev server pr
 | `pnpm gen`                                         | Scaffold a slice or a shared UI component                                                        |
 | `pnpm docs` / `pnpm docs:build`                    | Documentation site                                                                               |
 | `pnpm deps:audit`                                  | Audit production dependencies                                                                    |
-| `pnpm release`                                     | Bump the version, update `CHANGELOG.md`, and tag                                                 |
 | `pnpm template:check`                              | List template names left in a new project                                                        |
 
-## Commits and releases
+## Commits and versions
 
-Commit messages follow [Conventional Commits](https://www.conventionalcommits.org/), and the `commit-msg` hook checks them. `pnpm release` derives the next version from the commits, updates `CHANGELOG.md`, commits, and tags `vX.Y.Z`. Pushing the tag runs the release workflow.
+Commit messages follow [Conventional Commits](https://www.conventionalcommits.org/), and the `commit-msg` hook checks them. There is no per-component changelog: `git log` is the developer changelog. The product uses one CalVer version (`YYYY.MM.N`, tag `vYYYY.MM.N`) at the repository root; the `version` in `package.json` stays `0.0.0`.
 
 ## Origin
 

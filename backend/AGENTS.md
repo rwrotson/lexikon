@@ -55,7 +55,7 @@ Follow the import direction in `docs/architecture.md`: HTTP → services ← inf
 
 ## Deployment and releases
 
-The production image uses one Uvicorn worker, trusts proxy headers from `FORWARDED_ALLOW_IPS`, and logs to stdout. `compose.yml` binds the app to localhost on the VPS, rotates container logs, and has a `migrate` profile service; an external reverse proxy must block public access to `/metrics`. `compose.dev.yml` adds a hot reload development stage and optional database profiles. Version tags run CI, then publish an amd64/arm64 image to GHCR and the ProperDocs site to GitHub Pages. The VPS update is manual.
+The production image uses one Uvicorn worker, trusts proxy headers from `FORWARDED_ALLOW_IPS`, and logs to stdout. `compose.yml` binds the app to localhost on the VPS, rotates container logs, and has a `migrate` profile service; an external reverse proxy must block public access to `/metrics`. `compose.dev.yml` adds a hot reload development stage and optional database profiles. Versioning is CalVer (`YYYY.MM.N`, tag `vYYYY.MM.N`) at the repository root, shared with the web interface; `pyproject.toml` keeps `version` `0.0.0` and there is no per-component changelog. The VPS update is manual.
 
 The user's `.env` and secrets stay untracked. Update README, `.env.example`, and the docs when changing public settings, endpoints, storage extras, or deployment instructions.
 
