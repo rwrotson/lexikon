@@ -178,3 +178,42 @@ def test_browser_session_edits_and_deletes_words(
 
         assert client.post("/api/v1/auth/logout").status_code == 204
         assert client.get("/api/v1/auth/me").status_code == 401
+
+
+def test_undo_sorting_and_bulk_routes(postgres_dsn: str, token: str) -> None:
+    settings = Settings(
+        environment="test", postgres_orm=PostgresOrmSettings(dsn=SecretStr(postgres_dsn))
+    )
+    with TestClient(
+        create_app(settings),
+        base_url="http://localhost",
+        headers={"Authorization": f"Bearer {token}"},
+    ) as client:
+        words = {
+            text: client.post(
+                "/api/v1/words", json={"text": text, "language": "de", "translation": "x"}
+            ).json()
+            for text in ("Haus", "Baum", "Übung")
+        }
+        first = client.get("/api/v1/words", params={"sort": "text", "limit": 2})
+        cursor = first.headers["X-Next-Cursor"]
+        last = client.get("/api/v1/words", params={"sort": "text", "cursor": cursor})
+        assert [w["text"] for w in [*first.json(), *last.json()]] == ["Baum", "Haus", "Übung"]
+
+        reviews = f"/api/v1/words/{words['Haus']['id']}/reviews"
+        graded = client.post(reviews, json={"exercise_type": "typing", "grade": 4})
+        overview = client.get("/api/v1/overview").json()
+        assert (overview["languages"][0]["due_next_day"], overview["difficult"]) == (1, 0)
+        undone = client.delete(f"{reviews}/{graded.headers['X-Review-Id']}")
+        assert (undone.status_code, undone.json()) == (200, words["Haus"])
+
+        ids = [words["Baum"]["id"], words["Übung"]["id"]]
+        tagged = client.post("/api/v1/words/bulk/tags", json={"ids": ids, "tags": ["school"]})
+        assert tagged.status_code == 204
+        assert len(client.get("/api/v1/words", params={"tag": "School"}).json()) == 2
+        matched = client.post(
+            "/api/v1/words/match", json={"language": "de", "texts": ["ÜBUNG", "Tisch"]}
+        )
+        assert matched.json() == [{"text": "ÜBUNG", "id": ids[1]}]
+        assert client.post("/api/v1/words/bulk/delete", json={"ids": ids}).status_code == 204
+        assert client.get("/api/v1/words").json() == [words["Haus"]]

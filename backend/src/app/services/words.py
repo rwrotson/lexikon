@@ -1,3 +1,4 @@
+from collections.abc import Sequence
 from dataclasses import dataclass, replace
 from datetime import UTC, datetime
 from enum import Enum, auto
@@ -12,8 +13,11 @@ from app.services.unit_of_work import UnitOfWork
 INITIAL_EASE = 2.5
 # Anki's threshold: a word reviewed at intervals of three weeks or more counts as learned.
 MATURE_INTERVAL_DAYS = 21
+MAX_TAGS = 20
 
 type WordStatus = Literal["new", "learning", "mature"]
+# Newest first, alphabetical, soonest due first, lowest ease first; the id breaks ties.
+type WordSort = Literal["created", "text", "due", "difficulty"]
 
 
 class Unset(Enum):
@@ -92,19 +96,24 @@ class WordChanges:
 
 @dataclass(frozen=True, slots=True)
 class WordFilter:
-    """Narrow a word list; empty fields do not filter."""
+    """Narrow and order a word list; empty fields do not filter."""
 
     query: str | None = None
     language: str | None = None
     status: WordStatus | None = None
+    tag: str | None = None
+    difficult: bool = False
+    ids: tuple[UUID, ...] = ()
+    sort: WordSort = "created"
 
 
 @dataclass(frozen=True, slots=True)
 class WordCursor:
-    """Point after a word in the newest-first order, for keyset pagination."""
+    """Point after a word in one sort order by its `sort_key`, for keyset pagination."""
 
-    created_at: datetime
+    key: datetime | str | float
     id: UUID
+    sort: WordSort = "created"
 
 
 @dataclass(frozen=True, slots=True)
@@ -143,10 +152,18 @@ class WordRepository(Protocol):
         """Return one of the user's words."""
         ...
 
+    async def get_many(self, user_id: UUID, word_ids: Sequence[UUID]) -> list[Word]:
+        """Lock and return those of the words that belong to the user."""
+        ...
+
+    async def match(self, user_id: UUID, language: str, texts: Sequence[str]) -> dict[str, UUID]:
+        """Map the texts saved in the language, ignoring case, to their word ids."""
+        ...
+
     async def search(
         self, user_id: UUID, word_filter: WordFilter, limit: int, after: WordCursor | None
     ) -> list[Word]:
-        """Return a user's matching words newest first, starting after the cursor."""
+        """Return a user's matching words in the sort order, starting after its cursor."""
         ...
 
     async def update(self, word: Word) -> None:
@@ -155,6 +172,10 @@ class WordRepository(Protocol):
 
     async def delete(self, user_id: UUID, word_id: UUID) -> bool:
         """Delete one of the user's words with its reviews; return whether it existed."""
+        ...
+
+    async def delete_many(self, user_id: UUID, word_ids: Sequence[UUID]) -> None:
+        """Delete the user's words with these ids and their reviews."""
         ...
 
 
@@ -219,6 +240,19 @@ def word_status(schedule: Schedule) -> WordStatus:
     return "mature" if schedule.interval_days >= MATURE_INTERVAL_DAYS else "learning"
 
 
+def sort_key(word: Word, sort: WordSort) -> datetime | str | float:
+    """Return the value a word is ordered by."""
+    match sort:
+        case "created":
+            return word.created_at
+        case "text":
+            return word.text
+        case "due":
+            return word.schedule.due_at
+        case "difficulty":
+            return word.schedule.ease
+
+
 async def search_words(
     user: User,
     word_filter: WordFilter,
@@ -226,15 +260,19 @@ async def search_words(
     unit_of_work: WordsUnitOfWork,
     after: WordCursor | None = None,
 ) -> WordPage:
-    """Return one page of the user's words, newest first."""
+    """Return one page of the user's words in the sort order."""
+    if after is not None and after.sort != word_filter.sort:
+        raise InvalidInputError("The cursor belongs to another sort order")
     query = collapse_whitespace(word_filter.query or "") or None
-    word_filter = replace(word_filter, query=query)
+    tag = collapse_whitespace(word_filter.tag or "") or None
+    word_filter = replace(word_filter, query=query, tag=tag)
     async with unit_of_work:
         words = await unit_of_work.words.search(user.id, word_filter, limit + 1, after)
     if len(words) <= limit:
         return WordPage(words, None)
     last = words[limit - 1]
-    return WordPage(words[:limit], WordCursor(last.created_at, last.id))
+    cursor = WordCursor(sort_key(last, word_filter.sort), last.id, word_filter.sort)
+    return WordPage(words[:limit], cursor)
 
 
 async def get_word(user: User, word_id: UUID, unit_of_work: WordsUnitOfWork) -> Word:
@@ -326,6 +364,59 @@ async def delete_word(user: User, word_id: UUID, unit_of_work: WordsUnitOfWork) 
         if not await unit_of_work.words.delete(user.id, word_id):
             raise WordNotFoundError(word_id)
         await unit_of_work.commit()
+
+
+async def get_owned_words(
+    user: User, word_ids: Sequence[UUID], unit_of_work: WordsUnitOfWork
+) -> list[Word]:
+    """Lock the user's words inside an open unit of work, failing when any is missing."""
+    words = await unit_of_work.words.get_many(user.id, word_ids)
+    found = {word.id for word in words}
+    for word_id in word_ids:
+        if word_id not in found:
+            raise WordNotFoundError(word_id)
+    return words
+
+
+async def tag_words(
+    user: User,
+    word_ids: Sequence[UUID],
+    tags: tuple[str, ...],
+    unit_of_work: WordsUnitOfWork,
+    now: datetime | None = None,
+) -> None:
+    """Add tags to several words, changing all of them or none."""
+    if not normalize_tags(tags):
+        raise InvalidInputError("Tags must not be blank")
+    async with unit_of_work:
+        for word in await get_owned_words(user, word_ids, unit_of_work):
+            merged = normalize_tags((*word.tags, *tags))
+            if len(merged) > MAX_TAGS:
+                raise InvalidInputError(f"“{word.text}” would have more than {MAX_TAGS} tags")
+            if merged != word.tags:
+                updated = replace(word, tags=merged, updated_at=now or datetime.now(UTC))
+                await unit_of_work.words.update(updated)
+        await unit_of_work.commit()
+
+
+async def delete_words(user: User, word_ids: Sequence[UUID], unit_of_work: WordsUnitOfWork) -> None:
+    """Delete several words with their review history, or none when any is missing."""
+    async with unit_of_work:
+        await get_owned_words(user, word_ids, unit_of_work)
+        await unit_of_work.words.delete_many(user.id, word_ids)
+        await unit_of_work.commit()
+
+
+async def match_words(
+    user: User, language: str, texts: Sequence[str], unit_of_work: WordsUnitOfWork
+) -> dict[str, UUID]:
+    """Map the texts already in the user's dictionary to their word ids."""
+    normalized = {text: collapse_whitespace(text) for text in texts}
+    async with unit_of_work:
+        found = await unit_of_work.words.match(
+            user.id, language, sorted({text for text in normalized.values() if text})
+        )
+    return {text: found[key] for text, key in normalized.items() if key in found}
 
 
 async def refresh_word_entry(

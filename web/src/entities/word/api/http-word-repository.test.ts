@@ -104,6 +104,8 @@ describe('createHttpWordRepository', () => {
           tags: [],
           own_examples: [],
           status: 'new',
+          interval_days: 0,
+          next_intervals: { again: 1, hard: 1, good: 1, easy: 3 },
         }),
       ),
     );
@@ -169,6 +171,20 @@ describe('createHttpWordRepository', () => {
     const entry = await repository.lookupEntry('maison', 'fr', undefined, 'ru');
     expect(entry?.grammar?.gender).toBe('feminine');
     await expect(repository.lookupEntry('Haus', 'de')).resolves.toMatchObject({ headword: 'Haus' });
+  });
+
+  it('requires the review id header', async () => {
+    db.reset({ seed: seedWords });
+    const [haus] = seedWords;
+    server.use(
+      http.post(`${BASE_URL}/api/v1/words/:id/reviews`, () =>
+        HttpResponse.json(db.find(String(haus?.word.id)), { status: 201 }),
+      ),
+    );
+
+    await expect(
+      createRepository().review(String(haus?.word.id), 'good', 'listening'),
+    ).rejects.toThrow('X-Review-Id');
   });
 
   it('passes through errors other than 404 and 409', async () => {

@@ -116,3 +116,9 @@ class ReviewRow(Base):
     reviewed_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
     exercise_type: Mapped[str] = mapped_column(String(32))
     grade: Mapped[int] = mapped_column(SmallInteger)
+    # The assigned interval and the schedule it replaced; null for reviews stored before 0006.
+    interval_days: Mapped[int | None] = mapped_column(Integer)
+    previous_due_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    previous_interval_days: Mapped[int | None] = mapped_column(Integer)
+    previous_ease: Mapped[float | None] = mapped_column(Float)
+    previous_repetitions: Mapped[int | None] = mapped_column(Integer)

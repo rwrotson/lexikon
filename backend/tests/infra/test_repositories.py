@@ -1,5 +1,8 @@
+from dataclasses import replace
+from datetime import datetime
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock, create_autospec
+from uuid import uuid4
 
 import pytest
 from sqlalchemy.exc import IntegrityError, OperationalError
@@ -28,8 +31,21 @@ from app.infra.storage.tables import (
 )
 from app.services.accounts import ApiToken, UserAlreadyExistsError, WebSession
 from app.services.errors import UnavailableError
-from app.services.reviews import QueueCounts, Review
-from app.services.words import WordAlreadyExistsError, WordCursor, WordFilter, WordStatus
+from app.services.reviews import (
+    DictionaryOverview,
+    LanguageOverview,
+    QueueCounts,
+    Review,
+    TagCount,
+)
+from app.services.words import (
+    Schedule,
+    WordAlreadyExistsError,
+    WordCursor,
+    WordFilter,
+    WordSort,
+    WordStatus,
+)
 from tests.contracts.unit_of_work import START, make_user, make_word
 
 # Behaviour against a real database is covered by tests/integration/test_unit_of_work.py.
@@ -195,6 +211,7 @@ async def test_word_repository_round_trips_rows(session: MagicMock) -> None:
     after = WordCursor(word.created_at, word.id)
     assert await words.search(word.user_id, WordFilter(query="x"), 5, after) == [word]
     assert await words.get(word.user_id, word.id) == word
+    assert await words.get_many(word.user_id, [word.id]) == [word]
     session.scalar.return_value = None
     assert await words.get(word.user_id, word.id) is None
 
@@ -234,6 +251,42 @@ def test_filter_condition_covers_every_field(status: WordStatus) -> None:
     assert "lower(words.text) LIKE lower('%haus%')" in sql
     assert "words.language = 'de'" in sql
     assert "words.interval_days" in sql
+
+
+@pytest.mark.parametrize(
+    ("sort", "key", "order"),
+    [
+        ("created", START, "words.created_at DESC, words.id DESC"),
+        ("text", "Haus", 'words.text COLLATE "und-x-icu", words.id'),
+        ("due", START, "words.due_at, words.id"),
+        ("difficulty", 2.5, "words.ease, words.id"),
+    ],
+)
+async def test_search_compares_the_cursor_with_the_ordering_expression(
+    session: MagicMock, sort: WordSort, key: datetime | str | float, order: str
+) -> None:
+    session.scalars.return_value = []
+    word_filter = WordFilter(tag="b1", difficult=True, ids=(uuid4(),), sort=sort)
+
+    await PostgresWordRepository(session).search(
+        uuid4(), word_filter, 5, WordCursor(key, uuid4(), sort)
+    )
+
+    sql = " ".join(str(session.scalars.call_args.args[0]).split())
+    assert f"ORDER BY {order} LIMIT" in sql
+    comparison = "<" if sort == "created" else ">"
+    assert f"({order.replace(' DESC', '')}) {comparison} (" in sql
+    assert "FROM unnest(words.tags) AS tag" in sql
+
+
+async def test_words_are_matched_and_deleted_in_bulk(session: MagicMock) -> None:
+    word_id = uuid4()
+    words = PostgresWordRepository(session)
+    session.execute.return_value = [SimpleNamespace(requested="haus", id=word_id)]
+
+    assert await words.match(uuid4(), "de", ["haus"]) == {"haus": word_id}
+    await words.delete_many(uuid4(), [word_id])
+    assert session.execute.await_count == 2
 
 
 async def test_word_add_translates_duplicate(session: MagicMock) -> None:
@@ -307,7 +360,7 @@ def test_entries_saved_before_synonyms_still_load() -> None:
 
 async def test_review_repository_maps_rows_and_queue_queries(session: MagicMock) -> None:
     word = make_word(make_user(), "Haus")
-    review = Review(make_user().id, word.id, START, "flashcard", 4)
+    review = Review(uuid4(), word.id, START, "flashcard", 4, 6, Schedule(START, 1, 2.6, 1))
     reviews = PostgresReviewRepository(session)
 
     await reviews.add(review)
@@ -315,6 +368,8 @@ async def test_review_repository_maps_rows_and_queue_queries(session: MagicMock)
     assert isinstance(stored, ReviewRow)
     session.scalars.return_value = [stored]
     assert await reviews.for_word(word.id) == [review]
+    stored.previous_due_at = None
+    assert await reviews.for_word(word.id) == [replace(review, previous=None)]
 
     await PostgresWordRepository(session).add(word)
     session.scalars.return_value = [session.add.call_args.args[0]]
@@ -325,3 +380,10 @@ async def test_review_repository_maps_rows_and_queue_queries(session: MagicMock)
     result.one.return_value = (2, 3)
     session.execute.return_value = result
     assert await reviews.counts(word.user_id, None, START) == QueueCounts(due=2, new=3)
+    await reviews.delete(review.id)
+
+    result.all.side_effect = [[("de", 5, 1, 2, 2, 1, 0)], [("b1", 4)]]
+    session.scalar.return_value = 3
+    assert await reviews.overview(word.user_id, START) == DictionaryOverview(
+        [LanguageOverview("de", 5, 1, 2, 2, 1, 0)], [TagCount("b1", 4)], 3
+    )

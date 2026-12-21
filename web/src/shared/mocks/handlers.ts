@@ -7,6 +7,7 @@ import type { LexikonDb } from './lexikon-db';
 
 const PROBLEM = { 'Content-Type': 'application/problem+json' };
 const NEXT_CURSOR = 'X-Next-Cursor';
+const REVIEW_ID = 'X-Review-Id';
 
 function problem(status: number, title: string, detail?: unknown): Response {
   return HttpResponse.json(
@@ -33,13 +34,20 @@ const present = <T extends object>(values: T): { [K in keyof T]?: NonNullable<T[
 
 const INTEGER_PARAMS = new Set(['limit', 'new_limit']);
 
-/** Query parameters as an object, without empty values and with integers parsed. */
-const searchParams = (request: Request): Record<string, string | number> =>
-  Object.fromEntries(
-    [...new URL(request.url).searchParams]
+/** Query parameters as an object, without empty values; `id` repeats, the rest are scalars. */
+const searchParams = (request: Request): Record<string, unknown> => {
+  const params = new URL(request.url).searchParams;
+  const values = Object.fromEntries(
+    [...params]
       .filter(([, value]) => value !== '')
       .map(([key, value]) => [key, INTEGER_PARAMS.has(key) ? Number(value) : value]),
   );
+  return {
+    ...values,
+    ...(params.has('id') ? { id: params.getAll('id') } : {}),
+    ...(params.has('difficult') ? { difficult: params.get('difficult') === 'true' } : {}),
+  };
+};
 
 const germanTranslations = new Map([
   ['Baum', 'дерево'],
@@ -155,6 +163,9 @@ export function createHandlers(db: LexikonDb, baseUrl = '') {
       }
       const { limit, cursor, ...filter } = query.data;
       const page = db.list(present(filter), limit, cursor ?? undefined);
+      if (page === 'wrong-cursor') {
+        return problem(422, 'Unprocessable Content', 'The cursor belongs to another sort order');
+      }
       return HttpResponse.json(page.words, {
         headers: page.nextCursor === undefined ? {} : { [NEXT_CURSOR]: page.nextCursor },
       });
@@ -171,6 +182,46 @@ export function createHandlers(db: LexikonDb, baseUrl = '') {
       const word = db.insert(body.data);
       return word === 'duplicate' ? duplicate() : HttpResponse.json(word, { status: 201 });
     }),
+
+    http.post(`${words}/bulk/tags`, async ({ request }) => {
+      if (!signedIn()) {
+        return unauthorized();
+      }
+      const body = apiSchemas.zBulkTags.safeParse(await readJson(request));
+      if (!body.success) {
+        return invalid();
+      }
+      const result = db.addTags(body.data.ids, body.data.tags);
+      if (result === 'too-many-tags') {
+        return problem(422, 'Unprocessable Content', 'A word would have more than 20 tags');
+      }
+      return result === 'ok' ? new HttpResponse(null, { status: 204 }) : notFound();
+    }),
+
+    http.post(`${words}/bulk/delete`, async ({ request }) => {
+      if (!signedIn()) {
+        return unauthorized();
+      }
+      const body = apiSchemas.zBulkDelete.safeParse(await readJson(request));
+      if (!body.success) {
+        return invalid();
+      }
+      return db.removeMany(body.data.ids) ? new HttpResponse(null, { status: 204 }) : notFound();
+    }),
+
+    http.post(`${words}/match`, async ({ request }) => {
+      if (!signedIn()) {
+        return unauthorized();
+      }
+      const body = apiSchemas.zMatchWords.safeParse(await readJson(request));
+      return body.success
+        ? HttpResponse.json(db.match(body.data.language, body.data.texts))
+        : invalid();
+    }),
+
+    http.get(`${api}/overview`, () =>
+      signedIn() ? HttpResponse.json(db.overview()) : unauthorized(),
+    ),
 
     http.get(`${api}/reviews/queue`, ({ request }) => {
       if (!signedIn()) {
@@ -250,8 +301,27 @@ export function createHandlers(db: LexikonDb, baseUrl = '') {
       if (!body.success) {
         return invalid();
       }
-      const word = db.review(params.id, body.data.grade, body.data.exercise_type);
-      return word === undefined ? notFound() : HttpResponse.json(word, { status: 201 });
+      const recorded = db.review(params.id, body.data.grade, body.data.exercise_type);
+      return recorded === undefined
+        ? notFound()
+        : HttpResponse.json(recorded.word, {
+            status: 201,
+            headers: { [REVIEW_ID]: recorded.reviewId },
+          });
     }),
+
+    http.delete<{ id: string; reviewId: string }>(
+      `${words}/:id/reviews/:reviewId`,
+      ({ params }) => {
+        if (!signedIn()) {
+          return unauthorized();
+        }
+        const word = db.undoReview(params.id, params.reviewId);
+        if (word === 'conflict') {
+          return problem(409, 'Conflict', 'Only the latest review of a word can be undone');
+        }
+        return word === 'not-found' ? notFound() : HttpResponse.json(word);
+      },
+    ),
   ];
 }

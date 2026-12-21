@@ -56,6 +56,9 @@ describe('mock Lexikon handlers', () => {
     expect((await fetch('/api/v1/reviews/queue?limit=500')).status).toBe(422);
     expect((await fetch('/api/v1/words/x', { method: 'PATCH', body: '[' })).status).toBe(422);
     expect((await post('/api/v1/words/x/reviews', { grade: 9 })).status).toBe(422);
+    expect((await post('/api/v1/words/bulk/tags', { ids: [] })).status).toBe(422);
+    expect((await post('/api/v1/words/bulk/delete', { ids: [] })).status).toBe(422);
+    expect((await post('/api/v1/words/match', { language: 'German' })).status).toBe(422);
   });
 
   it('returns 404 problem details for a missing word', async () => {
@@ -78,9 +81,14 @@ describe('mock Lexikon handlers', () => {
       post('/api/v1/words/x/reviews', {}),
       post('/api/v1/words/x/dictionary/refresh', {}),
       fetch('/api/v1/reviews/queue'),
+      fetch('/api/v1/words/x/reviews/y', { method: 'DELETE' }),
+      post('/api/v1/words/bulk/tags', {}),
+      post('/api/v1/words/bulk/delete', {}),
+      post('/api/v1/words/match', {}),
+      fetch('/api/v1/overview'),
     ]);
 
-    expect(responses.map((response) => response.status)).toEqual(Array(10).fill(401));
+    expect(responses.map((response) => response.status)).toEqual(Array(15).fill(401));
   });
 
   it('rejects a dictionary refresh when the entry was edited by hand', async () => {

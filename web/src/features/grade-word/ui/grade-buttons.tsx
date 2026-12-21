@@ -35,13 +35,18 @@ export function GradeButtons({
     if (gradeWord.isPending) {
       return;
     }
-    gradeWord.mutateAsync({ id: word.id, grade: value }).then(onGraded, (error: unknown) => {
-      toast.show({
-        title: 'Could not save the answer',
-        description: getErrorMessage(error),
-        type: 'error',
-      });
-    });
+    gradeWord.mutateAsync({ id: word.id, grade: value }).then(
+      (recorded) => {
+        onGraded(recorded.word);
+      },
+      (error: unknown) => {
+        toast.show({
+          title: 'Could not save the answer',
+          description: getErrorMessage(error),
+          type: 'error',
+        });
+      },
+    );
   };
 
   const onKeyDown = useEffectEvent((event: KeyboardEvent) => {

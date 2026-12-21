@@ -55,7 +55,7 @@ function renderDetails(repository: WordRepository, wordId = '1') {
 describe('WordDetails', () => {
   it('shows the word, its details, entry, and review history', async () => {
     const repository = createFakeWordRepository([haus]);
-    await repository.review('1', 'good');
+    await repository.review('1', 'good', 'flashcard');
     renderDetails(repository);
 
     expect(screen.getByRole('status')).toHaveTextContent('Loading word');

@@ -1,7 +1,7 @@
 from typing import Annotated
 from uuid import UUID
 
-from fastapi import APIRouter, Query
+from fastapi import APIRouter, Query, Response
 from pydantic import BaseModel, Field
 
 from app.api.dependencies.auth import CurrentUser
@@ -18,7 +18,10 @@ from app.services.reviews import (
     record_review,
     review_history,
     review_queue,
+    undo_review,
 )
+
+REVIEW_ID_HEADER = "X-Review-Id"
 
 router = APIRouter(tags=["reviews"], responses=problem_responses(401))
 
@@ -53,6 +56,9 @@ class ReviewResponse(BaseModel):
     reviewed_at: Timestamp
     exercise_type: str
     grade: int
+    interval_days: int | None = Field(
+        description="Days until the next review it assigned; null for older reviews"
+    )
 
 
 def to_review_response(review: Review) -> ReviewResponse:
@@ -62,6 +68,7 @@ def to_review_response(review: Review) -> ReviewResponse:
         reviewed_at=review.reviewed_at,
         exercise_type=review.exercise_type,
         grade=review.grade,
+        interval_days=review.interval_days,
     )
 
 
@@ -81,11 +88,28 @@ async def queue(
 
 @router.post("/words/{word_id}/reviews", status_code=201, responses=problem_responses(404))
 async def create(
-    word_id: UUID, payload: CreateReview, user: CurrentUser, unit_of_work: UnitOfWork
+    word_id: UUID,
+    payload: CreateReview,
+    user: CurrentUser,
+    unit_of_work: UnitOfWork,
+    response: Response,
 ) -> WordResponse:
-    """Record a graded answer and return the word with its next review date."""
+    """Record a graded answer and return the word with its next review date.
+
+    `X-Review-Id` holds the id to undo the answer with.
+    """
     answer = Answer(exercise_type=payload.exercise_type, grade=payload.grade)
-    return to_response(await record_review(user, word_id, answer, unit_of_work))
+    recorded = await record_review(user, word_id, answer, unit_of_work)
+    response.headers[REVIEW_ID_HEADER] = str(recorded.review.id)
+    return to_response(recorded.word)
+
+
+@router.delete("/words/{word_id}/reviews/{review_id}", responses=problem_responses(404, 409))
+async def undo(
+    word_id: UUID, review_id: UUID, user: CurrentUser, unit_of_work: UnitOfWork
+) -> WordResponse:
+    """Delete the word's latest answer and restore its schedule; 409 when it cannot be undone."""
+    return to_response(await undo_review(user, word_id, review_id, unit_of_work))
 
 
 @router.get("/words/{word_id}/reviews", responses=problem_responses(404))

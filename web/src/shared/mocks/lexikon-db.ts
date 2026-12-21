@@ -1,18 +1,30 @@
 import type {
   CreateWord,
+  OverviewResponse,
   QueueResponse,
   ReviewResponse,
   UpdatePreferences,
   UpdateWord,
   UserResponse,
+  WordMatch,
   WordResponse,
+  WordSort,
   WordStatus,
 } from '@/shared/api';
 
 import { MOCK_CREDENTIALS } from './credentials';
 import { hausEntry } from './dictionary';
+import {
+  isDifficult,
+  mergeTags,
+  nextIntervals,
+  nextSchedule,
+  type ReviewSchedule,
+  scheduleFor,
+} from './review-schedule';
 
 const DAY_MS = 86_400_000;
+const MAX_TAGS = 20;
 
 /** User signed in with `MOCK_CREDENTIALS`. */
 export const mockUser: UserResponse = {
@@ -33,10 +45,10 @@ const timestamp = (ms: number): string => new Date(ms).toISOString().replace(/\.
 
 interface StoredWord {
   word: WordResponse;
-  interval: number;
-  ease: number;
-  repetitions: number;
+  schedule: ReviewSchedule;
   reviews: ReviewResponse[];
+  /** State before each review in `reviews`. */
+  previous: { word: WordResponse; schedule: ReviewSchedule }[];
 }
 
 /** Seed word with its schedule; `dueInDays` is negative for overdue words. */
@@ -47,6 +59,8 @@ export interface SeedWord {
     | 'updated_at'
     | 'due_at'
     | 'status'
+    | 'interval_days'
+    | 'next_intervals'
     | 'entry_edited'
     | 'notes'
     | 'tags'
@@ -56,6 +70,17 @@ export interface SeedWord {
   /** Days since the last review interval was set; 0 marks a never-reviewed word. */
   readonly interval: number;
   readonly dueInDays: number;
+}
+
+/** Filters and order of the word list. */
+export interface ListFilter {
+  readonly q?: string;
+  readonly language?: string;
+  readonly status?: WordStatus;
+  readonly tag?: string;
+  readonly difficult?: boolean;
+  readonly id?: readonly string[];
+  readonly sort?: WordSort;
 }
 
 /** Result of a write that may conflict with an existing word or miss its target. */
@@ -82,16 +107,25 @@ export interface LexikonDb {
   updatePreferences(changes: UpdatePreferences): UserResponse;
   logOut(): void;
   list(
-    filter: { q?: string; language?: string; status?: WordStatus },
+    filter: ListFilter,
     limit: number,
     cursor?: string,
-  ): { words: WordResponse[]; nextCursor: string | undefined };
+  ): { words: WordResponse[]; nextCursor: string | undefined } | 'wrong-cursor';
   find(id: string): WordResponse | undefined;
   insert(word: CreateWord): WordResponse | 'duplicate';
   update(id: string, changes: UpdateWord): WriteResult;
   remove(id: string): boolean;
+  addTags(ids: readonly string[], tags: readonly string[]): 'ok' | 'not-found' | 'too-many-tags';
+  removeMany(ids: readonly string[]): boolean;
+  match(language: string, texts: readonly string[]): WordMatch[];
+  overview(): OverviewResponse;
   queue(language: string | undefined, limit: number, newLimit: number): QueueResponse;
-  review(id: string, grade: number, exerciseType: string): WordResponse | undefined;
+  review(
+    id: string,
+    grade: number,
+    exerciseType: string,
+  ): { word: WordResponse; reviewId: string } | undefined;
+  undoReview(id: string, reviewId: string): WordResponse | 'not-found' | 'conflict';
   history(id: string): ReviewResponse[] | undefined;
   /** Restores the seed; `signedIn` defaults to true so tests start authenticated. */
   reset(options?: { seed?: readonly SeedWord[]; signedIn?: boolean }): void;
@@ -118,6 +152,52 @@ const applyChanges = (word: WordResponse, changes: UpdateWord): WordResponse => 
 
 const statusOf = (interval: number): WordStatus =>
   interval === 0 ? 'new' : interval >= 21 ? 'mature' : 'learning';
+
+/** Fields of a word that follow from its schedule. */
+const scheduleFields = (schedule: ReviewSchedule, dueAt: string) => ({
+  due_at: dueAt,
+  status: statusOf(schedule.interval),
+  interval_days: schedule.interval,
+  next_intervals: nextIntervals(schedule),
+});
+
+const COMPARE: Record<WordSort, (a: StoredWord, b: StoredWord) => number> = {
+  created: () => 0,
+  text: (a, b) => a.word.text.localeCompare(b.word.text),
+  due: (a, b) => Date.parse(a.word.due_at) - Date.parse(b.word.due_at),
+  difficulty: (a, b) => a.schedule.ease - b.schedule.ease,
+};
+
+const matchesFields = (word: WordResponse, { q = '', language, status }: ListFilter): boolean =>
+  [word.text, word.translation].some((text) => text.toLowerCase().includes(q.toLowerCase())) &&
+  (language === undefined || word.language === language) &&
+  (status === undefined || word.status === status);
+
+const matches = ({ word, reviews }: StoredWord, filter: ListFilter): boolean =>
+  matchesFields(word, filter) &&
+  (filter.tag === undefined || mergeTags(word.tags, [filter.tag]).length === word.tags.length) &&
+  (filter.difficult !== true || isDifficult(reviews.map(({ grade }) => grade))) &&
+  (!filter.id?.length || filter.id.includes(word.id));
+
+const isDue = ({ word, schedule }: StoredWord, at: number): boolean =>
+  schedule.interval > 0 && Date.parse(word.due_at) <= at;
+
+const countBy = <T>(items: readonly T[], test: (item: T) => boolean): number =>
+  items.filter(test).length;
+
+function languageOverview(language: string, words: readonly StoredWord[], now: number) {
+  const own = words.filter(({ word }) => word.language === language);
+  const due = countBy(own, (stored) => isDue(stored, now));
+  return {
+    language,
+    total: own.length,
+    due,
+    new: countBy(own, ({ word }) => word.status === 'new'),
+    learning: countBy(own, ({ word }) => word.status === 'learning'),
+    mature: countBy(own, ({ word }) => word.status === 'mature'),
+    due_next_day: countBy(own, (stored) => isDue(stored, now + DAY_MS)) - due,
+  };
+}
 
 /** Demo dictionary: overdue and new words in German, French, and English. */
 export const seedWords: readonly SeedWord[] = [
@@ -223,13 +303,11 @@ export function createLexikonDb(
           ...word,
           created_at: created,
           updated_at: created,
-          due_at: timestamp(now + dueInDays * DAY_MS),
-          status: statusOf(interval),
+          ...scheduleFields(scheduleFor(interval), timestamp(now + dueInDays * DAY_MS)),
         },
-        interval,
-        ease: 2.5,
-        repetitions: interval === 0 ? 0 : 1,
+        schedule: scheduleFor(interval),
         reviews: [],
+        previous: [],
       };
     });
   };
@@ -281,21 +359,24 @@ export function createLexikonDb(
       onSessionChange?.(false);
     },
     list: (filter, limit, cursor) => {
-      const q = filter.q?.toLowerCase();
+      const sort = filter.sort ?? 'created';
+      // Like the backend, only cursors of other sorts name their order.
+      const prefix = sort === 'created' ? '' : `${sort}:`;
+      if (cursor !== undefined && cursor.slice(0, cursor.lastIndexOf(':') + 1) !== prefix) {
+        return 'wrong-cursor';
+      }
       const matching = words
-        .map(({ word }) => word)
-        .filter(
-          (word) =>
-            (q === undefined ||
-              word.text.toLowerCase().includes(q) ||
-              word.translation.toLowerCase().includes(q)) &&
-            (filter.language === undefined || word.language === filter.language) &&
-            (filter.status === undefined || word.status === filter.status),
-        );
-      const start = cursor === undefined ? 0 : matching.findIndex((word) => word.id === cursor) + 1;
+        .filter((stored) => matches(stored, filter))
+        .sort(COMPARE[sort])
+        .map(({ word }) => word);
+      const start = matching.findIndex(({ id }) => `${prefix}${id}` === cursor) + 1;
       const page = matching.slice(start, start + limit);
+      const last = page.at(-1);
       const hasMore = start + limit < matching.length;
-      return { words: page, nextCursor: hasMore ? page.at(-1)?.id : undefined };
+      return {
+        words: page,
+        nextCursor: hasMore && last !== undefined ? `${prefix}${last.id}` : undefined,
+      };
     },
     find: (id) => find(id)?.word,
     insert: (input) => {
@@ -312,10 +393,9 @@ export function createLexikonDb(
         entry_edited: false,
         created_at: now,
         updated_at: now,
-        due_at: now,
-        status: 'new',
+        ...scheduleFields(scheduleFor(0), now),
       };
-      words = [{ word, interval: 0, ease: 2.5, repetitions: 0, reviews: [] }, ...words];
+      words = [{ word, schedule: scheduleFor(0), reviews: [], previous: [] }, ...words];
       return word;
     },
     update: (id, changes) => {
@@ -334,15 +414,62 @@ export function createLexikonDb(
       words = words.filter(({ word }) => word.id !== id);
       return words.length < before;
     },
+    addTags: (ids, tags) => {
+      const merged = words
+        .filter(({ word }) => ids.includes(word.id))
+        .map((stored) => ({ stored, tags: mergeTags(stored.word.tags, tags) }));
+      if (merged.length < new Set(ids).size) {
+        return 'not-found';
+      }
+      if (merged.some((item) => item.tags.length > MAX_TAGS)) {
+        return 'too-many-tags';
+      }
+      for (const item of merged) {
+        item.stored.word = applyChanges(item.stored.word, { tags: item.tags });
+      }
+      return 'ok';
+    },
+    removeMany: (ids) => {
+      if (!ids.every(find)) {
+        return false;
+      }
+      words = words.filter(({ word }) => !ids.includes(word.id));
+      return true;
+    },
+    match: (language, texts) =>
+      texts.flatMap((text) => {
+        const saved = words.find(
+          ({ word }) =>
+            word.language === language && word.text.toLowerCase() === text.toLowerCase(),
+        );
+        return saved === undefined ? [] : [{ text, id: saved.word.id }];
+      }),
+    overview: () => {
+      const now = Date.now();
+      const languages = new Set(words.map(({ word }) => word.language));
+      const tags = mergeTags(
+        [],
+        words.flatMap(({ word }) => word.tags),
+      );
+      return {
+        languages: [...languages]
+          .map((language) => languageOverview(language, words, now))
+          .sort((a, b) => b.total - a.total),
+        tags: tags
+          .map((tag) => ({ tag, count: countBy(words, (stored) => matches(stored, { tag })) }))
+          .sort((a, b) => b.count - a.count),
+        difficult: countBy(words, (stored) => matches(stored, { difficult: true })),
+      };
+    },
     queue: (language, limit, newLimit) => {
       const now = Date.now();
       const inLanguage = words.filter(
         ({ word }) => language === undefined || word.language === language,
       );
       const due = inLanguage
-        .filter((stored) => stored.interval > 0 && Date.parse(stored.word.due_at) <= now)
+        .filter((stored) => isDue(stored, now))
         .sort((a, b) => Date.parse(a.word.due_at) - Date.parse(b.word.due_at));
-      const fresh = inLanguage.filter((stored) => stored.interval === 0).reverse();
+      const fresh = inLanguage.filter((stored) => stored.schedule.interval === 0).reverse();
       const session = [...due, ...fresh.slice(0, newLimit)].slice(0, limit);
       return { words: session.map(({ word }) => word), due: due.length, new: fresh.length };
     },
@@ -351,36 +478,43 @@ export function createLexikonDb(
       if (stored === undefined) {
         return undefined;
       }
-      // SM-2, as in backend/src/app/services/reviews.py.
-      if (grade >= 3) {
-        stored.repetitions += 1;
-        stored.interval =
-          stored.repetitions === 1
-            ? 1
-            : stored.repetitions === 2
-              ? 6
-              : Math.round(stored.interval * stored.ease);
-      } else {
-        stored.repetitions = 0;
-        stored.interval = 1;
-      }
-      stored.ease = Math.max(1.3, stored.ease + 0.1 - (5 - grade) * (0.08 + (5 - grade) * 0.02));
       const now = Date.now();
+      const schedule = nextSchedule(stored.schedule, grade);
+      stored.previous = [{ word: stored.word, schedule: stored.schedule }, ...stored.previous];
+      stored.schedule = schedule;
       stored.word = {
         ...stored.word,
-        status: statusOf(stored.interval),
-        due_at: timestamp(now + stored.interval * DAY_MS),
-        updated_at: timestamp(now),
+        ...scheduleFields(schedule, timestamp(now + schedule.interval * DAY_MS)),
       };
+      const reviewId = crypto.randomUUID();
       stored.reviews = [
         {
-          id: crypto.randomUUID(),
+          id: reviewId,
           reviewed_at: timestamp(now),
           exercise_type: exerciseType,
           grade,
+          interval_days: schedule.interval,
         },
         ...stored.reviews,
       ];
+      return { word: stored.word, reviewId };
+    },
+    undoReview: (id, reviewId) => {
+      const stored = find(id);
+      if (!stored?.reviews.some((review) => review.id === reviewId)) {
+        return 'not-found';
+      }
+      const [previous, ...earlier] = stored.previous;
+      if (stored.reviews[0]?.id !== reviewId || previous === undefined) {
+        return 'conflict';
+      }
+      stored.word = {
+        ...stored.word,
+        ...scheduleFields(previous.schedule, previous.word.due_at),
+      };
+      stored.schedule = previous.schedule;
+      stored.previous = earlier;
+      stored.reviews = stored.reviews.slice(1);
       return stored.word;
     },
     history: (id) => find(id)?.reviews.map((review) => ({ ...review })),

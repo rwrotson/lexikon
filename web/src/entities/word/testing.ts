@@ -1,5 +1,14 @@
 import { describe, expect, it } from 'vitest';
 
+import {
+  isDifficult,
+  mergeTags,
+  nextIntervals,
+  nextSchedule,
+  type ReviewSchedule,
+  scheduleFor,
+} from '@/shared/mocks';
+
 import type { WordRepository } from './model/repository';
 import {
   type DictionaryEntry,
@@ -7,15 +16,21 @@ import {
   type Grade,
   type NewWord,
   type ReviewRecord,
+  ReviewUndoError,
   type Word,
+  WORD_LIMITS,
   WORD_PAGE_SIZE,
   WordNotFoundError,
+  type WordFilter,
+  type WordSort,
   type WordStatus,
 } from './model/word';
 
 const DAY_MS = 86_400_000;
 const QUEUE_LIMIT = 20;
 const NEW_LIMIT = 10;
+const MAX_TAGS = 20;
+const STATUS_INTERVALS: Record<WordStatus, number> = { new: 0, learning: 1, mature: 21 };
 const SCORES: Record<Grade, number> = { again: 1, hard: 3, good: 4, easy: 5 };
 
 /** Whole-second UTC timestamp, as the API sends it. */
@@ -49,6 +64,7 @@ export function makeEntry(
 /** Builds a word for tests; fields not given get placeholder values. */
 export function makeWord(fields: Partial<Word> & Pick<Word, 'id'>): Word {
   const now = timestamp(Date.now());
+  const intervalDays = fields.intervalDays ?? STATUS_INTERVALS[fields.status ?? 'new'];
   return {
     text: 'Haus',
     language: 'de',
@@ -65,26 +81,51 @@ export function makeWord(fields: Partial<Word> & Pick<Word, 'id'>): Word {
     updatedAt: now,
     dueAt: now,
     status: 'new',
+    intervalDays,
+    nextIntervals: nextIntervals(scheduleFor(intervalDays)),
     ...fields,
   };
 }
 
 interface StoredWord {
   word: Word;
-  interval: number;
-  ease: number;
-  repetitions: number;
+  schedule: ReviewSchedule;
   history: ReviewRecord[];
+  /** State before each review in `history`. */
+  previous: { word: Word; schedule: ReviewSchedule }[];
 }
+
+const COMPARE: Record<WordSort, (a: StoredWord, b: StoredWord) => number> = {
+  created: () => 0,
+  text: (a, b) => a.word.text.localeCompare(b.word.text),
+  due: (a, b) => Date.parse(a.word.dueAt) - Date.parse(b.word.dueAt),
+  difficulty: (a, b) => a.schedule.ease - b.schedule.ease,
+};
+
+const matchesFields = (word: Word, { q = '', language, status }: WordFilter): boolean =>
+  [word.text, word.translation].some((text) => text.toLowerCase().includes(q.toLowerCase())) &&
+  (language === undefined || word.language === language) &&
+  (status === undefined || word.status === status);
+
+const matches = ({ word, history }: StoredWord, filter: WordFilter): boolean =>
+  matchesFields(word, filter) &&
+  (filter.tag === undefined || mergeTags(word.tags, [filter.tag]).length === word.tags.length) &&
+  (filter.difficult !== true || isDifficult(history.map(({ score }) => score))) &&
+  (!filter.ids?.length || filter.ids.includes(word.id));
+
+const countBy = <T>(items: readonly T[], test: (item: T) => boolean): number =>
+  items.filter(test).length;
+
+const isDue = ({ word, schedule }: StoredWord, at: number): boolean =>
+  schedule.interval > 0 && Date.parse(word.dueAt) <= at;
 
 /** In-memory `WordRepository` for tests; starts with `seed`, newest first. */
 export function createFakeWordRepository(seed: readonly Word[] = []): WordRepository {
   let words: StoredWord[] = seed.map((word) => ({
     word,
-    interval: word.status === 'new' ? 0 : 1,
-    ease: 2.5,
-    repetitions: word.status === 'new' ? 0 : 1,
+    schedule: scheduleFor(word.intervalDays),
     history: [],
+    previous: [],
   }));
   let nextId = 1;
   const newId = () => `00000000-0000-4000-8000-${String(nextId++).padStart(12, '0')}`;
@@ -111,23 +152,22 @@ export function createFakeWordRepository(seed: readonly Word[] = []): WordReposi
   return {
     list: (filter, cursor) =>
       run(() => {
-        const q = filter.q?.toLowerCase();
+        const sort = filter.sort ?? 'created';
+        if (cursor?.startsWith(`${sort}:`) === false) {
+          throw new Error('The cursor belongs to another sort order');
+        }
         const matching = words
-          .map(({ word }) => word)
-          .filter(
-            (word) =>
-              (q === undefined ||
-                word.text.toLowerCase().includes(q) ||
-                word.translation.toLowerCase().includes(q)) &&
-              (filter.language === undefined || word.language === filter.language) &&
-              (filter.status === undefined || word.status === filter.status),
-          );
-        const start =
-          cursor === undefined ? 0 : matching.findIndex((word) => word.id === cursor) + 1;
-        const page = matching.slice(start, start + WORD_PAGE_SIZE);
-        const last = page.at(-1);
-        const hasMore = start + WORD_PAGE_SIZE < matching.length;
-        return { words: page, nextCursor: hasMore && last !== undefined ? last.id : undefined };
+          .filter((stored) => matches(stored, filter))
+          .sort(COMPARE[sort])
+          .map(({ word }) => word);
+        const start = matching.findIndex(({ id }) => `${sort}:${id}` === cursor) + 1;
+        const size = filter.ids?.length ? WORD_LIMITS.filterIds : WORD_PAGE_SIZE;
+        const [next] = matching.slice(start + size);
+        const page = matching.slice(start, start + size);
+        return {
+          words: page,
+          nextCursor: next === undefined ? undefined : `${sort}:${String(page.at(-1)?.id)}`,
+        };
       }),
     get: (id) => run(() => find(id).word),
     suggestTranslation: ({ text, sourceLanguage, targetLanguage }) =>
@@ -145,7 +185,7 @@ export function createFakeWordRepository(seed: readonly Word[] = []): WordReposi
           dueAt: now,
           status: 'new',
         });
-        words = [{ word, interval: 0, ease: 2.5, repetitions: 0, history: [] }, ...words];
+        words = [{ word, schedule: scheduleFor(0), history: [], previous: [] }, ...words];
         return word;
       }),
     refreshDictionary: (id) =>
@@ -175,6 +215,64 @@ export function createFakeWordRepository(seed: readonly Word[] = []): WordReposi
         find(id);
         words = words.filter(({ word }) => word.id !== id);
       }),
+    addTags: (ids, tags) =>
+      run(() => {
+        const merged = ids.map((id) => {
+          const stored = find(id);
+          return { stored, tags: mergeTags(stored.word.tags, tags) };
+        });
+        if (merged.some((item) => item.tags.length > MAX_TAGS)) {
+          throw new Error(`A word cannot have more than ${String(MAX_TAGS)} tags`);
+        }
+        for (const item of merged) {
+          item.stored.word = { ...item.stored.word, tags: item.tags };
+        }
+      }),
+    removeMany: (ids) =>
+      run(() => {
+        ids.forEach(find);
+        words = words.filter(({ word }) => !ids.includes(word.id));
+      }),
+    match: (language, texts) =>
+      run(() => {
+        const saved = new Map(
+          words
+            .filter(({ word }) => word.language === language)
+            .map(({ word }) => [word.text.toLowerCase(), word.id]),
+        );
+        return new Map(
+          texts.flatMap((text) => {
+            const id = saved.get(text.toLowerCase());
+            return id === undefined ? [] : [[text, id] as const];
+          }),
+        );
+      }),
+    overview: () =>
+      run(() => {
+        const now = Date.now();
+        const languages = [...new Set(words.map(({ word }) => word.language))].map((language) => {
+          const own = words.filter(({ word }) => word.language === language);
+          const due = countBy(own, (stored) => isDue(stored, now));
+          return {
+            language,
+            total: own.length,
+            due,
+            new: countBy(own, ({ word }) => word.status === 'new'),
+            learning: countBy(own, ({ word }) => word.status === 'learning'),
+            mature: countBy(own, ({ word }) => word.status === 'mature'),
+            dueNextDay: countBy(own, (stored) => isDue(stored, now + DAY_MS)) - due,
+          };
+        });
+        const tags = mergeTags(
+          [],
+          words.flatMap(({ word }) => word.tags),
+        ).map((tag) => ({ tag, count: countBy(words, (stored) => matches(stored, { tag })) }));
+        return {
+          languages: languages.sort((a, b) => b.total - a.total),
+          tags: tags.sort((a, b) => b.count - a.count),
+          difficult: countBy(words, (stored) => matches(stored, { difficult: true })),
+        };
+      }),
     queue: (language) =>
       run(() => {
         const now = Date.now();
@@ -182,41 +280,55 @@ export function createFakeWordRepository(seed: readonly Word[] = []): WordReposi
           ({ word }) => language === undefined || word.language === language,
         );
         const due = inLanguage
-          .filter((stored) => stored.interval > 0 && Date.parse(stored.word.dueAt) <= now)
+          .filter((stored) => isDue(stored, now))
           .sort((a, b) => Date.parse(a.word.dueAt) - Date.parse(b.word.dueAt));
-        const fresh = inLanguage.filter((stored) => stored.interval === 0).reverse();
+        const fresh = inLanguage.filter((stored) => stored.schedule.interval === 0).reverse();
         const session = [...due, ...fresh.slice(0, NEW_LIMIT)].slice(0, QUEUE_LIMIT);
         return { words: session.map(({ word }) => word), due: due.length, new: fresh.length };
       }),
-    review: (id, grade) =>
+    review: (id, grade, exercise) =>
       run(() => {
         const stored = find(id);
         const score = SCORES[grade];
-        if (score >= 3) {
-          stored.repetitions += 1;
-          stored.interval =
-            stored.repetitions === 1
-              ? 1
-              : stored.repetitions === 2
-                ? 6
-                : Math.round(stored.interval * stored.ease);
-        } else {
-          stored.repetitions = 0;
-          stored.interval = 1;
-        }
-        stored.ease = Math.max(1.3, stored.ease + 0.1 - (5 - score) * (0.08 + (5 - score) * 0.02));
         const now = Date.now();
-        const status: WordStatus = stored.interval >= 21 ? 'mature' : 'learning';
+        const schedule = nextSchedule(stored.schedule, score);
+        stored.previous = [{ word: stored.word, schedule: stored.schedule }, ...stored.previous];
+        stored.schedule = schedule;
         stored.word = {
           ...stored.word,
-          status,
-          dueAt: timestamp(now + stored.interval * DAY_MS),
-          updatedAt: timestamp(now),
+          status: schedule.interval >= 21 ? 'mature' : 'learning',
+          dueAt: timestamp(now + schedule.interval * DAY_MS),
+          intervalDays: schedule.interval,
+          nextIntervals: nextIntervals(schedule),
         };
+        const reviewId = newId();
         stored.history = [
-          { id: newId(), reviewedAt: timestamp(now), exerciseType: 'flashcard', score },
+          {
+            id: reviewId,
+            reviewedAt: timestamp(now),
+            exerciseType: exercise,
+            score,
+            intervalDays: schedule.interval,
+          },
           ...stored.history,
         ];
+        return { word: stored.word, reviewId };
+      }),
+    undoReview: (id, reviewId) =>
+      run(() => {
+        const stored = find(id);
+        if (!stored.history.some((review) => review.id === reviewId)) {
+          throw new WordNotFoundError(id);
+        }
+        const [previous, ...earlier] = stored.previous;
+        if (stored.history[0]?.id !== reviewId || previous === undefined) {
+          throw new ReviewUndoError(reviewId);
+        }
+        const { status, dueAt, intervalDays, nextIntervals: intervals } = previous.word;
+        stored.word = { ...stored.word, status, dueAt, intervalDays, nextIntervals: intervals };
+        stored.schedule = previous.schedule;
+        stored.previous = earlier;
+        stored.history = stored.history.slice(1);
         return stored.word;
       }),
     history: (id) => run(() => [...find(id).history]),
@@ -268,7 +380,7 @@ export function describeWordRepositoryContract(name: string, create: () => WordR
         newWord('maison', { language: 'fr', translation: 'дом' }),
       );
       const baum = await repository.create(newWord('Baum', { translation: 'дерево' }));
-      await repository.review(baum.id, 'good');
+      await repository.review(baum.id, 'good', 'flashcard');
 
       const texts = async (filter: Parameters<WordRepository['list']>[0]) =>
         (await repository.list(filter)).words.map((word) => word.text);
@@ -341,7 +453,7 @@ export function describeWordRepositoryContract(name: string, create: () => WordR
       expect(queue).toMatchObject({ due: 0, new: 2 });
       expect(queue.words.map((word) => word.id)).toEqual([first.id, second.id]);
 
-      const reviewed = await repository.review(first.id, 'good');
+      const { word: reviewed } = await repository.review(first.id, 'good', 'flashcard');
 
       expect(reviewed.status).toBe('learning');
       expect(Date.parse(reviewed.dueAt)).toBeGreaterThan(Date.now());
@@ -353,15 +465,148 @@ export function describeWordRepositoryContract(name: string, create: () => WordR
     it('records the review history, newest first', async () => {
       const repository = create();
       const word = await repository.create(newWord('Haus'));
-      await repository.review(word.id, 'again');
-      await repository.review(word.id, 'easy');
+      await repository.review(word.id, 'again', 'typing');
+      await repository.review(word.id, 'easy', 'flashcard');
 
       const history = await repository.history(word.id);
 
-      expect(history.map((review) => [review.exerciseType, review.score])).toEqual([
-        ['flashcard', 5],
-        ['flashcard', 1],
+      expect(
+        history.map((review) => [review.exerciseType, review.score, review.intervalDays]),
+      ).toEqual([
+        ['flashcard', 5, 3],
+        ['typing', 1, 1],
       ]);
+    });
+
+    it('previews the interval of each answer and gives them different intervals', async () => {
+      const repository = create();
+      const word = await repository.create(newWord('Haus'));
+      expect(word).toMatchObject({
+        intervalDays: 0,
+        nextIntervals: { again: 1, hard: 1, good: 1, easy: 3 },
+      });
+
+      await repository.review(word.id, 'good', 'flashcard');
+      const { word: second } = await repository.review(word.id, 'good', 'flashcard');
+
+      expect(second).toMatchObject({
+        intervalDays: 6,
+        nextIntervals: { again: 1, hard: 7, good: 15, easy: 20 },
+      });
+    });
+
+    it('undoes only the latest review and restores the schedule', async () => {
+      const repository = create();
+      const word = await repository.create(newWord('Haus'));
+      const first = await repository.review(word.id, 'easy', 'typing');
+      const second = await repository.review(word.id, 'again', 'typing');
+
+      await expect(repository.undoReview(word.id, first.reviewId)).rejects.toThrow(ReviewUndoError);
+      await expect(repository.undoReview(word.id, second.reviewId)).resolves.toEqual(first.word);
+      await expect(repository.undoReview(word.id, second.reviewId)).rejects.toThrow(
+        WordNotFoundError,
+      );
+      await expect(repository.undoReview(word.id, first.reviewId)).resolves.toEqual(word);
+      await expect(repository.history(word.id)).resolves.toEqual([]);
+    });
+
+    it('filters by tag, ids, and difficulty', async () => {
+      const repository = create();
+      const haus = await repository.create(newWord('Haus', { tags: ['Home'] }));
+      const baum = await repository.create(newWord('Baum'));
+      await repository.review(haus.id, 'again', 'flashcard');
+      await repository.review(haus.id, 'again', 'flashcard');
+      await repository.review(baum.id, 'again', 'flashcard');
+
+      const texts = async (filter: WordFilter) =>
+        (await repository.list(filter)).words.map((word) => word.text);
+
+      await expect(texts({ tag: 'home' })).resolves.toEqual(['Haus']);
+      await expect(texts({ ids: [haus.id, baum.id] })).resolves.toEqual(['Baum', 'Haus']);
+      await expect(texts({ ids: [baum.id] })).resolves.toEqual(['Baum']);
+      await expect(texts({ ids: [], difficult: false })).resolves.toHaveLength(2);
+      await expect(texts({ difficult: true })).resolves.toEqual(['Haus']);
+    });
+
+    it('sorts the list and pages with a cursor of the same sort only', async () => {
+      const repository = create();
+      for (let index = 0; index <= WORD_PAGE_SIZE; index += 1) {
+        await repository.create(newWord(`w${String.fromCharCode(97 + index)}`));
+      }
+      const [last] = (await repository.list({ q: 'wa' })).words;
+      await repository.review(String(last?.id), 'again', 'flashcard');
+
+      const first = await repository.list({ sort: 'text' });
+      const second = await repository.list({ sort: 'text' }, first.nextCursor);
+
+      expect(first.words[0]?.text).toBe('wa');
+      expect(second.words.map((word) => word.text)).toEqual(['wu']);
+      await expect(repository.list({ sort: 'due' }, first.nextCursor)).rejects.toThrow();
+      expect((await repository.list({ sort: 'difficulty' })).words[0]?.text).toBe('wa');
+      const due = await repository.list({ sort: 'due' });
+      const rest = await repository.list({ sort: 'due' }, due.nextCursor);
+      expect(rest.words.map((word) => word.text)).toEqual(['wa']);
+    });
+
+    it('tags and removes several words, or none when one is missing', async () => {
+      const repository = create();
+      const haus = await repository.create(newWord('Haus', { tags: ['Home'] }));
+      const baum = await repository.create(newWord('Baum'));
+      const full = await repository.create(
+        newWord('voll', { tags: Array.from({ length: 20 }, (_, index) => `t${String(index)}`) }),
+      );
+
+      await expect(repository.addTags([haus.id, MISSING_ID], ['x'])).rejects.toThrow(
+        WordNotFoundError,
+      );
+      await expect(repository.addTags([haus.id, full.id], ['x'])).rejects.toThrow();
+      await repository.addTags([haus.id, baum.id], ['home', 'new']);
+
+      await expect(repository.get(haus.id)).resolves.toMatchObject({ tags: ['Home', 'new'] });
+      await expect(repository.get(baum.id)).resolves.toMatchObject({ tags: ['home', 'new'] });
+
+      await expect(repository.removeMany([haus.id, MISSING_ID])).rejects.toThrow(WordNotFoundError);
+      await repository.removeMany([haus.id, baum.id]);
+      expect((await repository.list({})).words.map((word) => word.text)).toEqual(['voll']);
+    });
+
+    it('matches saved texts in one language, ignoring case', async () => {
+      const repository = create();
+      const haus = await repository.create(newWord('Haus'));
+      await repository.create(newWord('Baum', { language: 'nl' }));
+      const unknown = Array.from({ length: 120 }, (_, index) => `x${String(index)}`);
+
+      await expect(repository.match('de', [...unknown, 'HAUS', 'Baum'])).resolves.toEqual(
+        new Map([['HAUS', haus.id]]),
+      );
+      await expect(repository.match('de', [])).resolves.toEqual(new Map());
+    });
+
+    it('summarizes the dictionary by language and tag', async () => {
+      const repository = create();
+      await expect(repository.overview()).resolves.toEqual({
+        languages: [],
+        tags: [],
+        difficult: 0,
+      });
+      await repository.create(newWord('maison', { language: 'fr', tags: ['home'] }));
+      const haus = await repository.create(newWord('Haus', { tags: ['b1', 'home'] }));
+      await repository.create(newWord('Baum'));
+      await repository.review(haus.id, 'again', 'flashcard');
+      await repository.review(haus.id, 'again', 'flashcard');
+
+      const counts = { due: 0, mature: 0 };
+      await expect(repository.overview()).resolves.toEqual({
+        languages: [
+          { language: 'de', total: 2, new: 1, learning: 1, dueNextDay: 1, ...counts },
+          { language: 'fr', total: 1, new: 1, learning: 0, dueNextDay: 0, ...counts },
+        ],
+        tags: [
+          { tag: 'home', count: 2 },
+          { tag: 'b1', count: 1 },
+        ],
+        difficult: 1,
+      });
     });
 
     it('throws WordNotFoundError for a missing word', async () => {
@@ -372,7 +617,12 @@ export function describeWordRepositoryContract(name: string, create: () => WordR
         WordNotFoundError,
       );
       await expect(repository.remove(MISSING_ID)).rejects.toThrow(WordNotFoundError);
-      await expect(repository.review(MISSING_ID, 'good')).rejects.toThrow(WordNotFoundError);
+      await expect(repository.review(MISSING_ID, 'good', 'cloze')).rejects.toThrow(
+        WordNotFoundError,
+      );
+      await expect(repository.undoReview(MISSING_ID, MISSING_ID)).rejects.toThrow(
+        WordNotFoundError,
+      );
       await expect(repository.history(MISSING_ID)).rejects.toThrow(WordNotFoundError);
     });
   });

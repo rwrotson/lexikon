@@ -1,8 +1,10 @@
-from collections.abc import Awaitable, Callable
+import unicodedata
+from collections import Counter
+from collections.abc import Awaitable, Callable, Sequence
 from dataclasses import dataclass, field, replace
-from datetime import datetime
+from datetime import datetime, timedelta
 from types import TracebackType
-from typing import Self
+from typing import Any, Self
 from unittest.mock import AsyncMock
 from uuid import UUID
 
@@ -19,13 +21,21 @@ from app.services.accounts import (
 )
 from app.services.dictionary import DictionaryEntry, DictionaryUnavailableError, Lexeme, Sense
 from app.services.errors import UnavailableError
-from app.services.reviews import QueueCounts, Review
+from app.services.reviews import (
+    DictionaryOverview,
+    LanguageOverview,
+    QueueCounts,
+    Review,
+    TagCount,
+    is_difficult,
+)
 from app.services.translation import TranslationRequest, TranslationUnavailableError
 from app.services.words import (
     Word,
     WordAlreadyExistsError,
     WordCursor,
     WordFilter,
+    sort_key,
     word_status,
 )
 
@@ -146,6 +156,21 @@ class FakeSessions:
         self._database.sessions.pop(token_hash, None)
 
 
+def comparable(value: datetime | str | float) -> object:
+    """Order texts by letters before accents and case, like the ICU root collation."""
+    if not isinstance(value, str):
+        return value
+    decomposed = unicodedata.normalize("NFKD", value.casefold())
+    return "".join(c for c in decomposed if not unicodedata.combining(c)), value.swapcase()
+
+
+def grades_of(database: FakeDatabase, word_id: UUID) -> list[int]:
+    """Return a word's grades, newest first."""
+    reviews = [review for review in database.reviews.values() if review.word_id == word_id]
+    reviews.sort(key=lambda review: (review.reviewed_at, review.id), reverse=True)
+    return [review.grade for review in reviews]
+
+
 class FakeWords:
     """Mirror the PostgreSQL word repository, including case-insensitive uniqueness."""
 
@@ -171,10 +196,36 @@ class FakeWords:
         word = self._database.words.get(word_id)
         return word if word is not None and word.user_id == user_id else None
 
+    async def get_many(self, user_id: UUID, word_ids: Sequence[UUID]) -> list[Word]:
+        """Find the user's words with these ids."""
+        words = self._database.words.values()
+        return [word for word in words if word.user_id == user_id and word.id in word_ids]
+
+    async def match(self, user_id: UUID, language: str, texts: Sequence[str]) -> dict[str, UUID]:
+        """Find saved texts ignoring case."""
+        saved = {
+            word.text.lower(): word.id
+            for word in self._database.words.values()
+            if (word.user_id, word.language) == (user_id, language)
+        }
+        return {text: saved[text.lower()] for text in texts if text.lower() in saved}
+
     async def search(
         self, user_id: UUID, word_filter: WordFilter, limit: int, after: WordCursor | None
     ) -> list[Word]:
-        """Filter like the SQL query: substring in text or translation, language, status."""
+        """Filter and order like the SQL query."""
+        newest_first = word_filter.sort == "created"
+
+        def position(word: Word) -> tuple[Any, UUID]:
+            return comparable(sort_key(word, word_filter.sort)), word.id
+
+        def follows(word: Word) -> bool:
+            if after is None:
+                return True
+            cursor = (comparable(after.key), after.id)
+            return position(word) < cursor if newest_first else position(word) > cursor
+
+        tag = (word_filter.tag or "").lower()
         query = (word_filter.query or "").lower()
         words = [
             word
@@ -183,9 +234,12 @@ class FakeWords:
             and (query in word.text.lower() or query in word.translation.lower())
             and word_filter.language in (None, word.language)
             and word_filter.status in (None, word_status(word.schedule))
-            and (after is None or (word.created_at, word.id) < (after.created_at, after.id))
+            and (not tag or tag in [item.lower() for item in word.tags])
+            and (not word_filter.difficult or is_difficult(grades_of(self._database, word.id)))
+            and (not word_filter.ids or word.id in word_filter.ids)
+            and follows(word)
         ]
-        words.sort(key=lambda word: (word.created_at, word.id), reverse=True)
+        words.sort(key=position, reverse=newest_first)
         return words[:limit]
 
     async def update(self, word: Word) -> None:
@@ -203,6 +257,11 @@ class FakeWords:
         for review_id in [r.id for r in self._database.reviews.values() if r.word_id == word_id]:
             del self._database.reviews[review_id]
         return True
+
+    async def delete_many(self, user_id: UUID, word_ids: Sequence[UUID]) -> None:
+        """Remove the user's words with these ids."""
+        for word_id in word_ids:
+            await self.delete(user_id, word_id)
 
 
 class FakeReviews:
@@ -227,6 +286,10 @@ class FakeReviews:
         reviews = [r for r in self._database.reviews.values() if r.word_id == word_id]
         return sorted(reviews, key=lambda review: (review.reviewed_at, review.id), reverse=True)
 
+    async def delete(self, review_id: UUID) -> None:
+        """Remove a review."""
+        self._database.reviews.pop(review_id, None)
+
     async def due(
         self, user_id: UUID, language: str | None, now: datetime, limit: int
     ) -> list[Word]:
@@ -248,6 +311,34 @@ class FakeReviews:
         words = self._scope(user_id, language)
         due = sum(1 for w in words if w.schedule.interval_days > 0 and w.schedule.due_at <= now)
         return QueueCounts(due=due, new=sum(1 for w in words if w.schedule.interval_days == 0))
+
+    async def overview(self, user_id: UUID, now: datetime) -> DictionaryOverview:
+        """Count words by language and tag, and the difficult ones."""
+        words = self._scope(user_id, None)
+        languages = []
+        for language in {word.language for word in words}:
+            schedules = [word.schedule for word in words if word.language == language]
+            statuses = Counter(map(word_status, schedules))
+            waiting = [item.due_at - now for item in schedules if item.interval_days > 0]
+            languages.append(
+                LanguageOverview(
+                    language=language,
+                    total=len(schedules),
+                    due=sum(wait <= timedelta() for wait in waiting),
+                    new=statuses["new"],
+                    learning=statuses["learning"],
+                    mature=statuses["mature"],
+                    due_next_day=sum(timedelta() < wait <= timedelta(days=1) for wait in waiting),
+                )
+            )
+        spellings: dict[str, list[str]] = {}
+        for tag in (tag for word in words for tag in word.tags):
+            spellings.setdefault(tag.lower(), []).append(tag)
+        return DictionaryOverview(
+            languages=languages,
+            tags=[TagCount(min(tags), len(tags)) for tags in spellings.values()],
+            difficult=sum(is_difficult(grades_of(self._database, word.id)) for word in words),
+        )
 
 
 class FakeUnitOfWork:

@@ -5,6 +5,34 @@ export type ClientOptions = {
 };
 
 /**
+ * BulkDelete
+ *
+ * Choose words to delete.
+ */
+export type BulkDelete = {
+  /**
+   * Ids
+   */
+  ids: Array<string>;
+};
+
+/**
+ * BulkTags
+ *
+ * Choose words and the tags to add to them.
+ */
+export type BulkTags = {
+  /**
+   * Ids
+   */
+  ids: Array<string>;
+  /**
+   * Tags
+   */
+  tags: Array<string>;
+};
+
+/**
  * CreateReview
  *
  * Grade an answer: 0 to 2 forgotten, 3 hard, 4 good, 5 easy.
@@ -226,6 +254,48 @@ export type Grammar = {
 };
 
 /**
+ * LanguageOverviewResponse
+ *
+ * Count the words of one language by learning stage and due date.
+ */
+export type LanguageOverviewResponse = {
+  /**
+   * Language
+   */
+  language: string;
+  /**
+   * Total
+   */
+  total: number;
+  /**
+   * Due
+   *
+   * Reviewed words due now
+   */
+  due: number;
+  /**
+   * New
+   *
+   * Words never reviewed
+   */
+  new: number;
+  /**
+   * Learning
+   */
+  learning: number;
+  /**
+   * Mature
+   */
+  mature: number;
+  /**
+   * Due Next Day
+   *
+   * Reviewed words becoming due within 24 hours, without those due now
+   */
+  due_next_day: number;
+};
+
+/**
  * Lexeme
  *
  * Meanings of a word as one part of speech.
@@ -263,6 +333,82 @@ export type LookUpWord = {
    * Language of the example translations; none without it
    */
   native_language?: string | null;
+};
+
+/**
+ * MatchWords
+ *
+ * Ask which texts are already saved in a language.
+ */
+export type MatchWords = {
+  /**
+   * Language
+   *
+   * BCP 47 language tag such as `en` or `pt-BR`
+   */
+  language: string;
+  /**
+   * Texts
+   */
+  texts: Array<string>;
+};
+
+/**
+ * NextIntervals
+ *
+ * Days until the next review for each possible answer.
+ */
+export type NextIntervals = {
+  /**
+   * Again
+   *
+   * Grades 0 to 2
+   */
+  again: number;
+  /**
+   * Hard
+   *
+   * Grade 3
+   */
+  hard: number;
+  /**
+   * Good
+   *
+   * Grade 4
+   */
+  good: number;
+  /**
+   * Easy
+   *
+   * Grade 5
+   */
+  easy: number;
+};
+
+/**
+ * OverviewResponse
+ *
+ * Summarize the user's dictionary.
+ */
+export type OverviewResponse = {
+  /**
+   * Languages
+   *
+   * Largest first
+   */
+  languages: Array<LanguageOverviewResponse>;
+  /**
+   * Tags
+   *
+   * Most used first
+   */
+  tags: Array<TagCountResponse>;
+  /**
+   * Difficult
+   *
+   * Words forgotten at least twice in their last six reviews
+   */
+  difficult: number;
 };
 
 /**
@@ -394,6 +540,12 @@ export type ReviewResponse = {
    * Grade
    */
   grade: number;
+  /**
+   * Interval Days
+   *
+   * Days until the next review it assigned; null for older reviews
+   */
+  interval_days: number | null;
 };
 
 /**
@@ -474,6 +626,22 @@ export type SuggestTranslation = {
    * Context
    */
   context?: string | null;
+};
+
+/**
+ * TagCountResponse
+ *
+ * Count the words with one tag, ignoring its case.
+ */
+export type TagCountResponse = {
+  /**
+   * Tag
+   */
+  tag: string;
+  /**
+   * Count
+   */
+  count: number;
 };
 
 export type Theme = 'system' | 'light' | 'dark';
@@ -578,6 +746,24 @@ export type UserResponse = {
 };
 
 /**
+ * WordMatch
+ *
+ * Link a requested text to the word saved with it.
+ */
+export type WordMatch = {
+  /**
+   * Text
+   *
+   * The text as requested
+   */
+  text: string;
+  /**
+   * Id
+   */
+  id: string;
+};
+
+/**
  * WordResponse
  *
  * Represent a saved word in HTTP responses.
@@ -641,7 +827,16 @@ export type WordResponse = {
    * Due At
    */
   due_at: string;
+  /**
+   * Interval Days
+   *
+   * Current review interval; 0 before the first review
+   */
+  interval_days: number;
+  next_intervals: NextIntervals;
 };
+
+export type WordSort = 'created' | 'text' | 'due' | 'difficulty';
 
 export type WordStatus = 'new' | 'learning' | 'mature';
 
@@ -860,6 +1055,28 @@ export type WordsListWordsData = {
      */
     status?: WordStatus | null;
     /**
+     * Tag
+     *
+     * One tag, ignoring case
+     */
+    tag?: string | null;
+    /**
+     * Difficult
+     *
+     * Only words forgotten at least twice in their last six reviews
+     */
+    difficult?: boolean;
+    /**
+     * Id
+     *
+     * Only these words; repeatable
+     */
+    id?: Array<string>;
+    /**
+     * `created`: newest first; `text`: alphabetical; `due`: soonest review first; `difficulty`: lowest ease first
+     */
+    sort?: WordSort;
+    /**
      * Cursor
      *
      * `X-Next-Cursor` of the previous page
@@ -941,6 +1158,127 @@ export type WordsCreateResponses = {
 };
 
 export type WordsCreateResponse = WordsCreateResponses[keyof WordsCreateResponses];
+
+export type WordsAddTagsData = {
+  body: BulkTags;
+  path?: never;
+  query?: never;
+  url: '/api/v1/words/bulk/tags';
+};
+
+export type WordsAddTagsErrors = {
+  /**
+   * Unauthorized
+   */
+  401: Problem;
+  /**
+   * Not Found
+   */
+  404: Problem;
+  /**
+   * Unprocessable Content
+   */
+  422: Problem;
+  /**
+   * Internal Server Error
+   */
+  500: Problem;
+  /**
+   * Service Unavailable
+   */
+  503: Problem;
+};
+
+export type WordsAddTagsError = WordsAddTagsErrors[keyof WordsAddTagsErrors];
+
+export type WordsAddTagsResponses = {
+  /**
+   * Successful Response
+   */
+  204: void;
+};
+
+export type WordsAddTagsResponse = WordsAddTagsResponses[keyof WordsAddTagsResponses];
+
+export type WordsRemoveManyData = {
+  body: BulkDelete;
+  path?: never;
+  query?: never;
+  url: '/api/v1/words/bulk/delete';
+};
+
+export type WordsRemoveManyErrors = {
+  /**
+   * Unauthorized
+   */
+  401: Problem;
+  /**
+   * Not Found
+   */
+  404: Problem;
+  /**
+   * Unprocessable Content
+   */
+  422: Problem;
+  /**
+   * Internal Server Error
+   */
+  500: Problem;
+  /**
+   * Service Unavailable
+   */
+  503: Problem;
+};
+
+export type WordsRemoveManyError = WordsRemoveManyErrors[keyof WordsRemoveManyErrors];
+
+export type WordsRemoveManyResponses = {
+  /**
+   * Successful Response
+   */
+  204: void;
+};
+
+export type WordsRemoveManyResponse = WordsRemoveManyResponses[keyof WordsRemoveManyResponses];
+
+export type WordsMatchTextsData = {
+  body: MatchWords;
+  path?: never;
+  query?: never;
+  url: '/api/v1/words/match';
+};
+
+export type WordsMatchTextsErrors = {
+  /**
+   * Unauthorized
+   */
+  401: Problem;
+  /**
+   * Unprocessable Content
+   */
+  422: Problem;
+  /**
+   * Internal Server Error
+   */
+  500: Problem;
+  /**
+   * Service Unavailable
+   */
+  503: Problem;
+};
+
+export type WordsMatchTextsError = WordsMatchTextsErrors[keyof WordsMatchTextsErrors];
+
+export type WordsMatchTextsResponses = {
+  /**
+   * Response Words-Match Texts
+   *
+   * Successful Response
+   */
+  200: Array<WordMatch>;
+};
+
+export type WordsMatchTextsResponse = WordsMatchTextsResponses[keyof WordsMatchTextsResponses];
 
 export type WordsRemoveData = {
   body?: never;
@@ -1291,6 +1629,97 @@ export type ReviewsCreateResponses = {
 };
 
 export type ReviewsCreateResponse = ReviewsCreateResponses[keyof ReviewsCreateResponses];
+
+export type ReviewsUndoData = {
+  body?: never;
+  path: {
+    /**
+     * Word Id
+     */
+    word_id: string;
+    /**
+     * Review Id
+     */
+    review_id: string;
+  };
+  query?: never;
+  url: '/api/v1/words/{word_id}/reviews/{review_id}';
+};
+
+export type ReviewsUndoErrors = {
+  /**
+   * Unauthorized
+   */
+  401: Problem;
+  /**
+   * Not Found
+   */
+  404: Problem;
+  /**
+   * Conflict
+   */
+  409: Problem;
+  /**
+   * Unprocessable Content
+   */
+  422: Problem;
+  /**
+   * Internal Server Error
+   */
+  500: Problem;
+  /**
+   * Service Unavailable
+   */
+  503: Problem;
+};
+
+export type ReviewsUndoError = ReviewsUndoErrors[keyof ReviewsUndoErrors];
+
+export type ReviewsUndoResponses = {
+  /**
+   * Successful Response
+   */
+  200: WordResponse;
+};
+
+export type ReviewsUndoResponse = ReviewsUndoResponses[keyof ReviewsUndoResponses];
+
+export type OverviewReadData = {
+  body?: never;
+  path?: never;
+  query?: never;
+  url: '/api/v1/overview';
+};
+
+export type OverviewReadErrors = {
+  /**
+   * Unauthorized
+   */
+  401: Problem;
+  /**
+   * Unprocessable Content
+   */
+  422: Problem;
+  /**
+   * Internal Server Error
+   */
+  500: Problem;
+  /**
+   * Service Unavailable
+   */
+  503: Problem;
+};
+
+export type OverviewReadError = OverviewReadErrors[keyof OverviewReadErrors];
+
+export type OverviewReadResponses = {
+  /**
+   * Successful Response
+   */
+  200: OverviewResponse;
+};
+
+export type OverviewReadResponse = OverviewReadResponses[keyof OverviewReadResponses];
 
 export type TranslationsSuggestData = {
   body: SuggestTranslation;

@@ -1,11 +1,12 @@
 import re
+from collections.abc import Sequence
 from dataclasses import dataclass, replace
 from datetime import UTC, datetime, timedelta
 from typing import Protocol
 from uuid import UUID, uuid4
 
 from app.services.accounts import User
-from app.services.errors import InvalidInputError
+from app.services.errors import ConflictError, InvalidInputError, NotFoundError
 from app.services.words import Schedule, Word, WordNotFoundError, WordsUnitOfWork
 
 MIN_GRADE = 0
@@ -13,20 +14,52 @@ MAX_GRADE = 5
 # SM-2 counts grades below 3 as forgotten.
 PASSING_GRADE = 3
 MIN_EASE = 1.3
-# Intervals after the first and second successful reviews; later ones multiply by the ease.
-FIXED_INTERVAL_DAYS = (1, 6)
+FORGOTTEN_INTERVAL_DAYS = 1
+# Intervals for hard, good and easy after the first and second successful reviews.
+FIXED_INTERVAL_DAYS = ((1, 1, 3), (3, 6, 8))
+HARD_FACTOR = 1.2
+EASY_FACTOR = 1.3
+# Keeps due dates representable; the order of the grades no longer matters a century ahead.
+MAX_INTERVAL_DAYS = 36_500
+# A word is difficult while it was forgotten at least twice in its last six reviews.
+DIFFICULT_WINDOW = 6
+DIFFICULT_MISSES = 2
 EXERCISE_TYPE = re.compile(r"^[a-z][a-z_]{0,31}$")
 
 
 @dataclass(frozen=True, slots=True)
 class Review:
-    """Record one graded exercise answer for a word."""
+    """Record one graded exercise answer for a word.
+
+    `interval_days` is the interval it assigned and `previous` the schedule it replaced; reviews
+    stored before these were recorded have neither and cannot be undone.
+    """
 
     id: UUID
     word_id: UUID
     reviewed_at: datetime
     exercise_type: str
     grade: int
+    interval_days: int | None = None
+    previous: Schedule | None = None
+
+
+@dataclass(frozen=True, slots=True)
+class RecordedReview:
+    """Return a stored review together with the rescheduled word."""
+
+    word: Word
+    review: Review
+
+
+@dataclass(frozen=True, slots=True)
+class NextIntervals:
+    """Hold the interval in days each answer would assign to a word."""
+
+    again: int
+    hard: int
+    good: int
+    easy: int
 
 
 @dataclass(frozen=True, slots=True)
@@ -62,6 +95,44 @@ class ReviewQueue:
     counts: QueueCounts
 
 
+@dataclass(frozen=True, slots=True)
+class LanguageOverview:
+    """Count a language's words by learning stage and by review date."""
+
+    language: str
+    total: int
+    due: int
+    new: int
+    learning: int
+    mature: int
+    due_next_day: int
+
+
+@dataclass(frozen=True, slots=True)
+class TagCount:
+    """Count the words with a tag, ignoring its case."""
+
+    tag: str
+    count: int
+
+
+@dataclass(frozen=True, slots=True)
+class DictionaryOverview:
+    """Summarize a user's dictionary by language and tag."""
+
+    languages: list[LanguageOverview]
+    tags: list[TagCount]
+    difficult: int
+
+
+class ReviewNotFoundError(NotFoundError):
+    """Identify a review the word does not have."""
+
+    def __init__(self, review_id: UUID) -> None:
+        self.review_id = review_id
+        super().__init__(f"Review {review_id} was not found")
+
+
 class ReviewRepository(Protocol):
     """Store graded answers and select words for review within a unit of work."""
 
@@ -71,6 +142,10 @@ class ReviewRepository(Protocol):
 
     async def for_word(self, word_id: UUID) -> list[Review]:
         """Return a word's reviews, newest first."""
+        ...
+
+    async def delete(self, review_id: UUID) -> None:
+        """Delete a review."""
         ...
 
     async def due(
@@ -85,6 +160,10 @@ class ReviewRepository(Protocol):
 
     async def counts(self, user_id: UUID, language: str | None, now: datetime) -> QueueCounts:
         """Count due and never-reviewed words."""
+        ...
+
+    async def overview(self, user_id: UUID, now: datetime) -> DictionaryOverview:
+        """Count words by language and tag, in any order, and the difficult ones."""
         ...
 
 
@@ -103,19 +182,27 @@ def next_ease(ease: float, grade: int) -> float:
     return max(MIN_EASE, ease + 0.1 - miss * (0.08 + miss * 0.02))
 
 
+def success_intervals(schedule: Schedule) -> tuple[int, int, int]:
+    """Return the intervals after a hard, good and easy answer, multiplied by the current ease."""
+    if schedule.repetitions < len(FIXED_INTERVAL_DAYS):
+        return FIXED_INTERVAL_DAYS[schedule.repetitions]
+    current = schedule.interval_days
+    hard = max(current, round(current * HARD_FACTOR))
+    good = max(hard + 1, round(current * schedule.ease))
+    easy = max(good + 1, round(current * schedule.ease * EASY_FACTOR))
+    return hard, good, easy
+
+
 def next_schedule(schedule: Schedule, grade: int, now: datetime) -> Schedule:
     """Schedule the next review after an answer graded 0 to 5, following SuperMemo SM-2."""
     if not MIN_GRADE <= grade <= MAX_GRADE:
         raise InvalidInputError(f"Grade must be between {MIN_GRADE} and {MAX_GRADE}")
     ease = next_ease(schedule.ease, grade)
     if grade < PASSING_GRADE:
-        repetitions, interval = 0, FIXED_INTERVAL_DAYS[0]
+        repetitions, interval = 0, FORGOTTEN_INTERVAL_DAYS
     else:
         repetitions = schedule.repetitions + 1
-        if repetitions <= len(FIXED_INTERVAL_DAYS):
-            interval = FIXED_INTERVAL_DAYS[repetitions - 1]
-        else:
-            interval = max(1, round(schedule.interval_days * schedule.ease))
+        interval = min(success_intervals(schedule)[grade - PASSING_GRADE], MAX_INTERVAL_DAYS)
     return Schedule(
         due_at=now + timedelta(days=interval),
         interval_days=interval,
@@ -124,27 +211,74 @@ def next_schedule(schedule: Schedule, grade: int, now: datetime) -> Schedule:
     )
 
 
+def next_intervals(schedule: Schedule) -> NextIntervals:
+    """Preview the interval each answer would assign."""
+
+    def interval(grade: int) -> int:
+        return next_schedule(schedule, grade, schedule.due_at).interval_days
+
+    return NextIntervals(again=interval(1), hard=interval(3), good=interval(4), easy=interval(5))
+
+
+def is_difficult(grades: Sequence[int]) -> bool:
+    """Tell whether a word with these grades, newest first, keeps being forgotten."""
+    misses = sum(grade < PASSING_GRADE for grade in grades[:DIFFICULT_WINDOW])
+    return misses >= DIFFICULT_MISSES
+
+
 async def record_review(
     user: User,
     word_id: UUID,
     answer: Answer,
     unit_of_work: ReviewsUnitOfWork,
     now: datetime | None = None,
-) -> Word:
-    """Store a graded answer and reschedule the word."""
+) -> RecordedReview:
+    """Store a graded answer with the schedule it replaces and reschedule the word."""
     if not EXERCISE_TYPE.fullmatch(answer.exercise_type):
         raise InvalidInputError(f"Invalid exercise type: {answer.exercise_type!r}")
-    now = now or datetime.now(UTC)
     async with unit_of_work:
         word = await unit_of_work.words.get(user.id, word_id, for_update=True)
         if word is None:
             raise WordNotFoundError(word_id)
+        # Taken under the row lock, so concurrent answers are ordered as they were applied.
+        now = now or datetime.now(UTC)
         updated = replace(word, schedule=next_schedule(word.schedule, answer.grade, now))
         await unit_of_work.words.update(updated)
-        review = Review(uuid4(), word.id, now, answer.exercise_type, answer.grade)
+        review = Review(
+            id=uuid4(),
+            word_id=word.id,
+            reviewed_at=now,
+            exercise_type=answer.exercise_type,
+            grade=answer.grade,
+            interval_days=updated.schedule.interval_days,
+            previous=word.schedule,
+        )
         await unit_of_work.reviews.add(review)
         await unit_of_work.commit()
-    return updated
+    return RecordedReview(updated, review)
+
+
+async def undo_review(
+    user: User, word_id: UUID, review_id: UUID, unit_of_work: ReviewsUnitOfWork
+) -> Word:
+    """Delete a word's latest review and restore the schedule it replaced."""
+    async with unit_of_work:
+        word = await unit_of_work.words.get(user.id, word_id, for_update=True)
+        if word is None:
+            raise WordNotFoundError(word_id)
+        reviews = await unit_of_work.reviews.for_word(word_id)
+        review = next((item for item in reviews if item.id == review_id), None)
+        if review is None:
+            raise ReviewNotFoundError(review_id)
+        if review != reviews[0]:
+            raise ConflictError("Only the latest review of a word can be undone")
+        if review.previous is None:
+            raise ConflictError("This review was recorded without the schedule it replaced")
+        restored = replace(word, schedule=review.previous)
+        await unit_of_work.words.update(restored)
+        await unit_of_work.reviews.delete(review_id)
+        await unit_of_work.commit()
+    return restored
 
 
 async def review_history(
@@ -172,3 +306,16 @@ async def review_queue(
         new = await reviews.new(user.id, request.language, room) if room > 0 else []
         counts = await reviews.counts(user.id, request.language, now)
     return ReviewQueue([*due, *new], counts)
+
+
+async def dictionary_overview(
+    user: User, unit_of_work: ReviewsUnitOfWork, now: datetime | None = None
+) -> DictionaryOverview:
+    """Summarize the user's dictionary, largest languages and most used tags first."""
+    async with unit_of_work:
+        overview = await unit_of_work.reviews.overview(user.id, now or datetime.now(UTC))
+    return replace(
+        overview,
+        languages=sorted(overview.languages, key=lambda item: (-item.total, item.language)),
+        tags=sorted(overview.tags, key=lambda item: (-item.count, item.tag.casefold())),
+    )

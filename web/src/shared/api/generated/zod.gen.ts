@@ -3,6 +3,25 @@
 import * as z from 'zod';
 
 /**
+ * BulkDelete
+ *
+ * Choose words to delete.
+ */
+export const zBulkDelete = z.object({
+  ids: z.array(z.uuid()).min(1).max(100),
+});
+
+/**
+ * BulkTags
+ *
+ * Choose words and the tags to add to them.
+ */
+export const zBulkTags = z.object({
+  ids: z.array(z.uuid()).min(1).max(100),
+  tags: z.array(z.string().min(1).max(50)).min(1).max(20),
+});
+
+/**
  * CreateReview
  *
  * Grade an answer: 0 to 2 forgotten, 3 hard, 4 good, 5 easy.
@@ -65,6 +84,21 @@ export const zGrammar = z.object({
 });
 
 /**
+ * LanguageOverviewResponse
+ *
+ * Count the words of one language by learning stage and due date.
+ */
+export const zLanguageOverviewResponse = z.object({
+  language: z.string(),
+  total: z.int(),
+  due: z.int(),
+  new: z.int(),
+  learning: z.int(),
+  mature: z.int(),
+  due_next_day: z.int(),
+});
+
+/**
  * LookUpWord
  *
  * Validate a word to look up in a language's dictionary.
@@ -80,6 +114,31 @@ export const zLookUpWord = z.object({
     .max(16)
     .regex(/^[a-z]{2,3}(-[A-Za-z0-9]{2,8})?$/)
     .nullish(),
+});
+
+/**
+ * MatchWords
+ *
+ * Ask which texts are already saved in a language.
+ */
+export const zMatchWords = z.object({
+  language: z
+    .string()
+    .max(16)
+    .regex(/^[a-z]{2,3}(-[A-Za-z0-9]{2,8})?$/),
+  texts: z.array(z.string().min(1).max(200)).max(100),
+});
+
+/**
+ * NextIntervals
+ *
+ * Days until the next review for each possible answer.
+ */
+export const zNextIntervals = z.object({
+  again: z.int(),
+  hard: z.int(),
+  good: z.int(),
+  easy: z.int(),
 });
 
 /**
@@ -119,6 +178,7 @@ export const zReviewResponse = z.object({
   reviewed_at: z.string(),
   exercise_type: z.string(),
   grade: z.int(),
+  interval_days: z.int().nullable(),
 });
 
 /**
@@ -220,6 +280,27 @@ export const zSuggestTranslation = z.object({
   context: z.string().max(2000).nullish(),
 });
 
+/**
+ * TagCountResponse
+ *
+ * Count the words with one tag, ignoring its case.
+ */
+export const zTagCountResponse = z.object({
+  tag: z.string(),
+  count: z.int(),
+});
+
+/**
+ * OverviewResponse
+ *
+ * Summarize the user's dictionary.
+ */
+export const zOverviewResponse = z.object({
+  languages: z.array(zLanguageOverviewResponse),
+  tags: z.array(zTagCountResponse),
+  difficult: z.int(),
+});
+
 export const zTheme = z.enum(['system', 'light', 'dark']);
 
 /**
@@ -293,6 +374,18 @@ export const zUserResponse = z.object({
   preferences: zPreferencesResponse,
 });
 
+/**
+ * WordMatch
+ *
+ * Link a requested text to the word saved with it.
+ */
+export const zWordMatch = z.object({
+  text: z.string(),
+  id: z.uuid(),
+});
+
+export const zWordSort = z.enum(['created', 'text', 'due', 'difficulty']);
+
 export const zWordStatus = z.enum(['new', 'learning', 'mature']);
 
 /**
@@ -317,6 +410,8 @@ export const zWordResponse = z.object({
   updated_at: z.string(),
   status: zWordStatus,
   due_at: z.string(),
+  interval_days: z.int(),
+  next_intervals: zNextIntervals,
 });
 
 /**
@@ -370,7 +465,11 @@ export const zWordsListWordsQuery = z.object({
     .regex(/^[a-z]{2,3}(-[A-Za-z0-9]{2,8})?$/)
     .nullish(),
   status: zWordStatus.nullish(),
-  cursor: z.string().max(200).nullish(),
+  tag: z.string().max(50).nullish(),
+  difficult: z.boolean().optional().default(false),
+  id: z.array(z.uuid()).max(50).optional().default([]),
+  sort: zWordSort.optional().default('created'),
+  cursor: z.string().max(1200).nullish(),
 });
 
 /**
@@ -386,6 +485,29 @@ export const zWordsCreateBody = zCreateWord;
  * Successful Response
  */
 export const zWordsCreateResponse = zWordResponse;
+
+export const zWordsAddTagsBody = zBulkTags;
+
+/**
+ * Successful Response
+ */
+export const zWordsAddTagsResponse = z.void();
+
+export const zWordsRemoveManyBody = zBulkDelete;
+
+/**
+ * Successful Response
+ */
+export const zWordsRemoveManyResponse = z.void();
+
+export const zWordsMatchTextsBody = zMatchWords;
+
+/**
+ * Response Words-Match Texts
+ *
+ * Successful Response
+ */
+export const zWordsMatchTextsResponse = z.array(zWordMatch);
 
 export const zWordsRemovePath = z.object({
   word_id: z.uuid(),
@@ -461,6 +583,21 @@ export const zReviewsCreatePath = z.object({
  * Successful Response
  */
 export const zReviewsCreateResponse = zWordResponse;
+
+export const zReviewsUndoPath = z.object({
+  word_id: z.uuid(),
+  review_id: z.uuid(),
+});
+
+/**
+ * Successful Response
+ */
+export const zReviewsUndoResponse = zWordResponse;
+
+/**
+ * Successful Response
+ */
+export const zOverviewReadResponse = zOverviewResponse;
 
 export const zTranslationsSuggestBody = zSuggestTranslation;
 

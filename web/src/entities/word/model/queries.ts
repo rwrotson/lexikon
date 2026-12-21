@@ -10,6 +10,9 @@ export const wordKeys = {
   list: (filter: WordFilter) => [...wordKeys.lists(), filter] as const,
   detail: (id: string) => [...wordKeys.all, 'detail', id] as const,
   history: (id: string) => [...wordKeys.all, 'history', id] as const,
+  overview: () => [...wordKeys.all, 'overview'] as const,
+  match: (language: string, texts: readonly string[]) =>
+    [...wordKeys.all, 'match', language, texts] as const,
   queue: (language?: string) => [...wordKeys.all, 'queue', language ?? null] as const,
 };
 
@@ -26,6 +29,13 @@ export const wordQueries = {
     queryOptions({ queryKey: wordKeys.detail(id), queryFn: () => repository.get(id) }),
   history: (repository: WordRepository, id: string) =>
     queryOptions({ queryKey: wordKeys.history(id), queryFn: () => repository.history(id) }),
+  overview: (repository: WordRepository) =>
+    queryOptions({ queryKey: wordKeys.overview(), queryFn: () => repository.overview() }),
+  match: (repository: WordRepository, language: string, texts: readonly string[]) =>
+    queryOptions({
+      queryKey: wordKeys.match(language, texts),
+      queryFn: () => repository.match(language, texts),
+    }),
   queue: (repository: WordRepository, language?: string) =>
     queryOptions({ queryKey: wordKeys.queue(language), queryFn: () => repository.queue(language) }),
   dictionaryEntry: (

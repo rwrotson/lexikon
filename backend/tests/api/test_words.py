@@ -1,3 +1,4 @@
+import base64
 import re
 from collections.abc import Iterator
 from datetime import UTC, datetime, timedelta, timezone
@@ -9,7 +10,7 @@ from fastapi.testclient import TestClient
 
 from app.api.dependencies.lexikon import get_translator, get_unit_of_work
 from app.api.v1.schemas import format_timestamp
-from app.api.v1.words import NEXT_CURSOR_HEADER, decode_cursor, encode_cursor
+from app.api.v1.words import CURSOR_LENGTH, NEXT_CURSOR_HEADER, decode_cursor, encode_cursor
 from app.services.accounts import create_user, issue_token
 from app.services.words import WordCursor
 from tests.fakes import (
@@ -75,6 +76,8 @@ def test_create_word_returns_contract_shape(api: TestClient, database: FakeDatab
         "updated_at",
         "status",
         "due_at",
+        "interval_days",
+        "next_intervals",
     }
     assert (body["entry"], body["status"]) == (None, "new")
     assert (body["entry_edited"], body["notes"], body["tags"]) == (False, None, [])
@@ -350,6 +353,11 @@ def test_openapi_documents_routes_and_bearer_auth(client: TestClient) -> None:
         "reviews-queue",
         "reviews-create",
         "reviews-history",
+        "reviews-undo",
+        "overview-read",
+        "words-add_tags",
+        "words-remove_many",
+        "words-match_texts",
         "translations-suggest",
     } <= operations
     assert schema["components"]["securitySchemes"]["HTTPBearer"]["scheme"] == "bearer"
@@ -370,7 +378,7 @@ def add(api: TestClient, text: str, **fields: object) -> dict[str, object]:
     return body
 
 
-def texts(api: TestClient, **params: str) -> list[object]:
+def texts(api: TestClient, **params: str | list[str]) -> list[object]:
     response = api.get("/api/v1/words", params=params)
     assert response.status_code == 200
     return [word["text"] for word in response.json()]
@@ -405,7 +413,7 @@ def test_list_pages_with_the_next_cursor_header(api: TestClient) -> None:
     assert NEXT_CURSOR_HEADER not in second.headers
 
 
-@pytest.mark.parametrize("cursor", ["not base64!", "bm90IGEgY3Vyc29y", "eA"])
+@pytest.mark.parametrize("cursor", ["not base64!", "bm90IGEgY3Vyc29y", "eA", "dGV4dHx4"])
 def test_invalid_cursor_is_422_problem(api: TestClient, cursor: str) -> None:
     response = api.get("/api/v1/words", params={"cursor": cursor})
 
@@ -413,10 +421,142 @@ def test_invalid_cursor_is_422_problem(api: TestClient, cursor: str) -> None:
     assert response.json()["detail"] == "Invalid cursor"
 
 
-def test_cursor_round_trips() -> None:
-    cursor = WordCursor(datetime(2026, 1, 1, 12, 0, 0, 123456, tzinfo=UTC), uuid4())
+MOMENT = datetime(2026, 1, 1, 12, 0, 0, 123456, tzinfo=UTC)
 
-    assert decode_cursor(encode_cursor(cursor)) == cursor
+
+@pytest.mark.parametrize(
+    "cursor",
+    [
+        WordCursor(MOMENT, uuid4()),
+        WordCursor("a|b", uuid4(), "text"),
+        WordCursor("\U00020000" * 200, uuid4(), "text"),
+        WordCursor(MOMENT, uuid4(), "due"),
+        WordCursor(1.7000000000000002, uuid4(), "difficulty"),
+    ],
+)
+def test_cursor_round_trips(cursor: WordCursor) -> None:
+    encoded = encode_cursor(cursor)
+
+    assert decode_cursor(encoded) == cursor
+    assert len(encoded) <= CURSOR_LENGTH
+
+
+def test_cursors_issued_before_sorting_still_work(api: TestClient) -> None:
+    created = [add(api, text) for text in ("one", "two")]
+    word_id = UUID(str(created[1]["id"]))
+    raw = f"{MOMENT.isoformat()}|{word_id}".encode()
+    issued = base64.urlsafe_b64encode(raw).decode().rstrip("=")
+
+    assert decode_cursor(issued) == WordCursor(MOMENT, word_id)
+    assert texts(api, cursor=issued) == []
+
+
+@pytest.mark.parametrize("sort", ["created", "text", "due", "difficulty"])
+def test_sorted_lists_page_with_their_own_cursor(api: TestClient, sort: str) -> None:
+    for text in ("cherry", "Banana", "apple"):
+        add(api, text)
+    everything = texts(api, sort=sort)
+
+    first = api.get("/api/v1/words", params={"limit": 2, "sort": sort})
+    cursor = first.headers[NEXT_CURSOR_HEADER]
+
+    assert [word["text"] for word in first.json()] == everything[:2]
+    assert texts(api, sort=sort, cursor=cursor) == everything[2:]
+    if sort == "text":
+        assert everything == ["apple", "Banana", "cherry"]
+    other = "text" if sort != "text" else "created"
+    mismatch = api.get("/api/v1/words", params={"sort": other, "cursor": cursor})
+    assert mismatch.status_code == 422
+    assert "another sort" in mismatch.json()["detail"]
+
+
+def test_list_filters_by_tag_and_repeated_id(api: TestClient) -> None:
+    one, two, _ = (add(api, text, tags=[text]) for text in ("one", "two", "three"))
+
+    assert texts(api, tag=" ONE ") == ["one"]
+    assert texts(api, tag=" ") == ["three", "two", "one"]
+    assert texts(api, id=[str(one["id"]), str(two["id"])]) == ["two", "one"]
+    too_many = [str(uuid4()) for _ in range(51)]
+    assert api.get("/api/v1/words", params={"id": too_many}).status_code == 422
+
+
+def test_bulk_tags_change_every_word_or_none(api: TestClient) -> None:
+    full = add(api, "full", tags=[f"t{i}" for i in range(20)])
+    tagged = add(api, "tagged", tags=["Home"])
+    plain = add(api, "plain")
+    url = "/api/v1/words/bulk/tags"
+
+    ids = [tagged["id"], plain["id"], plain["id"]]
+    assert api.post(url, json={"ids": ids, "tags": ["home", "new"]}).status_code == 204
+    changed = {word["text"]: word["tags"] for word in api.get("/api/v1/words").json()}
+    assert (changed["tagged"], changed["plain"]) == (["Home", "new"], ["home", "new"])
+
+    limit = api.post(url, json={"ids": [plain["id"], full["id"]], "tags": ["extra"]})
+    assert limit.status_code == 422
+    assert "full" in limit.json()["detail"]
+    missing = api.post(url, json={"ids": [plain["id"], str(uuid4())], "tags": ["extra"]})
+    assert missing.status_code == 404
+    assert texts(api, tag="extra") == []
+
+
+def test_bulk_delete_removes_every_word_or_none(api: TestClient) -> None:
+    ids = [add(api, text)["id"] for text in ("one", "two", "three")]
+    url = "/api/v1/words/bulk/delete"
+
+    assert api.post(url, json={"ids": [ids[0], str(uuid4())]}).status_code == 404
+    assert len(texts(api)) == 3
+    assert api.post(url, json={"ids": ids[:2]}).status_code == 204
+    assert texts(api) == ["three"]
+
+
+@pytest.mark.parametrize(
+    ("path", "body"),
+    [
+        ("bulk/tags", {"ids": [], "tags": ["x"]}),
+        ("bulk/tags", {"ids": [str(uuid4())], "tags": []}),
+        ("bulk/tags", {"ids": [str(uuid4())], "tags": [" "]}),
+        ("bulk/tags", {"ids": [str(uuid4()) for _ in range(101)], "tags": ["x"]}),
+        ("bulk/delete", {"ids": [str(uuid4()) for _ in range(101)]}),
+        ("match", {"language": "German", "texts": ["x"]}),
+        ("match", {"language": "de", "texts": ["x"] * 101}),
+    ],
+)
+def test_bulk_requests_are_bounded(api: TestClient, path: str, body: dict[str, object]) -> None:
+    assert api.post(f"/api/v1/words/{path}", json=body).status_code == 422
+
+
+def test_match_returns_saved_texts_ignoring_case(api: TestClient) -> None:
+    created = add(api, "zu Hause", language="de")
+    add(api, "Baum", language="nl")
+
+    response = api.post(
+        "/api/v1/words/match", json={"language": "de", "texts": ["ZU  hause", "Baum", " "]}
+    )
+
+    assert response.status_code == 200
+    assert response.json() == [{"text": "ZU  hause", "id": created["id"]}]
+
+
+async def test_bulk_routes_and_match_reject_other_users_words(
+    api: TestClient, database: FakeDatabase
+) -> None:
+    created = add(api, "Haus")
+    other = await create_user("bob@example.test", "de", FakeUnitOfWork(database))
+    issued = await issue_token(other.email, "laptop", FakeUnitOfWork(database), TOKEN_SIGNER)
+    mine = dict(api.headers)
+    api.headers["Authorization"] = f"Bearer {issued.secret}"
+    own = add(api, "Baum")
+    ids = [own["id"], created["id"]]
+
+    tagged = api.post("/api/v1/words/bulk/tags", json={"ids": ids, "tags": ["x"]})
+    deleted = api.post("/api/v1/words/bulk/delete", json={"ids": ids})
+    matched = api.post("/api/v1/words/match", json={"language": "en", "texts": ["Haus"]})
+
+    assert (tagged.status_code, deleted.status_code, matched.json()) == (404, 404, [])
+    assert texts(api, id=[str(item) for item in ids]) == ["Baum"]
+    assert api.get(f"/api/v1/words/{own['id']}").json() == own
+    api.headers["Authorization"] = mine["authorization"]
+    assert api.get(f"/api/v1/words/{created['id']}").json() == created
 
 
 def test_read_returns_one_word(api: TestClient) -> None:

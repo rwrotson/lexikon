@@ -24,6 +24,9 @@ import type {
   HealthLiveResponses,
   HealthReadyData,
   HealthReadyResponses,
+  OverviewReadData,
+  OverviewReadErrors,
+  OverviewReadResponses,
   ReviewsCreateData,
   ReviewsCreateErrors,
   ReviewsCreateResponses,
@@ -33,9 +36,15 @@ import type {
   ReviewsQueueData,
   ReviewsQueueErrors,
   ReviewsQueueResponses,
+  ReviewsUndoData,
+  ReviewsUndoErrors,
+  ReviewsUndoResponses,
   TranslationsSuggestData,
   TranslationsSuggestErrors,
   TranslationsSuggestResponses,
+  WordsAddTagsData,
+  WordsAddTagsErrors,
+  WordsAddTagsResponses,
   WordsCreateData,
   WordsCreateErrors,
   WordsCreateResponses,
@@ -45,6 +54,9 @@ import type {
   WordsListWordsData,
   WordsListWordsErrors,
   WordsListWordsResponses,
+  WordsMatchTextsData,
+  WordsMatchTextsErrors,
+  WordsMatchTextsResponses,
   WordsReadData,
   WordsReadErrors,
   WordsReadResponses,
@@ -53,6 +65,9 @@ import type {
   WordsRefreshDictionaryResponses,
   WordsRemoveData,
   WordsRemoveErrors,
+  WordsRemoveManyData,
+  WordsRemoveManyErrors,
+  WordsRemoveManyResponses,
   WordsRemoveResponses,
 } from './types.gen';
 import {
@@ -65,6 +80,7 @@ import {
   zDictionaryLookupBody,
   zDictionaryLookupResponse,
   zHealthLiveResponse,
+  zOverviewReadResponse,
   zReviewsCreateBody,
   zReviewsCreatePath,
   zReviewsCreateResponse,
@@ -72,8 +88,12 @@ import {
   zReviewsHistoryResponse,
   zReviewsQueueQuery,
   zReviewsQueueResponse,
+  zReviewsUndoPath,
+  zReviewsUndoResponse,
   zTranslationsSuggestBody,
   zTranslationsSuggestResponse,
+  zWordsAddTagsBody,
+  zWordsAddTagsResponse,
   zWordsCreateBody,
   zWordsCreateResponse,
   zWordsEditBody,
@@ -81,10 +101,14 @@ import {
   zWordsEditResponse,
   zWordsListWordsQuery,
   zWordsListWordsResponse,
+  zWordsMatchTextsBody,
+  zWordsMatchTextsResponse,
   zWordsReadPath,
   zWordsReadResponse,
   zWordsRefreshDictionaryPath,
   zWordsRefreshDictionaryResponse,
+  zWordsRemoveManyBody,
+  zWordsRemoveManyResponse,
   zWordsRemovePath,
   zWordsRemoveResponse,
 } from './zod.gen';
@@ -276,7 +300,9 @@ export const authUpdatePreferences = <ThrowOnError extends boolean = false>(
 /**
  * List Words
  *
- * Return words newest first; `X-Next-Cursor` holds the `cursor` of the next page, if any.
+ * Return words in the `sort` order; `X-Next-Cursor` holds the next page's `cursor`, if any.
+ *
+ * A cursor works only with the sort it was issued for.
  */
 export const wordsListWords = <ThrowOnError extends boolean = false>(
   options?: Options<WordsListWordsData, ThrowOnError>,
@@ -330,6 +356,108 @@ export const wordsCreate = <ThrowOnError extends boolean = false>(
       },
     ],
     url: '/api/v1/words',
+    ...options,
+    headers: {
+      'Content-Type': 'application/json',
+      ...options.headers,
+    },
+  });
+
+/**
+ * Add Tags
+ *
+ * Add tags to every word or, when one is missing or would exceed the tag limit, to none.
+ */
+export const wordsAddTags = <ThrowOnError extends boolean = false>(
+  options: Options<WordsAddTagsData, ThrowOnError>,
+): RequestResult<WordsAddTagsResponses, WordsAddTagsErrors, ThrowOnError> =>
+  (options.client ?? client).post<WordsAddTagsResponses, WordsAddTagsErrors, ThrowOnError>({
+    requestValidator: async (data) =>
+      await z
+        .object({
+          body: zWordsAddTagsBody,
+          path: z.never().optional(),
+          query: z.never().optional(),
+        })
+        .parseAsync(data),
+    responseValidator: async (data) => await zWordsAddTagsResponse.parseAsync(data),
+    security: [
+      { scheme: 'bearer', type: 'http' },
+      {
+        in: 'cookie',
+        name: 'lexikon_session',
+        type: 'apiKey',
+      },
+    ],
+    url: '/api/v1/words/bulk/tags',
+    ...options,
+    headers: {
+      'Content-Type': 'application/json',
+      ...options.headers,
+    },
+  });
+
+/**
+ * Remove Many
+ *
+ * Delete every word with its review history or, when one is missing, none.
+ */
+export const wordsRemoveMany = <ThrowOnError extends boolean = false>(
+  options: Options<WordsRemoveManyData, ThrowOnError>,
+): RequestResult<WordsRemoveManyResponses, WordsRemoveManyErrors, ThrowOnError> =>
+  (options.client ?? client).post<WordsRemoveManyResponses, WordsRemoveManyErrors, ThrowOnError>({
+    requestValidator: async (data) =>
+      await z
+        .object({
+          body: zWordsRemoveManyBody,
+          path: z.never().optional(),
+          query: z.never().optional(),
+        })
+        .parseAsync(data),
+    responseValidator: async (data) => await zWordsRemoveManyResponse.parseAsync(data),
+    security: [
+      { scheme: 'bearer', type: 'http' },
+      {
+        in: 'cookie',
+        name: 'lexikon_session',
+        type: 'apiKey',
+      },
+    ],
+    url: '/api/v1/words/bulk/delete',
+    ...options,
+    headers: {
+      'Content-Type': 'application/json',
+      ...options.headers,
+    },
+  });
+
+/**
+ * Match Texts
+ *
+ * Return the texts already in the dictionary for the language, ignoring case.
+ */
+export const wordsMatchTexts = <ThrowOnError extends boolean = false>(
+  options: Options<WordsMatchTextsData, ThrowOnError>,
+): RequestResult<WordsMatchTextsResponses, WordsMatchTextsErrors, ThrowOnError> =>
+  (options.client ?? client).post<WordsMatchTextsResponses, WordsMatchTextsErrors, ThrowOnError>({
+    requestValidator: async (data) =>
+      await z
+        .object({
+          body: zWordsMatchTextsBody,
+          path: z.never().optional(),
+          query: z.never().optional(),
+        })
+        .parseAsync(data),
+    responseValidator: async (data) => await zWordsMatchTextsResponse.parseAsync(data),
+    security: [
+      { scheme: 'bearer', type: 'http' },
+      {
+        in: 'cookie',
+        name: 'lexikon_session',
+        type: 'apiKey',
+      },
+    ],
+    url: '/api/v1/words/match',
     ...options,
     headers: {
       'Content-Type': 'application/json',
@@ -529,6 +657,8 @@ export const reviewsHistory = <ThrowOnError extends boolean = false>(
  * Create
  *
  * Record a graded answer and return the word with its next review date.
+ *
+ * `X-Review-Id` holds the id to undo the answer with.
  */
 export const reviewsCreate = <ThrowOnError extends boolean = false>(
   options: Options<ReviewsCreateData, ThrowOnError>,
@@ -557,6 +687,66 @@ export const reviewsCreate = <ThrowOnError extends boolean = false>(
       'Content-Type': 'application/json',
       ...options.headers,
     },
+  });
+
+/**
+ * Undo
+ *
+ * Delete the word's latest answer and restore its schedule; 409 when it cannot be undone.
+ */
+export const reviewsUndo = <ThrowOnError extends boolean = false>(
+  options: Options<ReviewsUndoData, ThrowOnError>,
+): RequestResult<ReviewsUndoResponses, ReviewsUndoErrors, ThrowOnError> =>
+  (options.client ?? client).delete<ReviewsUndoResponses, ReviewsUndoErrors, ThrowOnError>({
+    requestValidator: async (data) =>
+      await z
+        .object({
+          body: z.never().optional(),
+          path: zReviewsUndoPath,
+          query: z.never().optional(),
+        })
+        .parseAsync(data),
+    responseValidator: async (data) => await zReviewsUndoResponse.parseAsync(data),
+    security: [
+      { scheme: 'bearer', type: 'http' },
+      {
+        in: 'cookie',
+        name: 'lexikon_session',
+        type: 'apiKey',
+      },
+    ],
+    url: '/api/v1/words/{word_id}/reviews/{review_id}',
+    ...options,
+  });
+
+/**
+ * Read
+ *
+ * Return word counts by language and tag and the number of difficult words.
+ */
+export const overviewRead = <ThrowOnError extends boolean = false>(
+  options?: Options<OverviewReadData, ThrowOnError>,
+): RequestResult<OverviewReadResponses, OverviewReadErrors, ThrowOnError> =>
+  (options?.client ?? client).get<OverviewReadResponses, OverviewReadErrors, ThrowOnError>({
+    requestValidator: async (data) =>
+      await z
+        .object({
+          body: z.never().optional(),
+          path: z.never().optional(),
+          query: z.never().optional(),
+        })
+        .parseAsync(data),
+    responseValidator: async (data) => await zOverviewReadResponse.parseAsync(data),
+    security: [
+      { scheme: 'bearer', type: 'http' },
+      {
+        in: 'cookie',
+        name: 'lexikon_session',
+        type: 'apiKey',
+      },
+    ],
+    url: '/api/v1/overview',
+    ...options,
   });
 
 /**

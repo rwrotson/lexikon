@@ -5,6 +5,10 @@ export const WORD_LIMITS = {
   context: 2000,
   sourceUrl: 2048,
   query: 200,
+  /** Words selected by `WordFilter.ids`. */
+  filterIds: 50,
+  /** Words changed by one bulk operation. */
+  bulk: 100,
 } as const;
 
 /** Words per list page. */
@@ -18,6 +22,12 @@ export const WORD_STATUSES = ['new', 'learning', 'mature'] as const;
 
 /** Learning stage of a word. */
 export type WordStatus = (typeof WORD_STATUSES)[number];
+
+/** List orders: newest first, alphabetical, soonest review first, lowest ease first. */
+export const WORD_SORTS = ['created', 'text', 'due', 'difficulty'] as const;
+
+/** Order of the word list. */
+export type WordSort = (typeof WORD_SORTS)[number];
 
 /** A sentence using a word, with its translation and origin when known. */
 export interface Example {
@@ -121,6 +131,10 @@ export interface Word {
   readonly updatedAt: string;
   readonly dueAt: string;
   readonly status: WordStatus;
+  /** Current review interval; 0 before the first review. */
+  readonly intervalDays: number;
+  /** Days until the next review for each possible answer. */
+  readonly nextIntervals: Readonly<Record<Grade, number>>;
 }
 
 /** Inputs for a translation suggestion. */
@@ -161,9 +175,17 @@ export interface WordFilter {
   readonly q?: string | undefined;
   readonly language?: string | undefined;
   readonly status?: WordStatus | undefined;
+  /** One tag, ignoring case. */
+  readonly tag?: string | undefined;
+  /** Only words forgotten at least twice in their last six reviews. */
+  readonly difficult?: boolean | undefined;
+  /** Only these words, up to `WORD_LIMITS.filterIds`; an empty list does not filter. */
+  readonly ids?: readonly string[] | undefined;
+  /** Defaults to `created`; a page cursor works only with the order it came from. */
+  readonly sort?: WordSort | undefined;
 }
 
-/** One page of the word list, newest first. */
+/** One page of the word list. */
 export interface WordPage {
   readonly words: readonly Word[];
   /** Pass to `list()` for the next page; missing on the last page. */
@@ -184,6 +206,47 @@ export const GRADES = ['again', 'hard', 'good', 'easy'] as const;
 /** Self-assessed recall of a flashcard. */
 export type Grade = (typeof GRADES)[number];
 
+/** Exercises an answer can come from. */
+export const EXERCISES = ['flashcard', 'typing', 'cloze', 'listening'] as const;
+
+/** Exercise an answer came from. */
+export type Exercise = (typeof EXERCISES)[number];
+
+/** A recorded answer: the rescheduled word and the review id that undoes it. */
+export interface RecordedReview {
+  readonly word: Word;
+  readonly reviewId: string;
+}
+
+/** Word counts of one language. */
+export interface LanguageOverview {
+  readonly language: string;
+  readonly total: number;
+  /** Reviewed words due now. */
+  readonly due: number;
+  readonly new: number;
+  readonly learning: number;
+  readonly mature: number;
+  /** Reviewed words becoming due within 24 hours, without those due now. */
+  readonly dueNextDay: number;
+}
+
+/** Number of words with a tag, ignoring its case. */
+export interface TagCount {
+  readonly tag: string;
+  readonly count: number;
+}
+
+/** Summary of the dictionary. */
+export interface DictionaryOverview {
+  /** Largest first. */
+  readonly languages: readonly LanguageOverview[];
+  /** Most used first. */
+  readonly tags: readonly TagCount[];
+  /** Number of words the `difficult` filter matches. */
+  readonly difficult: number;
+}
+
 /** A graded answer in a word's review history. */
 export interface ReviewRecord {
   readonly id: string;
@@ -191,6 +254,8 @@ export interface ReviewRecord {
   readonly exerciseType: string;
   /** SM-2 score from 0 to 5; below 3 counts as forgotten. */
   readonly score: number;
+  /** Interval the answer assigned; `null` for reviews recorded before it was stored. */
+  readonly intervalDays: number | null;
 }
 
 /** Raised when a word does not exist or belongs to another user. */
@@ -201,6 +266,17 @@ export class WordNotFoundError extends Error {
   constructor(wordId: string) {
     super(`Word ${wordId} not found`);
     this.wordId = wordId;
+  }
+}
+
+/** Raised when a review is not the word's latest one or predates undo support. */
+export class ReviewUndoError extends Error {
+  override readonly name = 'ReviewUndoError';
+  readonly reviewId: string;
+
+  constructor(reviewId: string) {
+    super('This answer can no longer be undone');
+    this.reviewId = reviewId;
   }
 }
 

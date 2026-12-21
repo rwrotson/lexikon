@@ -9,16 +9,21 @@ import {
   type Source as SourceDto,
   dictionaryLookup,
   isApiError,
+  overviewRead,
   reviewsCreate,
   reviewsHistory,
   reviewsQueue,
+  reviewsUndo,
   translationsSuggest,
+  wordsAddTags,
   wordsCreate,
   wordsEdit,
   wordsRefreshDictionary,
   wordsListWords,
+  wordsMatchTexts,
   wordsRead,
   wordsRemove,
+  wordsRemoveMany,
   type WordResponse,
 } from '@/shared/api';
 
@@ -31,7 +36,10 @@ import {
   type Grade,
   type Lexeme,
   type Pronunciation,
+  ReviewUndoError,
   type Word,
+  WORD_LIMITS,
+  type WordFilter,
   WordNotFoundError,
   WORD_PAGE_SIZE,
 } from '../model/word';
@@ -39,10 +47,14 @@ import {
 /** Response header with the cursor of the next list page. */
 export const NEXT_CURSOR_HEADER = 'X-Next-Cursor';
 
-/** SM-2 scores the backend expects for each flashcard button. */
-export const GRADE_SCORES: Record<Grade, number> = { again: 1, hard: 3, good: 4, easy: 5 };
+/** Response header with the id of a recorded review. */
+export const REVIEW_ID_HEADER = 'X-Review-Id';
 
-const EXERCISE_TYPE = 'flashcard';
+/** Texts the API matches in one request. */
+const MATCH_BATCH_SIZE = 100;
+
+/** SM-2 scores the backend expects for each grade. */
+export const GRADE_SCORES: Record<Grade, number> = { again: 1, hard: 3, good: 4, easy: 5 };
 
 const toExample = (example: ExampleDto): Example => ({
   text: example.text,
@@ -182,6 +194,22 @@ const toWord = (word: WordResponse): Word => ({
   updatedAt: word.updated_at,
   dueAt: word.due_at,
   status: word.status,
+  intervalDays: word.interval_days,
+  nextIntervals: word.next_intervals,
+});
+
+/** Drops undefined values, which optional API fields do not accept. */
+const defined = <T extends object>(values: T) =>
+  Object.fromEntries(Object.entries(values).filter(([, value]) => value !== undefined)) as {
+    [K in keyof T]?: Exclude<T[K], undefined>;
+  };
+
+/** Query of a list request; a list of ids fits one page. */
+const toListQuery = ({ ids = [], ...filter }: WordFilter, cursor?: string) => ({
+  ...defined({ ...filter, cursor }),
+  ...(ids.length === 0
+    ? { limit: WORD_PAGE_SIZE }
+    : { limit: WORD_LIMITS.filterIds, id: [...ids] }),
 });
 
 async function mapErrors<T>(request: Promise<T>, id?: string, text?: string): Promise<T> {
@@ -204,13 +232,7 @@ export function createHttpWordRepository(client: ApiClient): WordRepository {
     list: async (filter, cursor) => {
       const { data, response } = await wordsListWords({
         client,
-        query: {
-          limit: WORD_PAGE_SIZE,
-          ...(filter.q === undefined ? {} : { q: filter.q }),
-          ...(filter.language === undefined ? {} : { language: filter.language }),
-          ...(filter.status === undefined ? {} : { status: filter.status }),
-          ...(cursor === undefined ? {} : { cursor }),
-        },
+        query: toListQuery(filter, cursor),
         throwOnError: true,
       });
       return {
@@ -310,6 +332,41 @@ export function createHttpWordRepository(client: ApiClient): WordRepository {
     remove: async (id) => {
       await mapErrors(wordsRemove({ client, path: { word_id: id }, throwOnError: true }), id);
     },
+    addTags: async (ids, tags) => {
+      await mapErrors(
+        wordsAddTags({ client, body: { ids: [...ids], tags: [...tags] }, throwOnError: true }),
+        ids.join(', '),
+      );
+    },
+    removeMany: async (ids) => {
+      await mapErrors(
+        wordsRemoveMany({ client, body: { ids: [...ids] }, throwOnError: true }),
+        ids.join(', '),
+      );
+    },
+    match: async (language, texts) => {
+      const batches = Array.from(
+        { length: Math.ceil(texts.length / MATCH_BATCH_SIZE) },
+        (_, index) => texts.slice(index * MATCH_BATCH_SIZE, (index + 1) * MATCH_BATCH_SIZE),
+      );
+      const responses = await Promise.all(
+        batches.map((batch) =>
+          wordsMatchTexts({ client, body: { language, texts: batch }, throwOnError: true }),
+        ),
+      );
+      return new Map(responses.flatMap(({ data }) => data.map(({ text, id }) => [text, id])));
+    },
+    overview: async () => {
+      const { data } = await overviewRead({ client, throwOnError: true });
+      return {
+        languages: data.languages.map(({ due_next_day: dueNextDay, ...counts }) => ({
+          ...counts,
+          dueNextDay,
+        })),
+        tags: data.tags,
+        difficult: data.difficult,
+      };
+    },
     queue: async (language) => {
       const { data } = await reviewsQueue({
         client,
@@ -318,17 +375,36 @@ export function createHttpWordRepository(client: ApiClient): WordRepository {
       });
       return { words: data.words.map(toWord), due: data.due, new: data.new };
     },
-    review: async (id, grade) => {
-      const { data } = await mapErrors(
+    review: async (id, grade, exercise) => {
+      const { data, response } = await mapErrors(
         reviewsCreate({
           client,
           path: { word_id: id },
-          body: { exercise_type: EXERCISE_TYPE, grade: GRADE_SCORES[grade] },
+          body: { exercise_type: exercise, grade: GRADE_SCORES[grade] },
           throwOnError: true,
         }),
         id,
       );
-      return toWord(data);
+      const reviewId = response.headers.get(REVIEW_ID_HEADER);
+      if (reviewId === null) {
+        throw new Error(`The response has no ${REVIEW_ID_HEADER} header`);
+      }
+      return { word: toWord(data), reviewId };
+    },
+    undoReview: async (id, reviewId) => {
+      try {
+        const { data } = await mapErrors(
+          reviewsUndo({
+            client,
+            path: { word_id: id, review_id: reviewId },
+            throwOnError: true,
+          }),
+          id,
+        );
+        return toWord(data);
+      } catch (error) {
+        throw isApiError(error, 409) ? new ReviewUndoError(reviewId) : error;
+      }
     },
     history: async (id) => {
       const { data } = await mapErrors(
@@ -340,6 +416,7 @@ export function createHttpWordRepository(client: ApiClient): WordRepository {
         reviewedAt: review.reviewed_at,
         exerciseType: review.exercise_type,
         score: review.grade,
+        intervalDays: review.interval_days,
       }));
     },
   };

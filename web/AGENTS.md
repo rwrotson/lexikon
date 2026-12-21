@@ -73,9 +73,9 @@ Versioning is CalVer (`YYYY.MM.N`, tag `vYYYY.MM.N`) at the repository root, sha
 
 - The backend accepts cookie-authenticated writes only when `Origin` matches `Host`, so the app must be served from the API's origin: a reverse proxy routes `/api` to the backend and `APP_API_BASE_URL` stays empty. The dev proxy keeps `changeOrigin: false` for the same reason.
 - `entities/session` reads `/auth/me` (`null` when signed out). The pathless `_authenticated` route checks it in `beforeLoad`; a `401` from any query or mutation sets it to `null` (`createQueryClient()`), and `AuthenticatedLayout` then redirects to `/login?redirect=…`.
-- `entities/word` owns words and reviews (queue, grading, history). Grades map to SM-2 scores in the HTTP adapter (again 1, hard 3, good 4, easy 5, `exercise_type: "flashcard"`). Grading marks word queries stale without refetching, so a running flashcard session keeps its queue.
+- `entities/word` owns words and reviews (queue, grading, history). Grades map to SM-2 scores in the HTTP adapter (again 1, hard 3, good 4, easy 5). Grading marks word queries stale without refetching, so a running flashcard session keeps its queue.
 - The add-word form uses the web session to call `/translations/suggest` and `/dictionary/lookup`. It suggests a translation into the profile’s native language and saves the fetched dictionary entry with the word.
-- `shared/mocks` implements the whole contract in memory (`lexikon-db.ts`, simplified SM-2). In the browser the signed-in state lasts for the tab (`sessionStorage`); words reset on reload.
+- `shared/mocks` implements the whole contract in memory (`lexikon-db.ts`; `review-schedule.ts` mirrors the backend's SM-2 and is shared with the word repository fake). In the browser the signed-in state lasts for the tab (`sessionStorage`); words reset on reload.
 - Git hooks come from the repository-root `lefthook.yml`, installed by `pnpm install` here; web jobs run with `root: web/`.
 
 ## Architecture
