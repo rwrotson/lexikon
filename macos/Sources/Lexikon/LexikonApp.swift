@@ -15,12 +15,25 @@ enum EntryPoint {
         }
     }
 
+    /// The value after `name` in the command line, nil when absent or empty.
+    private static func option(_ name: String) -> String? {
+        let arguments = CommandLine.arguments
+        guard let index = arguments.firstIndex(of: name), index + 1 < arguments.count else { return nil }
+        let value = arguments[index + 1].trimmingCharacters(in: .whitespacesAndNewlines)
+        return value.isEmpty ? nil : value
+    }
+
     /// Prints the bundle Info.plist built from the user's config; used by the Makefile.
     @MainActor
     private static func emitInfoPlist() {
         do {
             let config = try ConfigStore().load()
-            FileHandle.standardOutput.write(try InfoPlist.data(for: config))
+            let release = InfoPlist.Release(
+                version: option("--version") ?? "0.0.0",
+                feedURL: option("--feed-url"),
+                publicKey: option("--public-key")
+            )
+            FileHandle.standardOutput.write(try InfoPlist.data(for: config, release: release))
         } catch {
             FileHandle.standardError.write(Data("Cannot build Info.plist: \(error)\n".utf8))
             exit(1)
@@ -95,6 +108,10 @@ struct MenuContent: View {
         Button("Open Exercises") { NSWorkspace.shared.open(model.config.webURL) }
         Button("Edit Config…") { model.openConfig() }
         Button("Reload Config") { model.reload() }
+        if model.updater.isConfigured {
+            Button("Check for Updates…") { model.updater.checkForUpdates() }
+                .disabled(!model.updater.canCheckForUpdates)
+        }
         if !AccessibilityContext.isTrusted {
             Button("Allow Accessibility (needed for ⌥⌘L)…") { AccessibilityContext.requestTrust() }
         }

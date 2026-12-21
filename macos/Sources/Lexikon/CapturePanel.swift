@@ -74,7 +74,7 @@ final class CaptureViewModel: ObservableObject {
     let languages: [Language]
     private let model: AppModel
     private let close: () -> Void
-    /// Starts the update flow: opens the release page now; replace with Sparkle's check for updates here.
+    /// Starts the update flow: Sparkle's check when configured, otherwise the release page.
     var onUpdate: () -> Void
     private var suggested = ""
     private var translationTask: Task<Void, Never>?
@@ -92,7 +92,13 @@ final class CaptureViewModel: ObservableObject {
         sourceURL = captured.sourceURL
         self.model = model
         self.close = close
-        onUpdate = { [model] in NSWorkspace.shared.open(model.config.resolvedUpdateURL) }
+        onUpdate = { [model] in
+            if model.updater.isConfigured {
+                model.updater.checkForUpdates()
+            } else {
+                NSWorkspace.shared.open(model.config.resolvedUpdateURL)
+            }
+        }
         var languages = model.config.uniqueLanguages
         if !languages.contains(where: { $0.code == captured.language }) {
             languages.append(Language(code: captured.language, name: captured.language))

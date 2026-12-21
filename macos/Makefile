@@ -11,7 +11,18 @@ PBS := /System/Library/CoreServices/pbs
 SIGN_IDENTITY ?= Lexikon Local Signing
 LSREGISTER := /System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister
 
-.PHONY: build test bundle install run uninstall clean stop context-menu context-menu-reset signing-identity
+# Single version source; also CFBundleVersion, which Sparkle compares (dotted numbers order correctly).
+VERSION := $(shell cat VERSION)
+# Sparkle needs both; without them the bundle has no updater and "Check for Updates…" is hidden.
+# The public key is not secret and is committed; the private key lives only in the maintainer's Keychain.
+FEED_URL ?= $(shell cat sparkle-feed-url.txt 2>/dev/null)
+PUBLIC_KEY ?= $(shell cat sparkle-public-key.txt 2>/dev/null)
+DOWNLOAD_URL_PREFIX ?= $(dir $(FEED_URL))
+SPARKLE_BIN := .build/artifacts/sparkle/Sparkle/bin
+DIST := dist
+FRAMEWORK := $(APP)/Contents/Frameworks/Sparkle.framework
+
+.PHONY: build test bundle install run uninstall clean stop context-menu context-menu-reset signing-identity release
 
 build:
 	swift build -c release
@@ -24,13 +35,34 @@ bundle: build
 	rm -rf $(APP)
 	mkdir -p $(APP)/Contents/MacOS
 	cp "$$(swift build -c release --show-bin-path)/$(APP_NAME)" $(APP)/Contents/MacOS/
-	$(APP)/Contents/MacOS/$(APP_NAME) --emit-info-plist > $(APP)/Contents/Info.plist
-	@if security find-identity -p codesigning | grep -q '"$(SIGN_IDENTITY)"'; then \
-		codesign --force --sign "$(SIGN_IDENTITY)" $(APP); \
-	else \
-		echo "Signing ad hoc; run 'make signing-identity' once to keep Accessibility across rebuilds."; \
-		codesign --force --sign - $(APP); \
-	fi
+	mkdir -p $(APP)/Contents/Frameworks
+	ditto "$$(swift build -c release --show-bin-path)/Sparkle.framework" $(FRAMEWORK)
+	@# The binary links Sparkle, so the framework must be in place before it can emit the Info.plist.
+	$(APP)/Contents/MacOS/$(APP_NAME) --emit-info-plist --version "$(VERSION)" \
+		--feed-url "$(FEED_URL)" --public-key "$(PUBLIC_KEY)" > $(APP)/Contents/Info.plist
+	@# Inside out, with the same identity as the app: nested code first, then the framework, then the app.
+	@id="-"; \
+	if security find-identity -p codesigning | grep -q '"$(SIGN_IDENTITY)"'; then id="$(SIGN_IDENTITY)"; \
+	else echo "Signing ad hoc; run 'make signing-identity' once to keep Accessibility across rebuilds."; fi; \
+	set -e; v=$(FRAMEWORK)/Versions/B; \
+	for nested in $$v/XPCServices/*.xpc $$v/Autoupdate $$v/Updater.app; do \
+		if [ -e "$$nested" ]; then codesign --force --options runtime --sign "$$id" "$$nested"; fi; \
+	done; \
+	codesign --force --options runtime --sign "$$id" $(FRAMEWORK); \
+	codesign --force --sign "$$id" $(APP)
+	codesign --verify --deep --strict $(APP)
+
+# Zip + appcast in dist/ (gitignored). Needs the real signing identity and the EdDSA key in the Keychain
+# (see README). Put optional release notes in dist/Lexikon-<version>.html (or .md) before running.
+release: bundle
+	@security find-identity -p codesigning | grep -q '"$(SIGN_IDENTITY)"' || \
+		{ echo "Release builds need the '$(SIGN_IDENTITY)' identity (make signing-identity)."; exit 1; }
+	@test -n "$(FEED_URL)" -a -n "$(PUBLIC_KEY)" || \
+		{ echo "Set sparkle-feed-url.txt and sparkle-public-key.txt (see README)."; exit 1; }
+	mkdir -p $(DIST)
+	ditto -c -k --sequesterRsrc --keepParent $(APP) $(DIST)/$(APP_NAME)-$(VERSION).zip
+	$(SPARKLE_BIN)/generate_appcast --download-url-prefix "$(DOWNLOAD_URL_PREFIX)" $(DIST)
+	@echo "Upload $(DIST)/ to the server: archives first, appcast.xml last (deploy/nginx/README.md)."
 
 install: bundle
 	$(MAKE) stop

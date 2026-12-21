@@ -65,6 +65,27 @@ private func temporaryDirectory() -> URL {
         #expect(services.allSatisfy { $0["NSMessage"] as? String == InfoPlist.serviceMessage })
         #expect(plist["LSUIElement"] as? Bool == true)
         #expect(plist["CFBundleExecutable"] as? String == "Lexikon")
+        #expect(plist["SUFeedURL"] == nil)
+    }
+
+    @Test func releaseSetsVersionAndSparkleKeys() throws {
+        let release = InfoPlist.Release(
+            version: "1.2.3", feedURL: "https://example.com/macos/appcast.xml", publicKey: "KEY=")
+        let data = try InfoPlist.data(for: .default, release: release)
+        let plist = try #require(
+            try PropertyListSerialization.propertyList(from: data, format: nil) as? [String: Any]
+        )
+        #expect(plist["CFBundleShortVersionString"] as? String == "1.2.3")
+        #expect(plist["CFBundleVersion"] as? String == "1.2.3")
+        #expect(plist["SUFeedURL"] as? String == "https://example.com/macos/appcast.xml")
+        #expect(plist["SUPublicEDKey"] as? String == "KEY=")
+        #expect(plist["SUEnableAutomaticChecks"] as? Bool == true)
+    }
+
+    @Test func sparkleKeysNeedBothFeedAndKey() throws {
+        let release = InfoPlist.Release(version: "1.0.0", feedURL: "https://example.com/a.xml", publicKey: nil)
+        let plist = InfoPlist.dictionary(for: .default, release: release)
+        #expect(plist["SUFeedURL"] == nil)
     }
 }
 

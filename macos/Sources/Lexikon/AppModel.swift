@@ -9,6 +9,7 @@ final class AppModel: ObservableObject {
     @Published private(set) var lastError: String?
 
     let store = ConfigStore()
+    let updater = UpdaterController()
     private(set) var client: any LexikonClient
     private(set) var translator: any TranslationProvider
     private(set) var dictionary: any DictionaryProvider
