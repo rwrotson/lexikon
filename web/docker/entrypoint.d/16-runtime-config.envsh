@@ -26,7 +26,7 @@ fi
 # Only the settings declared in src/shared/config/schema.ts, sorted like scripts/runtime-config.ts;
 # other APP_* variables never reach the browser. Unset names are skipped. Values come from ENVIRON,
 # so newlines survive, and are escaped like JSON.stringify with `<` encoded for the script context.
-json=$(printf '%s\n' APP_API_BASE_URL APP_ENABLE_MOCKS APP_LOG_FORMAT APP_LOG_LEVEL | awk '
+json=$(printf '%s\n' APP_API_BASE_URL APP_ENABLE_MOCKS APP_GIT_SHA APP_LOG_FORMAT APP_LOG_LEVEL APP_VERSION | awk '
   BEGIN {
     for (i = 1; i < 32; i++) escape[sprintf("%c", i)] = sprintf("\\u%04x", i)
     escape["\b"] = "\\b"; escape["\t"] = "\\t"; escape["\n"] = "\\n"

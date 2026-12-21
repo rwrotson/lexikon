@@ -122,6 +122,8 @@ class Settings(BaseSettings):
     )
 
     name: str = Field(default="Lexikon", description="OpenAPI title and telemetry service name")
+    version: str = Field(default="dev", description="Product version reported by /live")
+    git_sha: str = Field(default="unknown", description="Source commit reported by /live")
     environment: Literal["development", "production", "test"] = Field(
         default="development", description="Deployment environment"
     )

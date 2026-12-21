@@ -100,7 +100,7 @@ export type Options<
 /**
  * Live
  *
- * Report that the HTTP process is alive.
+ * Report that the HTTP process is alive, with the build version and commit.
  */
 export const healthLive = <ThrowOnError extends boolean = false>(
   options?: Options<HealthLiveData, ThrowOnError>,

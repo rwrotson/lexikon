@@ -16,7 +16,18 @@ from app.main import create_app
 
 
 def test_live(client: TestClient) -> None:
-    assert client.get("/live").json() == {"status": "ok"}
+    assert client.get("/live").json() == {"status": "ok", "version": "dev", "git_sha": "unknown"}
+
+
+def test_live_reports_build_identifier(settings: Settings) -> None:
+    settings.version = "2026.12.1"
+    settings.git_sha = "abc1234def"
+    with TestClient(create_app(settings), base_url="http://localhost") as client:
+        assert client.get("/live").json() == {
+            "status": "ok",
+            "version": "2026.12.1",
+            "git_sha": "abc1234def",
+        }
 
 
 def test_startup_migrates_with_its_own_dsn(

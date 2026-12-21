@@ -28,7 +28,9 @@ LABEL org.opencontainers.image.description="Lexikon web interface" \
 USER 0
 RUN apk upgrade --no-cache
 USER 101
-ENV NGINX_ENVSUBST_OUTPUT_DIR=/tmp/nginx
+ARG APP_VERSION=dev
+ARG APP_GIT_SHA=unknown
+ENV NGINX_ENVSUBST_OUTPUT_DIR=/tmp/nginx APP_VERSION=$APP_VERSION APP_GIT_SHA=$APP_GIT_SHA
 COPY docker/nginx/templates /etc/nginx/templates
 COPY docker/nginx/conf.d/default.conf /etc/nginx/conf.d/default.conf
 COPY --chmod=0755 docker/entrypoint.d/16-runtime-config.envsh /docker-entrypoint.d/

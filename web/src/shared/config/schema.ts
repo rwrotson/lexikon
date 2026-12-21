@@ -45,6 +45,14 @@ export const appConfigSchema = z.object({
     .describe(
       'Serve the API from MSW mocks in the browser; the dev and preview servers default to `true`',
     ),
+  VERSION: z
+    .string()
+    .default('dev')
+    .describe('Product version shown in the footer; the production image sets it at build time'),
+  GIT_SHA: z
+    .string()
+    .default('unknown')
+    .describe('Source commit shown in the footer; the production image sets it at build time'),
 });
 
 /** `API_BASE_URL` → `apiBaseUrl`. */

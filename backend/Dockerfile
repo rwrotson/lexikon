@@ -44,7 +44,10 @@ COPY --from=builder /app/migrations /app/migrations
 # pip is unused at runtime; its bundled SBOM lists vendored libraries that scanners flag.
 RUN python -m pip uninstall --yes --root-user-action=ignore pip \
     && useradd --system --uid 10001 --no-create-home appuser
-ENV PATH="/app/.venv/bin:$PATH" PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1
+ARG APP_VERSION=dev
+ARG APP_GIT_SHA=unknown
+ENV PATH="/app/.venv/bin:$PATH" PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1 \
+    APP_VERSION=$APP_VERSION APP_GIT_SHA=$APP_GIT_SHA
 USER 10001
 EXPOSE 8000
 HEALTHCHECK --interval=30s --timeout=3s --start-period=10s \

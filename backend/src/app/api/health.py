@@ -1,15 +1,19 @@
-from fastapi import APIRouter
+from typing import Annotated
+
+from fastapi import APIRouter, Depends
 from fastapi.responses import JSONResponse
 
+from app.api.dependencies.config import get_config
 from app.api.dependencies.storage import Storage
+from app.config import Settings
 
 router = APIRouter(tags=["health"])
 
 
 @router.get("/live")
-async def live() -> dict[str, str]:
-    """Report that the HTTP process is alive."""
-    return {"status": "ok"}
+async def live(config: Annotated[Settings, Depends(get_config)]) -> dict[str, str]:
+    """Report that the HTTP process is alive, with the build version and commit."""
+    return {"status": "ok", "version": config.version, "git_sha": config.git_sha}
 
 
 @router.get("/ready")

@@ -10,6 +10,8 @@ describe('readAppConfig', () => {
       logLevel: 'info',
       logFormat: 'console',
       enableMocks: false,
+      version: 'dev',
+      gitSha: 'unknown',
     });
   });
 
@@ -17,14 +19,18 @@ describe('readAppConfig', () => {
     expect(Object.keys(readAppConfig({})).sort()).toEqual([
       'apiBaseUrl',
       'enableMocks',
+      'gitSha',
       'logFormat',
       'logLevel',
+      'version',
     ]);
     expectTypeOf<AppConfig>().toEqualTypeOf<{
       readonly apiBaseUrl: string;
       readonly logLevel: 'debug' | 'info' | 'warn' | 'error' | 'silent';
       readonly logFormat: 'console' | 'json';
       readonly enableMocks: boolean;
+      readonly version: string;
+      readonly gitSha: string;
     }>();
   });
 
@@ -54,6 +60,8 @@ describe('readAppConfig', () => {
       logLevel: 'warn',
       logFormat: 'json',
       enableMocks: true,
+      version: 'dev',
+      gitSha: 'unknown',
     });
   });
 

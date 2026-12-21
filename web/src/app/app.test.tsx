@@ -17,6 +17,7 @@ const haus = makeWord({ id: '1', text: 'Haus', translation: 'дом' });
 
 function renderApp(path: string, overrides: Partial<AppDependencies> = {}) {
   const dependencies: AppDependencies = {
+    buildInfo: { version: '2026.12.1', gitSha: '0123456789abcdef' },
     logger: createNoopLogger(),
     queryClient: createTestQueryClient(),
     sessionRepository: createFakeSessionRepository(),
@@ -29,6 +30,12 @@ function renderApp(path: string, overrides: Partial<AppDependencies> = {}) {
 }
 
 describe('App', () => {
+  it('shows the version and the short commit in the footer', async () => {
+    renderApp('/');
+
+    expect(await screen.findByRole('contentinfo')).toHaveTextContent('2026.12.1 · 0123456');
+  });
+
   it('renders the home page with the review summary and navigates to the review', async () => {
     renderApp('/');
 

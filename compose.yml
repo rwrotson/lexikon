@@ -27,6 +27,8 @@ x-backend-prod: &backend-prod
     args:
       # Same extras as the release image (repository variable UV_SYNC_EXTRAS, backend/docs/deployment.md).
       UV_SYNC_EXTRAS: --extra postgres-orm --extra deepl --extra wiktionary --extra lexicon
+      APP_VERSION: ${APP_VERSION:-dev}
+      APP_GIT_SHA: ${APP_GIT_SHA:-unknown}
   image: lexikon-backend:prod
 
 services:
@@ -123,6 +125,9 @@ services:
     build:
       context: web
       target: production
+      args:
+        APP_VERSION: ${APP_VERSION:-dev}
+        APP_GIT_SHA: ${APP_GIT_SHA:-unknown}
     image: lexikon-web:prod
     profiles: [prod]
     ports: !reset []

@@ -16,8 +16,15 @@ import { createApiClient, isApiError, isTransientError } from '@/shared/api';
 import type { AppConfig } from '@/shared/config';
 import type { Logger } from '@/shared/lib/logger';
 
+/** Version and commit of the running build. */
+export interface BuildInfo {
+  readonly version: string;
+  readonly gitSha: string;
+}
+
 /** Everything the component tree needs from the outside world. */
 export interface AppDependencies {
+  readonly buildInfo: BuildInfo;
   readonly logger: Logger;
   readonly queryClient: QueryClient;
   readonly sessionRepository: SessionRepository;
@@ -76,6 +83,7 @@ export function createQueryClient(logger: Logger): QueryClient {
 export function createDependencies(config: AppConfig, logger: Logger): AppDependencies {
   const apiClient = createApiClient({ baseUrl: config.apiBaseUrl });
   return {
+    buildInfo: { version: config.version, gitSha: config.gitSha },
     logger,
     queryClient: createQueryClient(logger),
     sessionRepository: createHttpSessionRepository(apiClient),

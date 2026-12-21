@@ -1,12 +1,12 @@
 {
   "openapi": "3.1.0",
-  "info": { "title": "Lexikon", "version": "0.1.0" },
+  "info": { "title": "Lexikon", "version": "0.0.0" },
   "paths": {
     "/live": {
       "get": {
         "tags": ["health"],
         "summary": "Live",
-        "description": "Report that the HTTP process is alive.",
+        "description": "Report that the HTTP process is alive, with the build version and commit.",
         "operationId": "health-live",
         "responses": {
           "200": {
