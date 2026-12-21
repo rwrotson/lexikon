@@ -297,6 +297,10 @@ export type Problem = {
   errors?: Array<{
     [key: string]: unknown;
   }> | null;
+  /**
+   * Min Version
+   */
+  min_version?: string | null;
 };
 
 /**

@@ -18,6 +18,7 @@ from app.api.health import router as health_router
 from app.api.v1 import router as v1_router
 from app.config import Settings, load_settings
 from app.container import AppContainer
+from app.core.client_version import ClientVersionMiddleware
 from app.core.logging import configure_logging
 from app.core.middleware import RequestMiddleware
 from app.core.telemetry import configure_tracing
@@ -96,6 +97,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         redoc_url="/redoc" if docs else None,
         openapi_url="/openapi.json" if docs else None,
     )
+    application.add_middleware(ClientVersionMiddleware, minimum=config.min_macos_client)
     allowed_hosts = sorted(set(config.allowed_hosts) | {"localhost", "127.0.0.1"})
     application.add_middleware(TrustedHostMiddleware, allowed_hosts=allowed_hosts)
     application.add_middleware(

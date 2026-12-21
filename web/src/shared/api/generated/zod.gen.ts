@@ -95,6 +95,7 @@ export const zProblem = z.object({
   instance: z.string().nullish(),
   request_id: z.string().nullish(),
   errors: z.array(z.record(z.string(), z.unknown())).nullish(),
+  min_version: z.string().nullish(),
 });
 
 /**

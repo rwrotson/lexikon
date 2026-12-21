@@ -21,6 +21,11 @@ public struct AppConfig: Codable, Equatable, Sendable {
     public var nativeLanguage: String
     public var languages: [Language]
     public var useStubs: Bool
+    /// Where the "Update" button leads when the server requires a newer app; `releasesURL` when unset.
+    public var updateURL: URL?
+
+    /// Release page opened when the server demands a newer app and no `updateURL` is configured.
+    public static let releasesURL = URL(string: "https://github.com/rwrotson/lexikon/releases/latest")!
 
     public static let `default` = AppConfig(
         apiBaseURL: URL(string: "http://127.0.0.1:8000")!,
@@ -37,7 +42,8 @@ public struct AppConfig: Codable, Equatable, Sendable {
         webURL: URL,
         nativeLanguage: String,
         languages: [Language],
-        useStubs: Bool
+        useStubs: Bool,
+        updateURL: URL? = nil
     ) {
         self.apiBaseURL = apiBaseURL
         self.apiToken = apiToken
@@ -45,6 +51,7 @@ public struct AppConfig: Codable, Equatable, Sendable {
         self.nativeLanguage = nativeLanguage
         self.languages = languages
         self.useStubs = useStubs
+        self.updateURL = updateURL
     }
 
     // Missing keys fall back to defaults so older config files keep working.
@@ -58,7 +65,11 @@ public struct AppConfig: Codable, Equatable, Sendable {
             try container.decodeIfPresent(String.self, forKey: .nativeLanguage) ?? fallback.nativeLanguage
         languages = try container.decodeIfPresent([Language].self, forKey: .languages) ?? fallback.languages
         useStubs = try container.decodeIfPresent(Bool.self, forKey: .useStubs) ?? fallback.useStubs
+        updateURL = try container.decodeIfPresent(URL.self, forKey: .updateURL)
     }
+
+    /// Destination of the update button.
+    public var resolvedUpdateURL: URL { updateURL ?? Self.releasesURL }
 
     /// Configured languages without repeated codes, in file order.
     public var uniqueLanguages: [Language] {

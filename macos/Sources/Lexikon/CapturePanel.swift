@@ -66,12 +66,16 @@ final class CaptureViewModel: ObservableObject {
     @Published private(set) var entryFailed = false
     @Published private(set) var isSaving = false
     @Published private(set) var error: String?
+    /// Set when the server rejected this app version (HTTP 426); the panel then offers an update.
+    @Published private(set) var upgradeMessage: String?
 
     let sourceApp: String?
     let sourceURL: URL?
     let languages: [Language]
     private let model: AppModel
     private let close: () -> Void
+    /// Starts the update flow: opens the release page now; replace with Sparkle's check for updates here.
+    var onUpdate: () -> Void
     private var suggested = ""
     private var translationTask: Task<Void, Never>?
     private var entryTask: Task<Void, Never>?
@@ -88,6 +92,7 @@ final class CaptureViewModel: ObservableObject {
         sourceURL = captured.sourceURL
         self.model = model
         self.close = close
+        onUpdate = { [model] in NSWorkspace.shared.open(model.config.resolvedUpdateURL) }
         var languages = model.config.uniqueLanguages
         if !languages.contains(where: { $0.code == captured.language }) {
             languages.append(Language(code: captured.language, name: captured.language))
@@ -127,7 +132,7 @@ final class CaptureViewModel: ObservableObject {
             } catch is CancellationError {
             } catch {
                 guard !Task.isCancelled else { return }
-                translationError = error.localizedDescription
+                translationError = report(error)
             }
         }
     }
@@ -152,11 +157,17 @@ final class CaptureViewModel: ObservableObject {
                 return
             } catch {
                 guard !Task.isCancelled else { return }
-                entryNote = error.localizedDescription
+                entryNote = report(error)
                 entryFailed = true
             }
             isLookingUp = false
         }
+    }
+
+    /// Remembers an upgrade demand for the panel and returns the text to show for any error.
+    private func report(_ error: any Error) -> String {
+        if case let LexikonError.upgradeRequired(message, _) = error { upgradeMessage = message }
+        return error.localizedDescription
     }
 
     /// Saves the dictionary form ("quotation" for "quotations") unless the user has edited the word.
@@ -203,7 +214,7 @@ final class CaptureViewModel: ObservableObject {
                 model.didSave(try await client.save(draft))
                 close()
             } catch {
-                self.error = error.localizedDescription
+                self.error = report(error)
             }
         }
     }
@@ -278,7 +289,13 @@ struct CaptureView: View {
                     .lineLimit(1)
                     .truncationMode(.middle)
             }
-            if let error = viewModel.error {
+            if let upgrade = viewModel.upgradeMessage {
+                HStack {
+                    Text(upgrade).foregroundStyle(.red)
+                    Spacer()
+                    Button("Update…") { viewModel.onUpdate() }
+                }
+            } else if let error = viewModel.error {
                 Text(error).foregroundStyle(.red)
             }
         }

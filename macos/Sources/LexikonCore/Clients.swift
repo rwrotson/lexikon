@@ -15,12 +15,15 @@ public enum LexikonError: LocalizedError, Equatable {
     case duplicate(String)
     case http(status: Int, detail: String?)
     case invalidResponse
+    /// The server requires a newer app (HTTP 426); `message` is shown to the user.
+    case upgradeRequired(message: String, minVersion: String?)
 
     public var errorDescription: String? {
         switch self {
         case let .duplicate(text): "“\(text)” is already in this dictionary."
         case let .http(status, detail): detail ?? "Server returned HTTP \(status)."
         case .invalidResponse: "Server returned an unexpected response."
+        case let .upgradeRequired(message, _): message
         }
     }
 }
@@ -100,11 +103,24 @@ public struct HTTPLexikonClient: LexikonClient, TranslationProvider, DictionaryP
     public let baseURL: URL
     public let token: String?
     public let session: URLSession
+    /// Sent as `X-Lexikon-Client`; the header is omitted when nil (unbundled builds).
+    public let clientVersion: String?
 
-    public init(baseURL: URL, token: String?, session: URLSession = .shared) {
+    public static let clientVersionHeader = "X-Lexikon-Client"
+
+    /// `CFBundleShortVersionString` of the running app.
+    public static var bundleVersion: String? {
+        Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String
+    }
+
+    public init(
+        baseURL: URL, token: String?, session: URLSession = .shared,
+        clientVersion: String? = HTTPLexikonClient.bundleVersion
+    ) {
         self.baseURL = baseURL
         self.token = token
         self.session = session
+        self.clientVersion = clientVersion
     }
 
     public func save(_ draft: WordDraft) async throws -> SavedWord {
@@ -154,6 +170,12 @@ public struct HTTPLexikonClient: LexikonClient, TranslationProvider, DictionaryP
 
     private struct Problem: Decodable {
         let detail: String?
+        let minVersion: String?
+
+        enum CodingKeys: String, CodingKey {
+            case detail
+            case minVersion = "min_version"
+        }
     }
 
     private struct Empty: Encodable {}
@@ -172,6 +194,7 @@ public struct HTTPLexikonClient: LexikonClient, TranslationProvider, DictionaryP
         var request = URLRequest(url: url)
         request.httpMethod = method
         request.setValue("application/json", forHTTPHeaderField: "Accept")
+        if let clientVersion { request.setValue(clientVersion, forHTTPHeaderField: Self.clientVersionHeader) }
         if let token { request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization") }
         if let body {
             let encoder = JSONEncoder()
@@ -183,7 +206,14 @@ public struct HTTPLexikonClient: LexikonClient, TranslationProvider, DictionaryP
         let (data, response) = try await session.data(for: request)
         guard let http = response as? HTTPURLResponse else { throw LexikonError.invalidResponse }
         guard (200..<300).contains(http.statusCode) else {
-            let detail = try? JSONDecoder().decode(Problem.self, from: data).detail
+            let problem = try? JSONDecoder().decode(Problem.self, from: data)
+            let detail = problem?.detail
+            if http.statusCode == 426 {
+                throw LexikonError.upgradeRequired(
+                    message: detail ?? "This version of Lexikon is outdated. Please update.",
+                    minVersion: problem?.minVersion
+                )
+            }
             throw LexikonError.http(status: http.statusCode, detail: detail)
         }
         let decoder = JSONDecoder()

@@ -246,3 +246,93 @@ private func temporaryDirectory() -> URL {
         #expect(resolve(nil, nil, nil) == nil)
     }
 }
+
+private final class StubURLProtocol: URLProtocol, @unchecked Sendable {
+    nonisolated(unsafe) static var handler: (@Sendable (URLRequest) -> (Int, Data))?
+
+    override class func canInit(with request: URLRequest) -> Bool { true }
+    override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
+
+    override func startLoading() {
+        let (status, data) = Self.handler?(request) ?? (500, Data())
+        let response = HTTPURLResponse(url: request.url!, statusCode: status, httpVersion: nil, headerFields: nil)!
+        client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
+        client?.urlProtocol(self, didLoad: data)
+        client?.urlProtocolDidFinishLoading(self)
+    }
+
+    override func stopLoading() {}
+}
+
+@Suite(.serialized) struct ClientVersionTests {
+    private func client(version: String?) -> HTTPLexikonClient {
+        let configuration = URLSessionConfiguration.ephemeral
+        configuration.protocolClasses = [StubURLProtocol.self]
+        return HTTPLexikonClient(
+            baseURL: URL(string: "http://localhost")!, token: "t",
+            session: URLSession(configuration: configuration), clientVersion: version
+        )
+    }
+
+    @Test func sendsVersionHeaderOnEveryRequest() async throws {
+        let seen = LockedBox<[String?]>([])
+        StubURLProtocol.handler = { request in
+            seen.update { $0.append(request.value(forHTTPHeaderField: "X-Lexikon-Client")) }
+            let isSuggest = request.url?.path.hasSuffix("suggest") == true
+            return (200, Data((isSuggest ? #"{"translation":"x"}"# : "[]").utf8))
+        }
+        let http = client(version: "1.2.0")
+        _ = try await http.recentWords(limit: 1) as [SavedWord]
+        _ = try await http.suggest(text: "a", from: "en", to: "ru", context: nil)
+        #expect(seen.value == ["1.2.0", "1.2.0"])
+    }
+
+    @Test func omitsHeaderWithoutVersion() async throws {
+        let seen = LockedBox<[String?]>([])
+        StubURLProtocol.handler = { request in
+            seen.update { $0.append(request.value(forHTTPHeaderField: "X-Lexikon-Client")) }
+            return (200, Data("[]".utf8))
+        }
+        _ = try await client(version: nil).recentWords(limit: 1)
+        #expect(seen.value == [nil])
+    }
+
+    @Test func parsesUpgradeRequired() async {
+        StubURLProtocol.handler = { _ in
+            let body = #"{"title":"Upgrade Required","status":426,"detail":"Lexikon for macOS 1.2.0 is outdated. Update to 1.3.0 or later.","min_version":"1.3.0"}"#
+            return (426, Data(body.utf8))
+        }
+        await #expect(
+            throws: LexikonError.upgradeRequired(
+                message: "Lexikon for macOS 1.2.0 is outdated. Update to 1.3.0 or later.", minVersion: "1.3.0"
+            )
+        ) {
+            try await client(version: "1.2.0").recentWords(limit: 1)
+        }
+    }
+
+    @Test func upgradeRequiredWithoutBodyHasFallbackMessage() async {
+        StubURLProtocol.handler = { _ in (426, Data()) }
+        await #expect(throws: LexikonError.upgradeRequired(message: "This version of Lexikon is outdated. Please update.", minVersion: nil)) {
+            try await client(version: "1.2.0").recentWords(limit: 1)
+        }
+    }
+
+    @Test func updateURLFallsBackToReleasesPage() {
+        var config = AppConfig.default
+        #expect(config.resolvedUpdateURL == AppConfig.releasesURL)
+        config.updateURL = URL(string: "https://example.com/get")
+        #expect(config.resolvedUpdateURL.absoluteString == "https://example.com/get")
+    }
+}
+
+private final class LockedBox<Value>: @unchecked Sendable {
+    private let lock = NSLock()
+    private var stored: Value
+
+    init(_ value: Value) { stored = value }
+
+    var value: Value { lock.withLock { stored } }
+
+    func update(_ change: (inout Value) -> Void) { lock.withLock { change(&stored) } }
+}

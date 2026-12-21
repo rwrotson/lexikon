@@ -19,6 +19,7 @@ class Problem(BaseModel):
     instance: str | None = None
     request_id: str | None = None
     errors: list[dict[str, Any]] | None = None
+    min_version: str | None = None
 
 
 def problem_response(
@@ -28,8 +29,9 @@ def problem_response(
     instance: str | None = None,
     errors: list[dict[str, Any]] | None = None,
     headers: Mapping[str, str] | None = None,
+    **fields: str,
 ) -> JSONResponse:
-    """Build a problem response that carries the current request ID."""
+    """Build a problem response with the current request ID; `fields` fill extra members."""
     request_id = structlog.contextvars.get_contextvars().get("request_id")
     problem = Problem(
         title=HTTPStatus(status).phrase,
@@ -38,6 +40,7 @@ def problem_response(
         instance=instance,
         request_id=request_id,
         errors=errors,
+        **fields,
     )
     return JSONResponse(
         problem.model_dump(mode="json", exclude_none=True),

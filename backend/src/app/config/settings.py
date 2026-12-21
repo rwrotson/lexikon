@@ -158,6 +158,14 @@ class Settings(BaseSettings):
             " without the database; changing it invalidates issued tokens for lookups"
         ),
     )
+    min_macos_client: str = Field(
+        default="",
+        pattern=r"^(\d+(\.\d+)*)?$",
+        description=(
+            "Lowest macOS app version (dotted numbers) accepted from X-Lexikon-Client;"
+            " older clients get 426; empty disables the check"
+        ),
+    )
     allowed_hosts: list[str] = Field(
         default_factory=lambda: ["localhost", "127.0.0.1"],
         description="Accepted Host headers; localhost is always allowed for probes",
