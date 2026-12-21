@@ -121,7 +121,7 @@ export const seedWords: readonly SeedWord[] = [
       context: 'Das Haus am Ende der Straße steht seit Jahren leer.',
       source_app: 'Safari',
       source_url: 'https://de.wikipedia.org/wiki/Haus',
-      entry: hausEntry,
+      entry: { ...hausEntry, related: [] },
     },
     interval: 6,
     dueInDays: -1,

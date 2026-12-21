@@ -19,7 +19,7 @@ import {
   WordStatusBadge,
 } from '@/entities/word';
 import { DeleteWordButton } from '@/features/delete-word';
-import { EditWordForm } from '@/features/edit-word';
+import { EditWordForm, useRefreshDictionary } from '@/features/edit-word';
 import { getErrorMessage } from '@/shared/api';
 import { Button, ErrorState, Spinner } from '@/shared/ui';
 
@@ -176,6 +176,34 @@ function Notes({ word, id }: { readonly word: Word; readonly id: string }): Reac
   );
 }
 
+function DictionaryPanel({ word, id }: { readonly word: Word; readonly id: string }): ReactNode {
+  const refresh = useRefreshDictionary(word.id);
+  return (
+    <section className={styles.panel} aria-labelledby={`${id}-entry`}>
+      <h2 id={`${id}-entry`} className={styles.subtitle}>
+        Dictionary
+      </h2>
+      <div className={styles.actions}>
+        {word.entryEdited ? (
+          <p className={styles.muted}>Edited by hand.</p>
+        ) : (
+          <Button
+            variant="secondary"
+            disabled={refresh.isPending}
+            onClick={() => {
+              refresh.mutate();
+            }}
+          >
+            {refresh.isPending ? 'Refreshing…' : 'Refresh from dictionary'}
+          </Button>
+        )}
+      </div>
+      {refresh.isError && <p role="alert">{getErrorMessage(refresh.error)}</p>}
+      {word.entry !== null && <DictionaryEntryView entry={word.entry} />}
+    </section>
+  );
+}
+
 export interface WordDetailsProps {
   readonly wordId: string;
   /** Runs after the word is deleted, for example to leave its page. */
@@ -208,17 +236,7 @@ export function WordDetails({ wordId, onDeleted }: WordDetailsProps): ReactNode 
       <Hero word={word.data} titleId={`${id}-title`} />
       <div className={styles.columns}>
         <div className={styles.main}>
-          {word.data.entry !== null && (
-            <section className={styles.panel} aria-labelledby={`${id}-entry`}>
-              <h2 id={`${id}-entry`} className={styles.subtitle}>
-                Dictionary
-              </h2>
-              {word.data.entryEdited && (
-                <p className={styles.muted}>Edited by hand; refreshing keeps your changes.</p>
-              )}
-              <DictionaryEntryView entry={word.data.entry} />
-            </section>
-          )}
+          <DictionaryPanel word={word.data} id={id} />
           <OwnExamples word={word.data} id={id} />
         </div>
         <div className={styles.side}>

@@ -5,7 +5,7 @@ from typing import Literal, Protocol
 from uuid import UUID, uuid4
 
 from app.services.accounts import User
-from app.services.dictionary import DictionaryEntry
+from app.services.dictionary import DictionaryEntry, DictionaryProvider, look_up_word, merge_entry
 from app.services.errors import ConflictError, InvalidInputError, NotFoundError
 from app.services.unit_of_work import UnitOfWork
 
@@ -139,7 +139,7 @@ class WordRepository(Protocol):
         """Stage a word; raise `WordAlreadyExistsError` for a case-insensitive duplicate."""
         ...
 
-    async def get(self, user_id: UUID, word_id: UUID) -> Word | None:
+    async def get(self, user_id: UUID, word_id: UUID, *, for_update: bool = False) -> Word | None:
         """Return one of the user's words."""
         ...
 
@@ -311,7 +311,7 @@ async def update_word(
 ) -> Word:
     """Edit one of the user's words; its review schedule is kept."""
     async with unit_of_work:
-        word = await unit_of_work.words.get(user.id, word_id)
+        word = await unit_of_work.words.get(user.id, word_id, for_update=True)
         if word is None:
             raise WordNotFoundError(word_id)
         updated = apply_changes(word, changes, now or datetime.now(UTC))
@@ -326,3 +326,33 @@ async def delete_word(user: User, word_id: UUID, unit_of_work: WordsUnitOfWork) 
         if not await unit_of_work.words.delete(user.id, word_id):
             raise WordNotFoundError(word_id)
         await unit_of_work.commit()
+
+
+async def refresh_word_entry(
+    user: User, word_id: UUID, dictionary: DictionaryProvider, unit_of_work: WordsUnitOfWork
+) -> Word:
+    """Refresh a saved dictionary entry while preserving any concurrent edits."""
+    original = await get_word(user, word_id, unit_of_work)
+    if original.entry_edited:
+        raise ConflictError("This dictionary entry was edited by hand.")
+    text = original.text
+    if original.entry is not None and original.entry.lemma == text:
+        text = original.entry.headword
+    fresh = await look_up_word(text, original.language, dictionary, user.native_language)
+
+    async with unit_of_work:
+        current = await unit_of_work.words.get(user.id, word_id, for_update=True)
+        if current is None:
+            raise WordNotFoundError(word_id)
+        if (
+            current.entry_edited
+            or current.entry != original.entry
+            or current.text != original.text
+            or current.language != original.language
+        ):
+            raise ConflictError("The word changed during refresh. Reload it and try again.")
+        entry = merge_entry(fresh, current.entry) if current.entry is not None else fresh
+        updated = replace(current, entry=entry, updated_at=datetime.now(UTC))
+        await unit_of_work.words.update(updated)
+        await unit_of_work.commit()
+    return updated

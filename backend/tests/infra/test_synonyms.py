@@ -4,9 +4,11 @@ import pytest
 from app.infra.dictionary.synonyms import (
     CombinedSynonyms,
     DatamuseSynonyms,
+    WiktionaryRelations,
     WiktionarySynonyms,
     page_synonyms,
 )
+from app.services.dictionary import DictionaryEntry
 
 PAGE = """
 <h2 id="English">English</h2>
@@ -89,3 +91,51 @@ async def test_combined_uses_datamuse_for_english_only() -> None:
 
     assert await combined.synonyms("x", "en-GB") == ("english",)
     assert await combined.synonyms("x", "de") == ("other",)
+
+
+async def test_culprit_relations_follow_the_linked_thesaurus() -> None:
+    pages = {
+        "/api/rest_v1/page/html/culprit": """
+        <h2>English</h2><h4>Synonyms</h4>
+        <ul><li>See also <a href="./Thesaurus%3Acriminal">Thesaurus:criminal</a></li></ul>
+        <h4>Related terms</h4>
+        <ul><li><span lang="en"><a href="./culpable">culpable</a></span></li></ul>
+        <h2>French</h2><h4>Antonyms</h4>
+        <span lang="en"><a href="./innocent">innocent</a></span>
+        """,
+        "/api/rest_v1/page/html/Thesaurus:criminal": """
+        <h2>English</h2><h5>Synonyms</h5>
+        <span lang="en"><a href="./culprit">culprit</a><a href="./criminal">criminal</a></span>
+        <h5>Hyponyms</h5><span lang="en"><a href="./burglar">burglar</a></span>
+        """,
+    }
+    source = WiktionaryRelations(
+        client(
+            httpx2.MockTransport(lambda request: httpx2.Response(200, text=pages[request.url.path]))
+        ),
+        Fixed(),
+    )
+    entry = await source.enrich(DictionaryEntry("culprit", ()), "culprit", "en")
+    assert entry.synonyms == ("criminal",)
+    assert entry.related == ("culpable",)
+    assert not entry.antonyms
+    assert any(item.url and item.url.endswith("Thesaurus:criminal") for item in entry.sources)
+
+
+async def test_wiktionary_relations_keep_available_data_when_thesaurus_fails() -> None:
+    def handle(request: httpx2.Request) -> httpx2.Response:
+        if request.url.path.endswith("/hot"):
+            return httpx2.Response(
+                200,
+                text="""
+                <h2>English</h2><h3>Adjective</h3>
+                <div class="nyms antonym"><span lang="en"><a href="./cold">cold</a></span></div>
+                <h4>Synonyms</h4><a href="./Thesaurus:hot">See also</a>
+            """,
+            )
+        return httpx2.Response(503)
+
+    source = WiktionaryRelations(client(httpx2.MockTransport(handle)), Fixed("heated"))
+    entry = await source.enrich(DictionaryEntry("hot", ()), "hot", "en-GB")
+    assert entry.synonyms == ("heated",)
+    assert entry.antonyms == ("cold",)

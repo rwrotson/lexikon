@@ -58,6 +58,17 @@ test('shows a word with its dictionary entry', async ({ page }) => {
   await expect(page.getByText('Not reviewed yet.')).toBeVisible();
 });
 
+test('refreshes a saved dictionary entry', async ({ page }) => {
+  await logIn(page, '/words');
+  await page.getByRole('link', { name: 'Haus' }).click();
+
+  const dictionary = page.getByRole('region', { name: 'Dictionary' });
+  await expect(dictionary).not.toContainText('hausen');
+  await dictionary.getByRole('button', { name: 'Refresh from dictionary' }).click();
+  await expect(dictionary).toContainText('Related terms');
+  await expect(dictionary).toContainText('hausen');
+});
+
 test('adds a dictionary lemma with an automatic translation and saves its article', async ({
   page,
 }) => {

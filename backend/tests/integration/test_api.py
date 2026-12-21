@@ -87,14 +87,17 @@ def test_words_persist_across_requests(postgres_dsn: str, token: str) -> None:
         edited = client.patch(f"/api/v1/words/{body['id']}", json={"tags": ["b2", "x"]})
         assert edited.json()["tags"] == ["b2", "x"]
         assert client.get(f"/api/v1/words/{body['id']}").json() == edited.json()
-        created = edited
+        refreshed = client.post(f"/api/v1/words/{body['id']}/dictionary/refresh")
+        assert refreshed.status_code == 200
+        assert refreshed.json()["entry"]["etymology"] == entry["etymology"]
+        assert refreshed.json()["tags"] == ["b2", "x"]
         assert (
             client.post("/api/v1/words", json={**word, "text": "gemütlichkeit"}).status_code == 409
         )
 
         listed = client.get("/api/v1/words")
         assert listed.status_code == 200
-        assert listed.json() == [edited.json()]
+        assert listed.json() == [refreshed.json()]
         assert (
             client.get("/api/v1/words", headers={"Authorization": "Bearer lx_no"}).status_code
             == 401

@@ -45,6 +45,9 @@ import type {
   WordsReadData,
   WordsReadErrors,
   WordsReadResponses,
+  WordsRefreshDictionaryData,
+  WordsRefreshDictionaryErrors,
+  WordsRefreshDictionaryResponses,
   WordsRemoveData,
   WordsRemoveErrors,
   WordsRemoveResponses,
@@ -75,6 +78,8 @@ import {
   zWordsListWordsResponse,
   zWordsReadPath,
   zWordsReadResponse,
+  zWordsRefreshDictionaryPath,
+  zWordsRefreshDictionaryResponse,
   zWordsRemovePath,
   zWordsRemoveResponse,
 } from './zod.gen';
@@ -381,6 +386,40 @@ export const wordsEdit = <ThrowOnError extends boolean = false>(
       'Content-Type': 'application/json',
       ...options.headers,
     },
+  });
+
+/**
+ * Refresh Dictionary
+ *
+ * Refresh the dictionary entry of one of the user's saved words.
+ */
+export const wordsRefreshDictionary = <ThrowOnError extends boolean = false>(
+  options: Options<WordsRefreshDictionaryData, ThrowOnError>,
+): RequestResult<WordsRefreshDictionaryResponses, WordsRefreshDictionaryErrors, ThrowOnError> =>
+  (options.client ?? client).post<
+    WordsRefreshDictionaryResponses,
+    WordsRefreshDictionaryErrors,
+    ThrowOnError
+  >({
+    requestValidator: async (data) =>
+      await z
+        .object({
+          body: z.never().optional(),
+          path: zWordsRefreshDictionaryPath,
+          query: z.never().optional(),
+        })
+        .parseAsync(data),
+    responseValidator: async (data) => await zWordsRefreshDictionaryResponse.parseAsync(data),
+    security: [
+      { scheme: 'bearer', type: 'http' },
+      {
+        in: 'cookie',
+        name: 'lexikon_session',
+        type: 'apiKey',
+      },
+    ],
+    url: '/api/v1/words/{word_id}/dictionary/refresh',
+    ...options,
   });
 
 /**

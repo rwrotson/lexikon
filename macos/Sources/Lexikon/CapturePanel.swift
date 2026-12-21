@@ -152,9 +152,10 @@ final class CaptureViewModel: ObservableObject {
         isLookingUp = true
         let (text, language) = (text.trimmingCharacters(in: .whitespacesAndNewlines), language)
         let dictionary = model.dictionary
+        let nativeLanguage = model.config.nativeLanguage
         entryTask = Task {
             do {
-                let result = try await dictionary.lookup(text: text, language: language)
+                let result = try await dictionary.lookup(text: text, language: language, nativeLanguage: nativeLanguage)
                 guard !Task.isCancelled else { return }
                 entry = result
                 entryNote = result == nil ? "No dictionary entry." : nil

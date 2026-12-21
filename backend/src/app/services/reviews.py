@@ -136,7 +136,7 @@ async def record_review(
         raise InvalidInputError(f"Invalid exercise type: {answer.exercise_type!r}")
     now = now or datetime.now(UTC)
     async with unit_of_work:
-        word = await unit_of_work.words.get(user.id, word_id)
+        word = await unit_of_work.words.get(user.id, word_id, for_update=True)
         if word is None:
             raise WordNotFoundError(word_id)
         updated = replace(word, schedule=next_schedule(word.schedule, answer.grade, now))

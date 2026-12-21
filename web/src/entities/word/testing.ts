@@ -34,6 +34,7 @@ export function makeEntry(
     synonyms: [],
     antonyms: [],
     derived: [],
+    related: [],
     collocations: [],
     pronunciations: [],
     etymology: null,
@@ -146,6 +147,19 @@ export function createFakeWordRepository(seed: readonly Word[] = []): WordReposi
         });
         words = [{ word, interval: 0, ease: 2.5, repetitions: 0, history: [] }, ...words];
         return word;
+      }),
+    refreshDictionary: (id) =>
+      run(() => {
+        const stored = find(id);
+        if (stored.word.entryEdited) {
+          throw new Error('This dictionary entry was edited by hand.');
+        }
+        stored.word = {
+          ...stored.word,
+          entry: stored.word.entry ?? makeEntry({ headword: stored.word.text }),
+          updatedAt: timestamp(Date.now()),
+        };
+        return stored.word;
       }),
     update: (id, changes) =>
       run(() => {

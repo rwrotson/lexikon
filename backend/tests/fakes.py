@@ -156,7 +156,7 @@ class FakeWords:
             raise WordAlreadyExistsError(word.text, word.language)
         self._database.words[word.id] = word
 
-    async def get(self, user_id: UUID, word_id: UUID) -> Word | None:
+    async def get(self, user_id: UUID, word_id: UUID, *, for_update: bool = False) -> Word | None:
         """Find one of the user's words."""
         word = self._database.words.get(word_id)
         return word if word is not None and word.user_id == user_id else None

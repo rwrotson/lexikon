@@ -51,7 +51,7 @@ def create_dictionary(
     proxy_url: str | None = None,
 ) -> ClosableDictionaryProvider:
     """Combine the configured sources; use the local stub when none is configured."""
-    base: ClosableDictionaryProvider | None = None
+    base = None
     if settings is not None:
         try:
             # Imported lazily because httpx2 comes from an optional extra.
@@ -105,4 +105,6 @@ def create_dictionary(
         if exc.name == "wordfreq":
             raise missing_extra(exc, "wordfreq", "lexicon", "word frequencies") from exc
         raise missing_extra(exc, "httpx2", "lexicon", "kaikki.org and Tatoeba") from exc
-    return EnrichedDictionaryProvider(base, kaikki_source, examples, frequency_source)
+    return EnrichedDictionaryProvider(
+        base, kaikki_source, examples, frequency_source, base.enrich_relations if base else None
+    )

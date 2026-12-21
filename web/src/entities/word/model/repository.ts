@@ -28,6 +28,8 @@ export interface WordRepository {
     signal?: AbortSignal,
     nativeLanguage?: string,
   ): Promise<DictionaryEntry | null>;
+  /** Refreshes the dictionary entry of a saved word. */
+  refreshDictionary(id: string): Promise<Word>;
   update(id: string, changes: WordChanges): Promise<Word>;
   remove(id: string): Promise<void>;
   /** Words to review now, optionally in one language. */

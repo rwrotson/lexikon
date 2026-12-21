@@ -171,6 +171,7 @@ export const zDictionaryEntry = z.object({
   antonyms: z.array(z.string().min(1).max(200)).max(30).optional().default([]),
   derived: z.array(z.string().min(1).max(200)).max(30).optional().default([]),
   collocations: z.array(z.string().min(1).max(200)).max(30).optional().default([]),
+  related: z.array(z.string().min(1).max(200)).max(30).optional().default([]),
   pronunciations: z.array(zPronunciation).max(10).optional().default([]),
   etymology: z.string().max(5000).nullish(),
   grammar: zGrammar.nullish(),
@@ -372,6 +373,15 @@ export const zWordsEditPath = z.object({
  * Successful Response
  */
 export const zWordsEditResponse = zWordResponse;
+
+export const zWordsRefreshDictionaryPath = z.object({
+  word_id: z.uuid(),
+});
+
+/**
+ * Successful Response
+ */
+export const zWordsRefreshDictionaryResponse = zWordResponse;
 
 export const zReviewsQueueQuery = z.object({
   language: z

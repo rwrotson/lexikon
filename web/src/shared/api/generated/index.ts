@@ -16,6 +16,7 @@ export {
   wordsEdit,
   wordsListWords,
   wordsRead,
+  wordsRefreshDictionary,
   wordsRemove,
 } from './sdk.gen';
 export type {
@@ -106,6 +107,11 @@ export type {
   WordsReadErrors,
   WordsReadResponse,
   WordsReadResponses,
+  WordsRefreshDictionaryData,
+  WordsRefreshDictionaryError,
+  WordsRefreshDictionaryErrors,
+  WordsRefreshDictionaryResponse,
+  WordsRefreshDictionaryResponses,
   WordsRemoveData,
   WordsRemoveError,
   WordsRemoveErrors,

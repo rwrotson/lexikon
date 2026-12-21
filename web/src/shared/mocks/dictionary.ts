@@ -51,6 +51,7 @@ export const hausEntry: DictionaryEntry = {
   source_url: 'https://en.wiktionary.org/wiki/Haus',
   synonyms: ['Gebäude', 'Heim'],
   antonyms: ['Ruine'],
+  related: ['hausen'],
   derived: ['Hausaufgabe', 'Krankenhaus', 'Haustür'],
   collocations: ['nach Hause gehen', 'zu Hause sein', 'ein Haus bauen'],
   pronunciations: [

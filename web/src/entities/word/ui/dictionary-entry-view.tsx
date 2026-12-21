@@ -153,6 +153,7 @@ export function DictionaryEntryView({ entry }: { readonly entry: DictionaryEntry
       <Chips title="Synonyms" items={entry.synonyms} />
       <Chips title="Antonyms" items={entry.antonyms} />
       <Chips title="Derived & compounds" items={entry.derived} />
+      <Chips title="Related terms" items={entry.related} />
       <Chips title="Collocations" items={entry.collocations} />
       {entry.etymology !== null && (
         <div className={styles.section}>

@@ -348,9 +348,11 @@ class PostgresWordRepository:
                     raise WordAlreadyExistsError(word.text, word.language) from exc
                 raise
 
-    async def get(self, user_id: UUID, word_id: UUID) -> Word | None:
+    async def get(self, user_id: UUID, word_id: UUID, *, for_update: bool = False) -> Word | None:
         """Read one of a user's words."""
         query = select(WordRow).where(WordRow.user_id == user_id, WordRow.id == word_id)
+        if for_update:
+            query = query.with_for_update().execution_options(populate_existing=True)
         async with observe_database_operation(BACKEND, "words.get"):
             row = await self._session.scalar(query)
         return to_word(row) if row is not None else None

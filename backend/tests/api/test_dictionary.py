@@ -75,6 +75,7 @@ def test_lookup_returns_entry(api: TestClient, dictionary: FakeDictionary) -> No
         "antonyms": [],
         "derived": [],
         "collocations": [],
+        "related": [],
         "pronunciations": [],
         "etymology": None,
         "grammar": None,

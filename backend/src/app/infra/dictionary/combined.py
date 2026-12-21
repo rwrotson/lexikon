@@ -1,5 +1,6 @@
 import asyncio
 import logging
+from collections.abc import Awaitable, Callable
 from dataclasses import replace
 from typing import Protocol
 
@@ -81,11 +82,14 @@ class EnrichedDictionaryProvider:
         kaikki: EntrySource | None = None,
         examples: ExampleSource | None = None,
         frequency: FrequencySource | None = None,
+        enrich_relations: Callable[[DictionaryEntry, str], Awaitable[DictionaryEntry]]
+        | None = None,
     ) -> None:
         self._base = base
         self._kaikki = kaikki
         self._examples = examples
         self._frequency = frequency
+        self._enrich_relations = enrich_relations
 
     async def lookup(
         self, text: str, language: str, native_language: str | None = None
@@ -94,6 +98,8 @@ class EnrichedDictionaryProvider:
         entry = await self._rich_entry(text, language)
         if entry is None and self._base is not None:
             entry = await self._base.lookup(text, language, native_language)
+        elif entry is not None and self._enrich_relations is not None:
+            entry = await self._enrich_relations(entry, language)
         if entry is None:
             return None
         sentences, frequency = await asyncio.gather(

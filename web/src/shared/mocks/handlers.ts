@@ -181,6 +181,26 @@ export function createHandlers(db: LexikonDb, baseUrl = '') {
       return word === undefined ? notFound() : HttpResponse.json(word);
     }),
 
+    http.post<{ id: string }>(`${words}/:id/dictionary/refresh`, ({ params }) => {
+      if (!signedIn()) {
+        return unauthorized();
+      }
+      const word = db.find(params.id);
+      if (word === undefined) {
+        return notFound();
+      }
+      if (word.entry_edited) {
+        return problem(409, 'Conflict', 'This dictionary entry was edited by hand.');
+      }
+      const text = word.entry?.lemma === word.text ? word.entry.headword : word.text;
+      return HttpResponse.json(
+        db.update(params.id, {
+          entry: { ...dictionaryEntry(text, word.language), headword: text },
+          entry_edited: false,
+        }),
+      );
+    }),
+
     http.patch<{ id: string }>(`${words}/:id`, async ({ params, request }) => {
       if (!signedIn()) {
         return unauthorized();

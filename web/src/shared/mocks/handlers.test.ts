@@ -61,6 +61,7 @@ describe('mock Lexikon handlers', () => {
   it('returns 404 problem details for a missing word', async () => {
     expect((await fetch('/api/v1/words/missing')).status).toBe(404);
     expect((await fetch('/api/v1/words/missing/reviews')).status).toBe(404);
+    expect((await post('/api/v1/words/missing/dictionary/refresh', {})).status).toBe(404);
   });
 
   it('requires a session for every data route', async () => {
@@ -75,10 +76,20 @@ describe('mock Lexikon handlers', () => {
       fetch('/api/v1/words/x', { method: 'DELETE' }),
       fetch('/api/v1/words/x/reviews'),
       post('/api/v1/words/x/reviews', {}),
+      post('/api/v1/words/x/dictionary/refresh', {}),
       fetch('/api/v1/reviews/queue'),
     ]);
 
-    expect(responses.map((response) => response.status)).toEqual(Array(9).fill(401));
+    expect(responses.map((response) => response.status)).toEqual(Array(10).fill(401));
+  });
+
+  it('rejects a dictionary refresh when the entry was edited by hand', async () => {
+    const id = String(seedWords[0]?.word.id);
+    db.update(id, { entry_edited: true });
+
+    const response = await post(`/api/v1/words/${id}/dictionary/refresh`, {});
+    expect(response.status).toBe(409);
+    expect(db.find(id)?.entry?.related).toEqual([]);
   });
 
   it('logs in with the demo credentials and reports wrong ones', async () => {

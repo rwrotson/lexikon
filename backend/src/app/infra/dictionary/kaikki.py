@@ -180,6 +180,8 @@ def parse_entry(raw_entries: list[dict[str, Any]], text: str, page: str) -> Dict
     synonyms: list[str] = []
     antonyms: list[str] = []
     derived: list[str] = []
+    related: list[str] = []
+    collocations: list[str] = []
     only_forms = True
     for raw in raw_entries:
         part = str(raw.get("pos", "")).strip()
@@ -198,6 +200,9 @@ def parse_entry(raw_entries: list[dict[str, Any]], text: str, page: str) -> Dict
                 senses_by_part.setdefault(part, []).append(sense)
             synonyms += _words(raw_sense.get("synonyms"), headword)
             antonyms += _words(raw_sense.get("antonyms"), headword)
+        for section in (*raw.get("senses", ()), raw):
+            related += _words(section.get("related"), headword)
+            collocations += _words(section.get("collocations"), headword)
         synonyms += _words(raw.get("synonyms"), headword)
         antonyms += _words(raw.get("antonyms"), headword)
         derived += _words(raw.get("derived"), headword)
@@ -232,6 +237,8 @@ def parse_entry(raw_entries: list[dict[str, Any]], text: str, page: str) -> Dict
         synonyms=_merge_words(synonyms),
         antonyms=_merge_words(antonyms),
         derived=tuple(dict.fromkeys(derived))[:MAX_DERIVED],
+        related=_merge_words(related),
+        collocations=_merge_words(collocations),
         pronunciations=_pronunciations(raw_entries),
         etymology=etymology,
         grammar=Grammar(gender, forms) if gender or forms else None,

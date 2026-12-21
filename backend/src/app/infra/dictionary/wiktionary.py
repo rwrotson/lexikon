@@ -3,17 +3,16 @@ from dataclasses import dataclass, replace
 from html.parser import HTMLParser
 from http import HTTPStatus
 from typing import Any
-from urllib.parse import quote
+from urllib.parse import quote, unquote, urlsplit
 
 import httpx2
 
 from app.config import WiktionarySettings
 from app.infra.dictionary.synonyms import (
     DATAMUSE_URL,
-    CombinedSynonyms,
     DatamuseSynonyms,
     SynonymSource,
-    WiktionarySynonyms,
+    WiktionaryRelations,
 )
 from app.infra.http import create_client
 from app.services.dictionary import DictionaryEntry, DictionaryUnavailableError, Lexeme, Sense
@@ -188,10 +187,12 @@ class WiktionaryDictionaryProvider:
         client: httpx2.AsyncClient,
         synonyms: SynonymSource | None = None,
         extra_clients: tuple[httpx2.AsyncClient, ...] = (),
+        relations: WiktionaryRelations | None = None,
     ) -> None:
         self._client = client
         self._synonyms = synonyms
         self._extra_clients = extra_clients
+        self._relations = relations
 
     @classmethod
     def from_settings(
@@ -203,8 +204,8 @@ class WiktionaryDictionaryProvider:
             settings.base_url, headers, settings.timeout, follow_redirects=True, proxy_url=proxy_url
         )
         datamuse = create_client(DATAMUSE_URL, headers, settings.timeout, proxy_url=proxy_url)
-        synonyms = CombinedSynonyms(DatamuseSynonyms(datamuse), WiktionarySynonyms(client))
-        return cls(client, synonyms, extra_clients=(datamuse,))
+        relations = WiktionaryRelations(client, DatamuseSynonyms(datamuse))
+        return cls(client, extra_clients=(datamuse,), relations=relations)
 
     async def lookup(
         self,
@@ -217,7 +218,18 @@ class WiktionaryDictionaryProvider:
         if found is None:
             return None
         entry, title = found
+        if self._relations is not None:
+            return await self._relations.enrich(entry, title, language)
         return replace(entry, synonyms=await self._find_synonyms(title, language))
+
+    async def enrich_relations(self, entry: DictionaryEntry, language: str) -> DictionaryEntry:
+        """Fill relation gaps in an entry supplied by another adapter."""
+        if self._relations is None:
+            return entry
+        title = entry.lemma or entry.headword
+        if entry.source_url and "/wiki/" in entry.source_url:
+            title = unquote(urlsplit(entry.source_url).path.split("/wiki/", 1)[1])
+        return await self._relations.enrich(entry, title, language)
 
     async def _find_synonyms(self, title: str, language: str) -> tuple[str, ...]:
         """Synonyms of the page's word; a failure leaves the entry without them."""

@@ -89,6 +89,7 @@ export interface DictionaryEntry {
   readonly synonyms: readonly string[];
   readonly antonyms: readonly string[];
   readonly derived: readonly string[];
+  readonly related: readonly string[];
   readonly collocations: readonly string[];
   readonly pronunciations: readonly Pronunciation[];
   readonly etymology: string | null;

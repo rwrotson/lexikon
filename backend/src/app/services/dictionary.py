@@ -1,5 +1,5 @@
 from collections.abc import Iterable
-from dataclasses import dataclass
+from dataclasses import dataclass, fields, replace
 from typing import Any, Protocol
 
 from app.services.errors import InvalidInputError, NotFoundError, ServiceError
@@ -90,6 +90,7 @@ class DictionaryEntry:
     antonyms: tuple[str, ...] = ()
     derived: tuple[str, ...] = ()
     collocations: tuple[str, ...] = ()
+    related: tuple[str, ...] = ()
     pronunciations: tuple[Pronunciation, ...] = ()
     etymology: str | None = None
     grammar: Grammar | None = None
@@ -167,6 +168,7 @@ def entry_from_data(data: dict[str, Any]) -> DictionaryEntry:
         antonyms=_strings(data.get("antonyms")),
         derived=_strings(data.get("derived")),
         collocations=_strings(data.get("collocations")),
+        related=_strings(data.get("related")),
         pronunciations=tuple(
             Pronunciation(item.get("ipa"), item.get("region"), item.get("audio_url"))
             for item in data.get("pronunciations") or ()
@@ -194,4 +196,58 @@ def entry_from_data(data: dict[str, Any]) -> DictionaryEntry:
             for item in data.get("sources") or ()
         ),
         monolingual_lexemes=tuple(_lexeme(item) for item in data.get("monolingual_lexemes") or ()),
+    )
+
+
+def _fill_missing[T: (DictionaryEntry, Sense, Grammar)](
+    fresh: T, previous: T, attributes: tuple[str, ...]
+) -> T:
+    return replace(
+        fresh,
+        **{name: getattr(previous, name) for name in attributes if not getattr(fresh, name)},
+    )
+
+
+def _merge_lexemes(fresh: tuple[Lexeme, ...], previous: tuple[Lexeme, ...]) -> tuple[Lexeme, ...]:
+    old_senses = {
+        (lexeme.part_of_speech, sense.definition): sense
+        for lexeme in previous
+        for sense in lexeme.senses
+    }
+    attributes = tuple(item.name for item in fields(Sense) if item.name != "definition")
+    return tuple(
+        replace(
+            lexeme,
+            senses=tuple(
+                _fill_missing(sense, old, attributes)
+                if (old := old_senses.get((lexeme.part_of_speech, sense.definition))) is not None
+                else sense
+                for sense in lexeme.senses
+            ),
+        )
+        for lexeme in fresh
+    )
+
+
+def merge_entry(fresh: DictionaryEntry, previous: DictionaryEntry) -> DictionaryEntry:
+    """Keep previously fetched enrichment when the fresh lookup omits it."""
+    attributes = tuple(
+        item.name
+        for item in fields(DictionaryEntry)
+        if item.name not in {"headword", "lexemes", "monolingual_lexemes", "sources", "grammar"}
+    )
+    entry = _fill_missing(fresh, previous, attributes)
+    grammar = fresh.grammar or previous.grammar
+    if fresh.grammar is not None and previous.grammar is not None:
+        grammar = _fill_missing(fresh.grammar, previous.grammar, ("gender", "forms"))
+    sources = {source.name: source for source in (*previous.sources, *fresh.sources)}
+    return replace(
+        entry,
+        lexemes=_merge_lexemes(fresh.lexemes, previous.lexemes),
+        monolingual_lexemes=(
+            _merge_lexemes(fresh.monolingual_lexemes, previous.monolingual_lexemes)
+            or previous.monolingual_lexemes
+        ),
+        grammar=grammar,
+        sources=tuple(sources.values())[:10],
     )

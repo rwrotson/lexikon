@@ -15,6 +15,7 @@ import {
   translationsSuggest,
   wordsCreate,
   wordsEdit,
+  wordsRefreshDictionary,
   wordsListWords,
   wordsRead,
   wordsRemove,
@@ -100,10 +101,11 @@ const toEntryDetails = (
 
 const toRelations = (
   entry: DictionaryEntryDto,
-): Pick<DictionaryEntry, 'synonyms' | 'antonyms' | 'derived' | 'collocations'> => ({
+): Pick<DictionaryEntry, 'synonyms' | 'antonyms' | 'derived' | 'related' | 'collocations'> => ({
   synonyms: entry.synonyms ?? [],
   antonyms: entry.antonyms ?? [],
   derived: entry.derived ?? [],
+  related: entry.related ?? [],
   collocations: entry.collocations ?? [],
 });
 
@@ -146,6 +148,7 @@ const toEntryDto = (entry: DictionaryEntry): DictionaryEntryDto => ({
   synonyms: [...entry.synonyms],
   antonyms: [...entry.antonyms],
   derived: [...entry.derived],
+  related: [...entry.related],
   collocations: [...entry.collocations],
   pronunciations: entry.pronunciations.map((pronunciation) => ({
     ipa: pronunciation.ipa,
@@ -272,6 +275,14 @@ export function createHttpWordRepository(client: ApiClient): WordRepository {
         }
         throw error;
       }
+    },
+    refreshDictionary: async (id) => {
+      const { data } = await wordsRefreshDictionary({
+        client,
+        path: { word_id: id },
+        throwOnError: true,
+      });
+      return toWord(data);
     },
     update: async (id, changes) => {
       const { data } = await mapErrors(

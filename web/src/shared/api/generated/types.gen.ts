@@ -126,6 +126,10 @@ export type DictionaryEntry = {
    */
   collocations?: Array<string>;
   /**
+   * Related
+   */
+  related?: Array<string>;
+  /**
    * Pronunciations
    */
   pronunciations?: Array<Pronunciation>;
@@ -987,6 +991,66 @@ export type WordsEditResponses = {
 };
 
 export type WordsEditResponse = WordsEditResponses[keyof WordsEditResponses];
+
+export type WordsRefreshDictionaryData = {
+  body?: never;
+  path: {
+    /**
+     * Word Id
+     */
+    word_id: string;
+  };
+  query?: never;
+  url: '/api/v1/words/{word_id}/dictionary/refresh';
+};
+
+export type WordsRefreshDictionaryErrors = {
+  /**
+   * Unauthorized
+   */
+  401: Problem;
+  /**
+   * Forbidden
+   */
+  403: Problem;
+  /**
+   * Not Found
+   */
+  404: Problem;
+  /**
+   * Conflict
+   */
+  409: Problem;
+  /**
+   * Unprocessable Content
+   */
+  422: Problem;
+  /**
+   * Internal Server Error
+   */
+  500: Problem;
+  /**
+   * Bad Gateway
+   */
+  502: Problem;
+  /**
+   * Service Unavailable
+   */
+  503: Problem;
+};
+
+export type WordsRefreshDictionaryError =
+  WordsRefreshDictionaryErrors[keyof WordsRefreshDictionaryErrors];
+
+export type WordsRefreshDictionaryResponses = {
+  /**
+   * Successful Response
+   */
+  200: WordResponse;
+};
+
+export type WordsRefreshDictionaryResponse =
+  WordsRefreshDictionaryResponses[keyof WordsRefreshDictionaryResponses];
 
 export type ReviewsQueueData = {
   body?: never;

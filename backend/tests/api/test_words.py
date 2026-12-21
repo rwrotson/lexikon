@@ -117,6 +117,7 @@ ENTRY = {
     "antonyms": ["Freifläche"],
     "derived": ["Hausbau"],
     "collocations": ["zu Hause"],
+    "related": ["hausen"],
     "pronunciations": [{"ipa": "[haʊ̯s]", "region": "Germany", "audio_url": "https://a.test/h.mp3"}],
     "etymology": "From Middle High German hūs.",
     "grammar": {"gender": "neuter", "forms": [{"form": "Häuser", "tags": ["plural"]}]},
@@ -168,7 +169,7 @@ def test_entry_without_optional_fields_defaults_to_empty(api: TestClient) -> Non
 
     assert response.json()["entry"] == {
         **entry,
-        **{key: [] for key in ("synonyms", "antonyms", "derived", "collocations")},
+        **{key: [] for key in ("synonyms", "antonyms", "derived", "collocations", "related")},
         **{key: [] for key in ("pronunciations", "examples", "sources", "monolingual_lexemes")},
         **dict.fromkeys(("lemma", "form_of", "source_url", "etymology", "grammar")),
         "frequency": None,
@@ -543,3 +544,52 @@ def test_patch_rejects_invalid_user_fields(api: TestClient, change: dict[str, ob
     created = add(api, "Haus")
 
     assert api.patch(f"/api/v1/words/{created['id']}", json=change).status_code == 422
+
+
+def test_refresh_dictionary_keeps_saved_fields_and_enrichment(api: TestClient) -> None:
+    created = api.post(
+        "/api/v1/words",
+        json={
+            **WORD,
+            "notes": "Mine",
+            "entry": {
+                "headword": WORD["text"],
+                "lexemes": [],
+                "related": ["serendipitous"],
+                "pronunciations": [{"ipa": "/ipa/"}],
+            },
+        },
+    ).json()
+    path = f"/api/v1/words/{created['id']}"
+    response = api.post(f"{path}/dictionary/refresh")
+
+    assert response.status_code == 200
+    updated = response.json()
+    assert updated["entry"]["lexemes"]
+    assert updated["entry"]["related"] == ["serendipitous"]
+    assert updated["entry"]["pronunciations"][0]["ipa"] == "/ipa/"
+    assert not updated["entry_edited"]
+    assert {key: updated[key] for key in ("notes", "translation", "due_at", "status")} == {
+        key: created[key] for key in ("notes", "translation", "due_at", "status")
+    }
+    assert api.get(path).json() == updated
+
+
+def test_refresh_dictionary_for_a_word_without_an_entry(api: TestClient) -> None:
+    created = api.post("/api/v1/words", json=WORD).json()
+    response = api.post(f"/api/v1/words/{created['id']}/dictionary/refresh")
+
+    assert response.status_code == 200
+    assert response.json()["entry"]["headword"] == WORD["text"]
+
+
+def test_refresh_dictionary_rejects_manually_edited_entries(api: TestClient) -> None:
+    created = api.post("/api/v1/words", json=WORD).json()
+    path = f"/api/v1/words/{created['id']}"
+    manual = {"headword": "manual", "lexemes": []}
+    edited = api.patch(path, json={"entry": manual}).json()
+
+    response = api.post(f"{path}/dictionary/refresh")
+
+    assert response.status_code == 409
+    assert api.get(path).json() == edited

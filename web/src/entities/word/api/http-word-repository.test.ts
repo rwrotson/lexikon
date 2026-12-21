@@ -58,6 +58,28 @@ describe('createHttpWordRepository', () => {
     expect(word.sourceApp).toBe('Safari');
   });
 
+  it('refreshes and persists dictionary relations for an inflected word', async () => {
+    const word = db.insert({
+      text: 'Haus',
+      language: 'de',
+      translation: 'дом',
+      entry: { headword: 'Häuser', lemma: 'Haus', lexemes: [] },
+    });
+    if (word === 'duplicate') {
+      throw new Error('Expected an empty dictionary');
+    }
+    const repository = createRepository();
+
+    const refreshed = await repository.refreshDictionary(word.id);
+
+    expect(refreshed.entry).toMatchObject({
+      headword: 'Häuser',
+      formOf: 'plural of Haus',
+      related: ['hausen'],
+    });
+    await expect(repository.get(word.id)).resolves.toEqual(refreshed);
+  });
+
   it('fills optional entry fields the API leaves out', async () => {
     const id = '0d9f1d2c-4d1b-4c55-9a43-0a2a5b0c0099';
     server.use(
@@ -112,6 +134,7 @@ describe('createHttpWordRepository', () => {
       synonyms: [],
       antonyms: [],
       derived: [],
+      related: [],
       collocations: [],
       pronunciations: [],
       etymology: null,

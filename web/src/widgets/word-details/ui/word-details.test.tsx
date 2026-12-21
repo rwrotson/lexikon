@@ -4,6 +4,7 @@ import { describe, expect, it, vi } from 'vitest';
 
 import { type WordRepository, WordRepositoryProvider } from '@/entities/word';
 import { createFakeWordRepository, makeEntry, makeWord } from '@/entities/word/testing';
+import { NetworkError } from '@/shared/api';
 import { createQueryWrapper } from '@/shared/testing';
 import { ToastProvider } from '@/shared/ui';
 
@@ -75,7 +76,49 @@ describe('WordDetails', () => {
     expect(await screen.findByText('Not reviewed yet.')).toBeVisible();
     expect(screen.queryByText('Context')).not.toBeInTheDocument();
     expect(screen.queryByText('Source')).not.toBeInTheDocument();
-    expect(screen.queryByRole('region', { name: 'Dictionary' })).not.toBeInTheDocument();
+    const dictionary = screen.getByRole('region', { name: 'Dictionary' });
+    expect(
+      within(dictionary).getByRole('button', { name: 'Refresh from dictionary' }),
+    ).toBeVisible();
+  });
+
+  it('refreshes a card without an entry', async () => {
+    const repository = createFakeWordRepository([{ ...haus, entry: null }]);
+    renderDetails(repository);
+
+    await userEvent.click(await screen.findByRole('button', { name: 'Refresh from dictionary' }));
+
+    const dictionary = screen.getByRole('region', { name: 'Dictionary' });
+    expect(await within(dictionary).findByRole('heading', { name: 'Haus' })).toBeVisible();
+  });
+
+  it('keeps the previous entry when refresh fails', async () => {
+    const repository = createFakeWordRepository([haus]);
+    vi.spyOn(repository, 'refreshDictionary').mockRejectedValueOnce(new NetworkError('offline'));
+    renderDetails(repository);
+
+    await userEvent.click(await screen.findByRole('button', { name: 'Refresh from dictionary' }));
+
+    const dictionary = screen.getByRole('region', { name: 'Dictionary' });
+    expect(await within(dictionary).findByRole('alert')).toHaveTextContent(
+      'Could not reach the server',
+    );
+    expect(within(dictionary).getByText('house')).toBeVisible();
+  });
+
+  it('shows related terms after refreshing the dictionary', async () => {
+    const repository = createFakeWordRepository([haus]);
+    vi.spyOn(repository, 'refreshDictionary').mockImplementation(() => {
+      const updated = { ...haus, entry: makeEntry({ headword: 'Haus', related: ['hausen'] }) };
+      vi.spyOn(repository, 'get').mockResolvedValue(updated);
+      return Promise.resolve(updated);
+    });
+    renderDetails(repository);
+
+    await userEvent.click(await screen.findByRole('button', { name: 'Refresh from dictionary' }));
+
+    expect(await screen.findByText('hausen')).toBeVisible();
+    expect(screen.getByText('Related terms')).toBeVisible();
   });
 
   it('edits the word in place', async () => {
@@ -159,5 +202,8 @@ describe('WordDetails', () => {
     expect(screen.getByText('/haʊ̯s/')).toBeVisible();
     expect(screen.getByText('neuter · das Haus')).toBeVisible();
     expect(screen.getByText(/Edited by hand/)).toBeVisible();
+    expect(
+      screen.queryByRole('button', { name: 'Refresh from dictionary' }),
+    ).not.toBeInTheDocument();
   });
 });

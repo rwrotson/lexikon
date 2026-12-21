@@ -141,10 +141,11 @@ public struct HTTPLexikonClient: LexikonClient, TranslationProvider, DictionaryP
         return response.translation
     }
 
-    public func lookup(text: String, language: String) async throws -> DictionaryEntry? {
+    public func lookup(text: String, language: String, nativeLanguage: String? = nil) async throws -> DictionaryEntry? {
         do {
             return try await send(
-                "api/v1/dictionary/lookup", method: "POST", body: LookupRequest(text: text, language: language)
+                "api/v1/dictionary/lookup", method: "POST",
+                body: LookupRequest(text: text, language: language, nativeLanguage: nativeLanguage)
             )
         } catch LexikonError.http(status: 404, _) {
             return nil
@@ -154,6 +155,7 @@ public struct HTTPLexikonClient: LexikonClient, TranslationProvider, DictionaryP
     private struct LookupRequest: Encodable {
         let text: String
         let language: String
+        let nativeLanguage: String?
     }
 
     // Encoded with snake_case keys by `send`.

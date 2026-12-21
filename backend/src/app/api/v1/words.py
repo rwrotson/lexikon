@@ -8,7 +8,7 @@ from fastapi import APIRouter, HTTPException, Query, Response
 from pydantic import BaseModel, Field, field_validator
 
 from app.api.dependencies.auth import CurrentUser
-from app.api.dependencies.lexikon import UnitOfWork
+from app.api.dependencies.lexikon import Dictionary, UnitOfWork
 from app.api.errors import problem_responses
 from app.api.v1.schemas import DictionaryEntry, LanguageCode, Timestamp
 from app.services.words import (
@@ -22,6 +22,7 @@ from app.services.words import (
     add_word,
     delete_word,
     get_word,
+    refresh_word_entry,
     search_words,
     update_word,
     word_status,
@@ -212,3 +213,11 @@ async def edit(
 async def remove(word_id: UUID, user: CurrentUser, unit_of_work: UnitOfWork) -> None:
     """Delete a word and its review history."""
     await delete_word(user, word_id, unit_of_work)
+
+
+@router.post("/{word_id}/dictionary/refresh", responses=problem_responses(403, 404, 409, 502, 503))
+async def refresh_dictionary(
+    word_id: UUID, user: CurrentUser, dictionary: Dictionary, unit_of_work: UnitOfWork
+) -> WordResponse:
+    """Refresh the dictionary entry of one of the user's saved words."""
+    return to_response(await refresh_word_entry(user, word_id, dictionary, unit_of_work))

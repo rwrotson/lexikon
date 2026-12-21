@@ -229,6 +229,42 @@ private func temporaryDirectory() -> URL {
         #expect(lexeme["part_of_speech"] as? String == "Noun")
     }
 
+    @Test func draftPreservesDictionaryEnrichment() throws {
+        let data = Data("""
+        {"headword":"hot","lexemes":[{"part_of_speech":"Adj","senses":[
+          {"definition":"high temperature","antonyms":["cold"],"labels":["figuratively"],
+           "translated_examples":[{"text":"It is hot.","translation":"Жарко."}]}
+        ]}],"antonyms":["cold"],"related":["heat"],"collocations":["hot water"],
+        "derived":["hotness"],"pronunciations":[{"ipa":"hɒt","audio_url":"https://example.com/hot.ogg"}],
+        "etymology":"Old English","grammar":{"forms":[{"form":"hotter","tags":["comparative"]}]},
+        "examples":[{"text":"It is hot.","source":"Tatoeba"}],"frequency":{"source":"wordfreq","zipf":5.1},
+        "sources":[{"name":"Wiktionary","license":"CC BY-SA 4.0"}],"monolingual_lexemes":[]}
+        """.utf8)
+        let entry = try JSONDecoder().decode(DictionaryEntry.self, from: data)
+        let draft = WordDraft(text: "hot", language: "en", translation: "горячий", entry: entry)
+        let encoder = JSONEncoder()
+        encoder.keyEncodingStrategy = .convertToSnakeCase
+        let object = try #require(
+            try JSONSerialization.jsonObject(with: encoder.encode(draft)) as? [String: Any]
+        )
+        let encoded = try #require(object["entry"] as? [String: Any])
+        let original = try #require(try JSONSerialization.jsonObject(with: data) as? [String: Any])
+
+        func contains(_ expected: Any, in value: Any) -> Bool {
+            if let expected = expected as? [String: Any], let value = value as? [String: Any] {
+                return expected.allSatisfy { key, item in
+                    value[key].map { contains(item, in: $0) } ?? false
+                }
+            }
+            if let expected = expected as? [Any], let value = value as? [Any] {
+                return expected.count == value.count && zip(expected, value).allSatisfy { contains($0, in: $1) }
+            }
+            return (expected as? NSObject) == (value as? NSObject)
+        }
+
+        #expect(contains(original, in: encoded))
+    }
+
     @Test func savedWordWithoutEntryStillDecodes() throws {
         let json = Data("""
         {"id": "1", "text": "Haus", "language": "de", "translation": "дом",

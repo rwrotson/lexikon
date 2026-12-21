@@ -104,6 +104,7 @@ class DictionaryEntry(BaseModel):
     antonyms: TextList = []
     derived: TextList = []
     collocations: TextList = []
+    related: TextList = []
     pronunciations: list[Pronunciation] = Field(default=[], max_length=10)
     etymology: str | None = Field(default=None, max_length=5000)
     grammar: Grammar | None = None
