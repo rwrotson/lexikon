@@ -5,6 +5,7 @@ import {
   blankToNull,
   DictionaryEntryView,
   DuplicateWordError,
+  EntryPronunciation,
   type Word,
   WORD_LIMITS,
 } from '@/entities/word';
@@ -213,7 +214,12 @@ export function CreateWordForm({
           No dictionary entry found.
         </p>
       )}
-      {entry && <DictionaryEntryView entry={entry} />}
+      {entry && (
+        <div className={styles.preview}>
+          <EntryPronunciation entry={entry} lang={values.language.trim()} />
+          <DictionaryEntryView entry={entry} />
+        </div>
+      )}
       <form.Field name="context">
         {(field) => (
           <TextAreaField

@@ -52,11 +52,31 @@ describe('EditWordForm', () => {
     await expect(repository.get('1')).resolves.toMatchObject({ text: 'Haus', context: null });
   });
 
+  it('saves notes, tags, and own examples', async () => {
+    const repository = createFakeWordRepository([word]);
+    renderForm(repository);
+
+    await userEvent.type(field('Notes'), 'Mnemonic');
+    await userEvent.type(field('Tags'), '#home, zeit.de, home,');
+    await userEvent.type(field('Your examples'), 'Eins{Enter}{Enter}Zwei ');
+    await userEvent.click(screen.getByRole('button', { name: 'Save' }));
+
+    await waitFor(async () => {
+      await expect(repository.get('1')).resolves.toMatchObject({
+        notes: 'Mnemonic',
+        tags: ['home', 'zeit.de'],
+        ownExamples: ['Eins', 'Zwei'],
+      });
+    });
+  });
+
   it('starts empty optional fields blank', () => {
     renderForm(createFakeWordRepository(), makeWord({ id: '2' }));
 
     expect(field('Context')).toHaveValue('');
     expect(field('Source link')).toHaveValue('');
+    expect(field('Notes')).toHaveValue('');
+    expect(field('Tags')).toHaveValue('');
   });
 
   it('validates required fields', async () => {

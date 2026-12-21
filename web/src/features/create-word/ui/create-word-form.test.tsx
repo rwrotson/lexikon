@@ -5,7 +5,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { SessionRepositoryProvider } from '@/entities/session';
 import { createFakeSessionRepository } from '@/entities/session/testing';
 import { type WordRepository, WordRepositoryProvider } from '@/entities/word';
-import { createFakeWordRepository, makeWord } from '@/entities/word/testing';
+import { createFakeWordRepository, makeEntry, makeWord } from '@/entities/word/testing';
 import { NetworkError } from '@/shared/api';
 import { createQueryWrapper } from '@/shared/testing';
 
@@ -79,14 +79,26 @@ describe('CreateWordForm', () => {
 
   it('fills and saves the lemma, its translation and the article for the original form', async () => {
     const repository = createFakeWordRepository();
-    const entry = {
+    const entry = makeEntry({
       headword: 'Baum',
       lemma: 'Baum',
       formOf: 'plural of Baum',
-      lexemes: [{ partOfSpeech: 'noun', senses: [{ definition: 'a tree', examples: [] }] }],
-      sourceUrl: null,
-      synonyms: [],
-    };
+      lexemes: [
+        {
+          partOfSpeech: 'noun',
+          senses: [
+            {
+              definition: 'a tree',
+              examples: [],
+              labels: [],
+              synonyms: [],
+              antonyms: [],
+              translatedExamples: [],
+            },
+          ],
+        },
+      ],
+    });
     vi.spyOn(repository, 'lookupEntry').mockResolvedValue(entry);
     vi.spyOn(repository, 'suggestTranslation').mockImplementation(({ text, context }) =>
       Promise.resolve(
@@ -106,7 +118,12 @@ describe('CreateWordForm', () => {
 
     await screen.findByText('Saved “Baum”.');
     expect(repository.lookupEntry).toHaveBeenCalledTimes(1);
-    expect(repository.lookupEntry).toHaveBeenCalledWith('Bäume', 'de', expect.any(AbortSignal));
+    expect(repository.lookupEntry).toHaveBeenCalledWith(
+      'Bäume',
+      'de',
+      expect.any(AbortSignal),
+      'ru',
+    );
     expect(repository.suggestTranslation).toHaveBeenLastCalledWith(
       {
         text: 'Baum',
@@ -145,14 +162,7 @@ describe('CreateWordForm', () => {
     await userEvent.type(field('Translation'), 'ручной');
     await userEvent.clear(field('Word'));
     await userEvent.type(field('Word'), 'Haus');
-    lateEntry.resolve({
-      headword: 'Baum',
-      lemma: 'Baum',
-      formOf: null,
-      lexemes: [],
-      sourceUrl: null,
-      synonyms: [],
-    });
+    lateEntry.resolve(makeEntry({ headword: 'Baum', lemma: 'Baum' }));
     lateTranslation.resolve('деревья');
 
     expect(await screen.findByText('No dictionary entry found.')).toBeVisible();

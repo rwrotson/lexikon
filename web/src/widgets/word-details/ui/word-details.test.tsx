@@ -3,7 +3,7 @@ import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 
 import { type WordRepository, WordRepositoryProvider } from '@/entities/word';
-import { createFakeWordRepository, makeWord } from '@/entities/word/testing';
+import { createFakeWordRepository, makeEntry, makeWord } from '@/entities/word/testing';
 import { createQueryWrapper } from '@/shared/testing';
 import { ToastProvider } from '@/shared/ui';
 
@@ -16,14 +16,24 @@ const haus = makeWord({
   context: 'Das Haus ist alt.',
   sourceApp: 'Safari',
   sourceUrl: 'https://example.com/haus',
-  entry: {
+  entry: makeEntry({
     headword: 'Haus',
-    lemma: null,
-    formOf: null,
-    lexemes: [{ partOfSpeech: 'noun', senses: [{ definition: 'house', examples: [] }] }],
-    sourceUrl: null,
-    synonyms: [],
-  },
+    lexemes: [
+      {
+        partOfSpeech: 'noun',
+        senses: [
+          {
+            definition: 'house',
+            examples: [],
+            labels: [],
+            synonyms: [],
+            antonyms: [],
+            translatedExamples: [],
+          },
+        ],
+      },
+    ],
+  }),
 });
 
 function renderDetails(repository: WordRepository, wordId = '1') {
@@ -120,5 +130,34 @@ describe('WordDetails', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Try again' }));
 
     expect(await screen.findByText('Not reviewed yet.')).toBeVisible();
+  });
+
+  it('shows own notes, tags, and examples, and the entry header', async () => {
+    renderDetails(
+      createFakeWordRepository([
+        makeWord({
+          id: '1',
+          text: 'Haus',
+          notes: 'Plural takes an umlaut.',
+          tags: ['home'],
+          ownExamples: ['Wir bleiben zu Hause.'],
+          entryEdited: true,
+          entry: makeEntry({
+            headword: 'Haus',
+            pronunciations: [{ ipa: '/haʊ̯s/', region: null, audioUrl: null }],
+            grammar: { gender: 'neuter', forms: [{ form: 'das Haus', tags: [] }] },
+            frequency: { source: 'wordfreq', band: 'very_common', zipf: 5.6 },
+          }),
+        }),
+      ]),
+    );
+
+    expect(await screen.findByText('Plural takes an umlaut.')).toBeVisible();
+    expect(screen.getByRole('list', { name: 'Tags' })).toHaveTextContent('#home');
+    expect(screen.getByText('Wir bleiben zu Hause.')).toBeVisible();
+    expect(screen.getByText('frequency: very common')).toBeVisible();
+    expect(screen.getByText('/haʊ̯s/')).toBeVisible();
+    expect(screen.getByText('neuter · das Haus')).toBeVisible();
+    expect(screen.getByText(/Edited by hand/)).toBeVisible();
   });
 });

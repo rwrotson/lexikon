@@ -157,3 +157,45 @@
     padding: var(--space-6);
   }
 }
+
+.chip {
+  padding: var(--space-1) var(--space-3);
+  border: var(--outline-width) solid var(--tone-ink);
+  border-radius: var(--radius-pill);
+  font-size: var(--font-size-sm);
+}
+
+.grammar {
+  font-family: var(--font-serif);
+  font-size: var(--font-size-lg);
+}
+
+.tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.tag {
+  padding: var(--space-1) var(--space-3);
+  border-radius: var(--radius-pill);
+  background-color: var(--color-bg);
+  font-size: var(--font-size-sm);
+}
+
+.ownExamples {
+  display: grid;
+  gap: var(--space-2);
+  margin: 0;
+  padding: 0;
+  font-family: var(--font-serif);
+  font-size: var(--font-size-lg);
+  list-style: none;
+}
+
+.notes {
+  white-space: pre-wrap;
+}

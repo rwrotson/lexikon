@@ -53,6 +53,18 @@ export type CreateWord = {
    */
   source_url?: string | null;
   entry?: DictionaryEntry | null;
+  /**
+   * Notes
+   */
+  notes?: string | null;
+  /**
+   * Tags
+   */
+  tags?: Array<string>;
+  /**
+   * Own Examples
+   */
+  own_examples?: Array<string>;
 };
 
 /**
@@ -74,7 +86,7 @@ export type Credentials = {
 /**
  * DictionaryEntry
  *
- * Dictionary form, parts of speech, meanings and synonyms of a word.
+ * Dictionary form, parts of speech, meanings, pronunciation and related words.
  */
 export type DictionaryEntry = {
   /**
@@ -101,6 +113,112 @@ export type DictionaryEntry = {
    * Synonyms
    */
   synonyms?: Array<string>;
+  /**
+   * Antonyms
+   */
+  antonyms?: Array<string>;
+  /**
+   * Derived
+   */
+  derived?: Array<string>;
+  /**
+   * Collocations
+   */
+  collocations?: Array<string>;
+  /**
+   * Pronunciations
+   */
+  pronunciations?: Array<Pronunciation>;
+  /**
+   * Etymology
+   */
+  etymology?: string | null;
+  grammar?: Grammar | null;
+  /**
+   * Examples
+   */
+  examples?: Array<Example>;
+  frequency?: Frequency | null;
+  /**
+   * Sources
+   */
+  sources?: Array<Source>;
+  /**
+   * Monolingual Lexemes
+   */
+  monolingual_lexemes?: Array<Lexeme>;
+};
+
+/**
+ * Example
+ *
+ * A sentence using the word, with its translation and source when known.
+ */
+export type Example = {
+  /**
+   * Text
+   */
+  text: string;
+  /**
+   * Translation
+   */
+  translation?: string | null;
+  /**
+   * Source
+   */
+  source?: string | null;
+};
+
+/**
+ * Form
+ *
+ * An inflected form and its grammatical tags.
+ */
+export type Form = {
+  /**
+   * Form
+   */
+  form: string;
+  /**
+   * Tags
+   */
+  tags?: Array<string>;
+};
+
+/**
+ * Frequency
+ *
+ * How common a word is: a readable band and a Zipf value.
+ */
+export type Frequency = {
+  /**
+   * Source
+   */
+  source: string;
+  /**
+   * Band
+   */
+  band?: string | null;
+  /**
+   * Zipf
+   */
+  zipf?: number | null;
+};
+
+/**
+ * Grammar
+ *
+ * Gender and inflected forms of a word.
+ */
+export type Grammar = {
+  /**
+   * Gender
+   */
+  gender?: string | null;
+  /**
+   * Forms
+   */
+  forms?: Array<Form>;
 };
 
 /**
@@ -135,6 +253,12 @@ export type LookUpWord = {
    * BCP 47 language tag such as `en` or `pt-BR`
    */
   language: string;
+  /**
+   * Native Language
+   *
+   * Language of the example translations; none without it
+   */
+  native_language?: string | null;
 };
 
 /**
@@ -173,6 +297,26 @@ export type Problem = {
   errors?: Array<{
     [key: string]: unknown;
   }> | null;
+};
+
+/**
+ * Pronunciation
+ *
+ * IPA transcription and recording of one pronunciation, with its region.
+ */
+export type Pronunciation = {
+  /**
+   * Ipa
+   */
+  ipa?: string | null;
+  /**
+   * Region
+   */
+  region?: string | null;
+  /**
+   * Audio Url
+   */
+  audio_url?: string | null;
 };
 
 /**
@@ -237,6 +381,42 @@ export type Sense = {
    * Examples
    */
   examples?: Array<string>;
+  /**
+   * Labels
+   */
+  labels?: Array<string>;
+  /**
+   * Synonyms
+   */
+  synonyms?: Array<string>;
+  /**
+   * Antonyms
+   */
+  antonyms?: Array<string>;
+  /**
+   * Translated Examples
+   */
+  translated_examples?: Array<Example>;
+};
+
+/**
+ * Source
+ *
+ * Origin of entry data with its license.
+ */
+export type Source = {
+  /**
+   * Name
+   */
+  name: string;
+  /**
+   * Url
+   */
+  url?: string | null;
+  /**
+   * License
+   */
+  license?: string | null;
 };
 
 /**
@@ -302,6 +482,22 @@ export type UpdateWord = {
    */
   source_url?: string | null;
   entry?: DictionaryEntry | null;
+  /**
+   * Entry Edited
+   */
+  entry_edited?: boolean | null;
+  /**
+   * Notes
+   */
+  notes?: string | null;
+  /**
+   * Tags
+   */
+  tags?: Array<string> | null;
+  /**
+   * Own Examples
+   */
+  own_examples?: Array<string> | null;
 };
 
 /**
@@ -363,6 +559,22 @@ export type WordResponse = {
    */
   source_url: string | null;
   entry: DictionaryEntry | null;
+  /**
+   * Entry Edited
+   */
+  entry_edited: boolean;
+  /**
+   * Notes
+   */
+  notes: string | null;
+  /**
+   * Tags
+   */
+  tags: Array<string>;
+  /**
+   * Own Examples
+   */
+  own_examples: Array<string>;
   /**
    * Created At
    */

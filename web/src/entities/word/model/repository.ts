@@ -21,10 +21,12 @@ export interface WordRepository {
   get(id: string): Promise<Word>;
   create(word: NewWord): Promise<Word>;
   suggestTranslation(request: TranslationRequest, signal?: AbortSignal): Promise<string>;
+  /** Looks the word up; `nativeLanguage` selects the language of translated examples. */
   lookupEntry(
     text: string,
     language: string,
     signal?: AbortSignal,
+    nativeLanguage?: string,
   ): Promise<DictionaryEntry | null>;
   update(id: string, changes: WordChanges): Promise<Word>;
   remove(id: string): Promise<void>;

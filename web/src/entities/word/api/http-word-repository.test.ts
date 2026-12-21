@@ -28,22 +28,33 @@ describe('createHttpWordRepository', () => {
 
     const word = await createRepository().get(String(haus?.word.id));
 
-    expect(word.entry).toEqual({
+    expect(word.entry).toMatchObject({
       headword: 'Haus',
-      lemma: null,
       formOf: null,
-      lexemes: [
-        {
-          partOfSpeech: 'noun',
-          senses: [
-            { definition: 'house', examples: ['Das Haus ist groß.'] },
-            { definition: 'household, family', examples: [] },
-          ],
-        },
-      ],
       sourceUrl: 'https://en.wiktionary.org/wiki/Haus',
       synonyms: ['Gebäude', 'Heim'],
+      antonyms: ['Ruine'],
+      etymology: expect.stringContaining('Proto-Germanic'),
+      grammar: {
+        gender: 'neuter',
+        forms: expect.arrayContaining([{ form: 'das Haus', tags: ['nominative', 'singular'] }]),
+      },
+      frequency: { source: 'wordfreq', band: 'very_common', zipf: 5.6 },
+      pronunciations: [
+        { ipa: '/haʊ̯s/', region: 'Germany', audioUrl: 'https://upload.example.org/De-Haus.ogg' },
+        { ipa: '/hɔʊ̯s/', region: 'Austria', audioUrl: null },
+      ],
+      sources: expect.arrayContaining([
+        { name: 'Tatoeba', url: 'https://tatoeba.org', license: 'CC BY 2.0 FR' },
+      ]),
+      monolingualLexemes: [],
     });
+    expect(word.entry?.lexemes[0]?.senses[0]).toMatchObject({
+      labels: [],
+      synonyms: ['Gebäude', 'Wohnhaus'],
+      translatedExamples: [{ text: expect.stringContaining('Haus'), source: 'Tatoeba' }],
+    });
+    expect(word).toMatchObject({ entryEdited: false, notes: null, tags: [], ownExamples: [] });
     expect(word.sourceApp).toBe('Safari');
   });
 
@@ -66,6 +77,10 @@ describe('createHttpWordRepository', () => {
           created_at: '2026-01-01T00:00:00Z',
           updated_at: '2026-01-01T00:00:00Z',
           due_at: '2026-01-01T00:00:00Z',
+          entry_edited: false,
+          notes: null,
+          tags: [],
+          own_examples: [],
           status: 'new',
         }),
       ),
@@ -77,10 +92,60 @@ describe('createHttpWordRepository', () => {
       headword: 'Häuser',
       lemma: null,
       formOf: null,
-      lexemes: [{ partOfSpeech: 'noun', senses: [{ definition: 'plural of Haus', examples: [] }] }],
+      lexemes: [
+        {
+          partOfSpeech: 'noun',
+          senses: [
+            {
+              definition: 'plural of Haus',
+              examples: [],
+              labels: [],
+              synonyms: [],
+              antonyms: [],
+              translatedExamples: [],
+            },
+          ],
+        },
+      ],
+      monolingualLexemes: [],
       sourceUrl: null,
       synonyms: [],
+      antonyms: [],
+      derived: [],
+      collocations: [],
+      pronunciations: [],
+      etymology: null,
+      grammar: null,
+      examples: [],
+      frequency: null,
+      sources: [],
     });
+  });
+
+  it('saves notes, tags, and own examples and sends the native language to the lookup', async () => {
+    const repository = createRepository();
+    const word = await repository.create({
+      text: 'Haus',
+      language: 'de',
+      translation: 'дом',
+      context: null,
+      sourceUrl: null,
+    });
+
+    const updated = await repository.update(word.id, {
+      notes: 'Mnemonic',
+      tags: ['home'],
+      ownExamples: ['Wir bleiben zu Hause.'],
+    });
+
+    expect(updated).toMatchObject({
+      notes: 'Mnemonic',
+      tags: ['home'],
+      ownExamples: ['Wir bleiben zu Hause.'],
+    });
+    const entry = await repository.lookupEntry('maison', 'fr', undefined, 'ru');
+    expect(entry?.grammar?.gender).toBe('feminine');
+    await expect(repository.lookupEntry('Haus', 'de')).resolves.toMatchObject({ headword: 'Haus' });
   });
 
   it('passes through errors other than 404 and 409', async () => {

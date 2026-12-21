@@ -23,6 +23,48 @@ export const zCredentials = z.object({
 });
 
 /**
+ * Example
+ *
+ * A sentence using the word, with its translation and source when known.
+ */
+export const zExample = z.object({
+  text: z.string().min(1).max(2000),
+  translation: z.string().max(2000).nullish(),
+  source: z.string().max(200).nullish(),
+});
+
+/**
+ * Form
+ *
+ * An inflected form and its grammatical tags.
+ */
+export const zForm = z.object({
+  form: z.string().min(1).max(200),
+  tags: z.array(z.string().min(1).max(200)).max(20).optional().default([]),
+});
+
+/**
+ * Frequency
+ *
+ * How common a word is: a readable band and a Zipf value.
+ */
+export const zFrequency = z.object({
+  source: z.string().min(1).max(100),
+  band: z.string().max(100).nullish(),
+  zipf: z.number().gte(0).lte(10).nullish(),
+});
+
+/**
+ * Grammar
+ *
+ * Gender and inflected forms of a word.
+ */
+export const zGrammar = z.object({
+  gender: z.string().max(100).nullish(),
+  forms: z.array(zForm).max(50).optional().default([]),
+});
+
+/**
  * LookUpWord
  *
  * Validate a word to look up in a language's dictionary.
@@ -33,6 +75,11 @@ export const zLookUpWord = z.object({
     .string()
     .max(16)
     .regex(/^[a-z]{2,3}(-[A-Za-z0-9]{2,8})?$/),
+  native_language: z
+    .string()
+    .max(16)
+    .regex(/^[a-z]{2,3}(-[A-Za-z0-9]{2,8})?$/)
+    .nullish(),
 });
 
 /**
@@ -48,6 +95,17 @@ export const zProblem = z.object({
   instance: z.string().nullish(),
   request_id: z.string().nullish(),
   errors: z.array(z.record(z.string(), z.unknown())).nullish(),
+});
+
+/**
+ * Pronunciation
+ *
+ * IPA transcription and recording of one pronunciation, with its region.
+ */
+export const zPronunciation = z.object({
+  ipa: z.string().max(200).nullish(),
+  region: z.string().max(100).nullish(),
+  audio_url: z.string().max(2048).nullish(),
 });
 
 /**
@@ -70,6 +128,10 @@ export const zReviewResponse = z.object({
 export const zSense = z.object({
   definition: z.string().min(1).max(2000),
   examples: z.array(z.string().max(2000)).max(10).optional().default([]),
+  labels: z.array(z.string().min(1).max(200)).max(20).optional().default([]),
+  synonyms: z.array(z.string().min(1).max(200)).max(30).optional().default([]),
+  antonyms: z.array(z.string().min(1).max(200)).max(30).optional().default([]),
+  translated_examples: z.array(zExample).max(10).optional().default([]),
 });
 
 /**
@@ -83,9 +145,20 @@ export const zLexeme = z.object({
 });
 
 /**
+ * Source
+ *
+ * Origin of entry data with its license.
+ */
+export const zSource = z.object({
+  name: z.string().min(1).max(100),
+  url: z.string().max(2048).nullish(),
+  license: z.string().max(100).nullish(),
+});
+
+/**
  * DictionaryEntry
  *
- * Dictionary form, parts of speech, meanings and synonyms of a word.
+ * Dictionary form, parts of speech, meanings, pronunciation and related words.
  */
 export const zDictionaryEntry = z.object({
   headword: z.string().min(1).max(200),
@@ -94,6 +167,16 @@ export const zDictionaryEntry = z.object({
   lexemes: z.array(zLexeme).max(10),
   source_url: z.string().max(2048).nullish(),
   synonyms: z.array(z.string().min(1).max(200)).max(30).optional().default([]),
+  antonyms: z.array(z.string().min(1).max(200)).max(30).optional().default([]),
+  derived: z.array(z.string().min(1).max(200)).max(30).optional().default([]),
+  collocations: z.array(z.string().min(1).max(200)).max(30).optional().default([]),
+  pronunciations: z.array(zPronunciation).max(10).optional().default([]),
+  etymology: z.string().max(5000).nullish(),
+  grammar: zGrammar.nullish(),
+  examples: z.array(zExample).max(10).optional().default([]),
+  frequency: zFrequency.nullish(),
+  sources: z.array(zSource).max(10).optional().default([]),
+  monolingual_lexemes: z.array(zLexeme).max(10).optional().default([]),
 });
 
 /**
@@ -112,6 +195,9 @@ export const zCreateWord = z.object({
   source_app: z.string().max(200).nullish(),
   source_url: z.string().max(2048).nullish(),
   entry: zDictionaryEntry.nullish(),
+  notes: z.string().max(5000).nullish(),
+  tags: z.array(z.string().min(1).max(50)).max(20).optional().default([]),
+  own_examples: z.array(z.string().min(1).max(2000)).max(20).optional().default([]),
 });
 
 /**
@@ -152,6 +238,10 @@ export const zUpdateWord = z.object({
   context: z.string().max(2000).nullish(),
   source_url: z.string().max(2048).nullish(),
   entry: zDictionaryEntry.nullish(),
+  entry_edited: z.boolean().nullish(),
+  notes: z.string().max(5000).nullish(),
+  tags: z.array(z.string().min(1).max(50)).max(20).nullish(),
+  own_examples: z.array(z.string().min(1).max(2000)).max(20).nullish(),
 });
 
 /**
@@ -182,6 +272,10 @@ export const zWordResponse = z.object({
   source_app: z.string().nullable(),
   source_url: z.string().nullable(),
   entry: zDictionaryEntry.nullable(),
+  entry_edited: z.boolean(),
+  notes: z.string().nullable(),
+  tags: z.array(z.string()),
+  own_examples: z.array(z.string()),
   created_at: z.string(),
   updated_at: z.string(),
   status: zWordStatus,

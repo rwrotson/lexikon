@@ -3,7 +3,7 @@ import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 
 import { type WordRepository, WordRepositoryProvider } from '@/entities/word';
-import { createFakeWordRepository, makeWord } from '@/entities/word/testing';
+import { createFakeWordRepository, makeEntry, makeWord } from '@/entities/word/testing';
 import { createQueryWrapper } from '@/shared/testing';
 import { ToastProvider } from '@/shared/ui';
 
@@ -17,14 +17,24 @@ const words = [
     text: 'Haus',
     translation: 'дом',
     context: 'Das Haus ist alt.',
-    entry: {
+    entry: makeEntry({
       headword: 'Haus',
-      lemma: null,
-      formOf: null,
-      lexemes: [{ partOfSpeech: 'noun', senses: [{ definition: 'house', examples: [] }] }],
-      sourceUrl: null,
-      synonyms: [],
-    },
+      lexemes: [
+        {
+          partOfSpeech: 'noun',
+          senses: [
+            {
+              definition: 'house',
+              examples: [],
+              labels: [],
+              synonyms: [],
+              antonyms: [],
+              translatedExamples: [],
+            },
+          ],
+        },
+      ],
+    }),
   }),
 ];
 

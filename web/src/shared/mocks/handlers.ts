@@ -1,7 +1,8 @@
 import { http, HttpResponse } from 'msw';
 
-import { apiSchemas } from '@/shared/api';
+import { apiSchemas, type DictionaryEntry } from '@/shared/api';
 
+import { hausEntry, maisonEntry } from './dictionary';
 import { type LexikonDb, mockUser } from './lexikon-db';
 
 const PROBLEM = { 'Content-Type': 'application/problem+json' };
@@ -53,8 +54,20 @@ const germanDefinitions = new Map([
   ['Haus', 'a building'],
 ]);
 
-function dictionaryEntry(text: string, language: string) {
+function richEntry(headword: string, text: string, language: string): DictionaryEntry | undefined {
+  const formOf = headword === text ? null : `plural of ${headword}`;
+  if (language === 'de' && headword === 'Haus') {
+    return { ...hausEntry, lemma: headword, form_of: formOf };
+  }
+  return language === 'fr' && headword.toLowerCase() === 'maison' ? maisonEntry : undefined;
+}
+
+function dictionaryEntry(text: string, language: string): DictionaryEntry {
   const headword = language === 'de' ? (germanLemmas.get(text) ?? text) : text;
+  const rich = richEntry(headword, text, language);
+  if (rich !== undefined) {
+    return rich;
+  }
   const definition = language === 'de' ? germanDefinitions.get(headword) : undefined;
   return {
     headword,

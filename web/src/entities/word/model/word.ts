@@ -19,10 +19,22 @@ export const WORD_STATUSES = ['new', 'learning', 'mature'] as const;
 /** Learning stage of a word. */
 export type WordStatus = (typeof WORD_STATUSES)[number];
 
+/** A sentence using a word, with its translation and origin when known. */
+export interface Example {
+  readonly text: string;
+  readonly translation: string | null;
+  readonly source: string | null;
+}
+
 /** One meaning of a lexeme with usage examples. */
 export interface Sense {
   readonly definition: string;
   readonly examples: readonly string[];
+  /** Usage notes such as "colloquial" or "archaic". */
+  readonly labels: readonly string[];
+  readonly synonyms: readonly string[];
+  readonly antonyms: readonly string[];
+  readonly translatedExamples: readonly Example[];
 }
 
 /** Senses of one part of speech. */
@@ -31,15 +43,59 @@ export interface Lexeme {
   readonly senses: readonly Sense[];
 }
 
-/** Dictionary entry saved with the word when it was captured (English Wiktionary). */
+/** How a word is pronounced, with an optional recording. */
+export interface Pronunciation {
+  readonly ipa: string | null;
+  readonly region: string | null;
+  readonly audioUrl: string | null;
+}
+
+/** An inflected form with its grammatical tags. */
+export interface GrammarForm {
+  readonly form: string;
+  readonly tags: readonly string[];
+}
+
+/** Gender and inflected forms of a word. */
+export interface Grammar {
+  readonly gender: string | null;
+  readonly forms: readonly GrammarForm[];
+}
+
+/** How common a word is: a band from `very_common` to `rare` and a Zipf score. */
+export interface Frequency {
+  readonly source: string;
+  readonly band: string | null;
+  readonly zipf: number | null;
+}
+
+/** Origin of dictionary data, with the license that requires attribution. */
+export interface EntrySource {
+  readonly name: string;
+  readonly url: string | null;
+  readonly license: string | null;
+}
+
+/** Dictionary entry saved with the word when it was captured. */
 export interface DictionaryEntry {
   readonly headword: string;
   readonly lemma: string | null;
   /** Inflection described by the entry, such as "plural of Haus". */
   readonly formOf: string | null;
   readonly lexemes: readonly Lexeme[];
+  /** Meanings in the word's own language. */
+  readonly monolingualLexemes: readonly Lexeme[];
   readonly sourceUrl: string | null;
   readonly synonyms: readonly string[];
+  readonly antonyms: readonly string[];
+  readonly derived: readonly string[];
+  readonly collocations: readonly string[];
+  readonly pronunciations: readonly Pronunciation[];
+  readonly etymology: string | null;
+  readonly grammar: Grammar | null;
+  readonly examples: readonly Example[];
+  readonly frequency: Frequency | null;
+  readonly sources: readonly EntrySource[];
 }
 
 /** A saved foreign word with its translation and review schedule. */
@@ -53,6 +109,12 @@ export interface Word {
   readonly sourceApp: string | null;
   readonly sourceUrl: string | null;
   readonly entry: DictionaryEntry | null;
+  /** The entry was edited by hand, so refreshing from the dictionary must keep it. */
+  readonly entryEdited: boolean;
+  /** Own notes, such as a mnemonic. */
+  readonly notes: string | null;
+  readonly tags: readonly string[];
+  readonly ownExamples: readonly string[];
   /** ISO 8601 timestamps. */
   readonly createdAt: string;
   readonly updatedAt: string;
@@ -84,6 +146,9 @@ export interface WordChanges {
   readonly translation?: string;
   readonly context?: string | null;
   readonly sourceUrl?: string | null;
+  readonly notes?: string | null;
+  readonly tags?: readonly string[];
+  readonly ownExamples?: readonly string[];
 }
 
 /** List filters; all of them combine. */

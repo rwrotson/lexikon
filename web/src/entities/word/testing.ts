@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import type { WordRepository } from './model/repository';
 import {
+  type DictionaryEntry,
   DuplicateWordError,
   type Grade,
   type NewWord,
@@ -20,6 +21,30 @@ const SCORES: Record<Grade, number> = { again: 1, hard: 3, good: 4, easy: 5 };
 /** Whole-second UTC timestamp, as the API sends it. */
 const timestamp = (ms: number): string => new Date(ms).toISOString().replace(/\.\d{3}Z$/, 'Z');
 
+/** Builds a dictionary entry for tests; optional parts are empty unless given. */
+export function makeEntry(
+  fields: Partial<DictionaryEntry> & Pick<DictionaryEntry, 'headword'>,
+): DictionaryEntry {
+  return {
+    lemma: null,
+    formOf: null,
+    lexemes: [],
+    monolingualLexemes: [],
+    sourceUrl: null,
+    synonyms: [],
+    antonyms: [],
+    derived: [],
+    collocations: [],
+    pronunciations: [],
+    etymology: null,
+    grammar: null,
+    examples: [],
+    frequency: null,
+    sources: [],
+    ...fields,
+  };
+}
+
 /** Builds a word for tests; fields not given get placeholder values. */
 export function makeWord(fields: Partial<Word> & Pick<Word, 'id'>): Word {
   const now = timestamp(Date.now());
@@ -31,6 +56,10 @@ export function makeWord(fields: Partial<Word> & Pick<Word, 'id'>): Word {
     sourceApp: null,
     sourceUrl: null,
     entry: null,
+    entryEdited: false,
+    notes: null,
+    tags: [],
+    ownExamples: [],
     createdAt: now,
     updatedAt: now,
     dueAt: now,

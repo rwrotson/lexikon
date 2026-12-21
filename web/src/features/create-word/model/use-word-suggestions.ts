@@ -19,12 +19,24 @@ function useSettledInput(input: string): boolean {
   return settled === input;
 }
 
-function useDictionarySuggestion(userId: string, text: string, language: string, active: boolean) {
+function useDictionarySuggestion(
+  userId: string,
+  text: string,
+  language: string,
+  nativeLanguage: string,
+  active: boolean,
+) {
   const repository = useWordRepository();
   const settled = useSettledInput(JSON.stringify([text, language]));
   const valid = active && wordFieldSchemas.text.safeParse(text).success;
   const lookup = useQuery({
-    ...wordQueries.dictionaryEntry(repository, userId, text, language),
+    ...wordQueries.dictionaryEntry(
+      repository,
+      userId,
+      text,
+      language,
+      nativeLanguage === '' ? undefined : nativeLanguage,
+    ),
     enabled: valid && settled,
   });
   return {
@@ -85,7 +97,7 @@ export function useWordSuggestions({
     wordFieldSchemas.context.safeParse(context).success;
 
   return {
-    ...useDictionarySuggestion(id, lookupText, language, active),
+    ...useDictionarySuggestion(id, lookupText, language, nativeLanguage, active),
     ...useTranslationSuggestion(
       id,
       text,

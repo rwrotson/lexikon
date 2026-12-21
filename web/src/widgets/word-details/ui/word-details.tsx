@@ -3,7 +3,11 @@ import { type ReactNode, useId, useState } from 'react';
 
 import {
   ContextSentence,
+  type DictionaryEntry,
   DictionaryEntryView,
+  EntryPronunciation,
+  formatFrequency,
+  formatGrammar,
   formatDateTime,
   formatDue,
   languageName,
@@ -54,6 +58,24 @@ function ReviewHistory({ wordId }: { readonly wordId: string }): ReactNode {
   );
 }
 
+function EntryHeadline({
+  entry,
+  language,
+}: {
+  readonly entry: DictionaryEntry;
+  readonly language: string;
+}): ReactNode {
+  const frequency = formatFrequency(entry);
+  const grammar = formatGrammar(entry);
+  return (
+    <>
+      {frequency !== null && <p className={styles.chip}>{frequency}</p>}
+      <EntryPronunciation entry={entry} lang={language} />
+      {grammar !== null && <p className={styles.grammar}>{grammar}</p>}
+    </>
+  );
+}
+
 function Details({ word }: { readonly word: Word }): ReactNode {
   return (
     <dl className={styles.fields}>
@@ -91,6 +113,69 @@ function Details({ word }: { readonly word: Word }): ReactNode {
   );
 }
 
+function Hero({ word, titleId }: { readonly word: Word; readonly titleId: string }): ReactNode {
+  return (
+    <header className={styles.hero} data-tone={languageTone(word.language)}>
+      <div className={styles.headword}>
+        <p className={styles.language}>
+          {word.language.toUpperCase()} · {languageName(word.language)}
+        </p>
+        <h1 id={titleId} className={styles.title} lang={word.language}>
+          {word.text}
+        </h1>
+        {word.entry !== null && <EntryHeadline entry={word.entry} language={word.language} />}
+      </div>
+      <div className={styles.translationPanel}>
+        <p className={styles.label}>Translation</p>
+        <p className={styles.translation}>{word.translation}</p>
+        {word.tags.length > 0 && (
+          <ul className={styles.tags} aria-label="Tags">
+            {word.tags.map((tag) => (
+              <li key={tag} className={styles.tag}>
+                #{tag}
+              </li>
+            ))}
+          </ul>
+        )}
+      </div>
+    </header>
+  );
+}
+
+function OwnExamples({ word, id }: { readonly word: Word; readonly id: string }): ReactNode {
+  if (word.ownExamples.length === 0) {
+    return null;
+  }
+  return (
+    <section className={styles.panel} aria-labelledby={`${id}-own`}>
+      <h2 id={`${id}-own`} className={styles.subtitle}>
+        Your examples
+      </h2>
+      <ul className={styles.ownExamples}>
+        {word.ownExamples.map((example) => (
+          <li key={example} lang={word.language}>
+            {example}
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
+
+function Notes({ word, id }: { readonly word: Word; readonly id: string }): ReactNode {
+  if (word.notes === null) {
+    return null;
+  }
+  return (
+    <section className={styles.panel} aria-labelledby={`${id}-notes`}>
+      <h2 id={`${id}-notes`} className={styles.subtitle}>
+        Your notes
+      </h2>
+      <p className={styles.notes}>{word.notes}</p>
+    </section>
+  );
+}
+
 export interface WordDetailsProps {
   readonly wordId: string;
   /** Runs after the word is deleted, for example to leave its page. */
@@ -120,20 +205,7 @@ export function WordDetails({ wordId, onDeleted }: WordDetailsProps): ReactNode 
 
   return (
     <article className={styles.root} aria-labelledby={`${id}-title`}>
-      <header className={styles.hero} data-tone={languageTone(word.data.language)}>
-        <div className={styles.headword}>
-          <p className={styles.language}>
-            {word.data.language.toUpperCase()} · {languageName(word.data.language)}
-          </p>
-          <h1 id={`${id}-title`} className={styles.title} lang={word.data.language}>
-            {word.data.text}
-          </h1>
-        </div>
-        <div className={styles.translationPanel}>
-          <p className={styles.label}>Translation</p>
-          <p className={styles.translation}>{word.data.translation}</p>
-        </div>
-      </header>
+      <Hero word={word.data} titleId={`${id}-title`} />
       <div className={styles.columns}>
         <div className={styles.main}>
           {word.data.entry !== null && (
@@ -141,9 +213,13 @@ export function WordDetails({ wordId, onDeleted }: WordDetailsProps): ReactNode 
               <h2 id={`${id}-entry`} className={styles.subtitle}>
                 Dictionary
               </h2>
+              {word.data.entryEdited && (
+                <p className={styles.muted}>Edited by hand; refreshing keeps your changes.</p>
+              )}
               <DictionaryEntryView entry={word.data.entry} />
             </section>
           )}
+          <OwnExamples word={word.data} id={id} />
         </div>
         <div className={styles.side}>
           <section className={styles.panel} aria-labelledby={`${id}-details`}>
@@ -177,6 +253,7 @@ export function WordDetails({ wordId, onDeleted }: WordDetailsProps): ReactNode 
               </>
             )}
           </section>
+          <Notes word={word.data} id={id} />
           <section className={styles.panel} aria-labelledby={`${id}-history`}>
             <h2 id={`${id}-history`} className={styles.subtitle}>
               Review history

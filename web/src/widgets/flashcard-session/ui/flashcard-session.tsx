@@ -4,6 +4,8 @@ import { type ReactNode, useEffect, useEffectEvent, useState } from 'react';
 import {
   ContextSentence,
   DictionaryEntryView,
+  EntryPronunciation,
+  formatGrammar,
   languageName,
   languageTone,
   STATUS_LABELS,
@@ -59,6 +61,14 @@ function Flashcard({
         <h2 className={styles.word} lang={word.language}>
           {word.text}
         </h2>
+        {word.entry !== null && (
+          <div className={styles.pronunciation}>
+            <EntryPronunciation entry={word.entry} lang={word.language} />
+            {formatGrammar(word.entry) !== null && (
+              <p className={styles.grammar}>{formatGrammar(word.entry)}</p>
+            )}
+          </div>
+        )}
         {word.context !== null && (
           <div className={styles.context} lang={word.language}>
             <ContextSentence context={word.context} text={word.text} />

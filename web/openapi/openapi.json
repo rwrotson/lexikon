@@ -938,6 +938,24 @@
           },
           "entry": {
             "anyOf": [{ "$ref": "#/components/schemas/DictionaryEntry" }, { "type": "null" }]
+          },
+          "notes": {
+            "anyOf": [{ "type": "string", "maxLength": 5000 }, { "type": "null" }],
+            "title": "Notes"
+          },
+          "tags": {
+            "items": { "type": "string", "maxLength": 50, "minLength": 1 },
+            "type": "array",
+            "maxItems": 20,
+            "title": "Tags",
+            "default": []
+          },
+          "own_examples": {
+            "items": { "type": "string", "maxLength": 2000, "minLength": 1 },
+            "type": "array",
+            "maxItems": 20,
+            "title": "Own Examples",
+            "default": []
           }
         },
         "type": "object",
@@ -982,12 +1000,137 @@
             "maxItems": 30,
             "title": "Synonyms",
             "default": []
+          },
+          "antonyms": {
+            "items": { "type": "string", "maxLength": 200, "minLength": 1 },
+            "type": "array",
+            "maxItems": 30,
+            "title": "Antonyms",
+            "default": []
+          },
+          "derived": {
+            "items": { "type": "string", "maxLength": 200, "minLength": 1 },
+            "type": "array",
+            "maxItems": 30,
+            "title": "Derived",
+            "default": []
+          },
+          "collocations": {
+            "items": { "type": "string", "maxLength": 200, "minLength": 1 },
+            "type": "array",
+            "maxItems": 30,
+            "title": "Collocations",
+            "default": []
+          },
+          "pronunciations": {
+            "items": { "$ref": "#/components/schemas/Pronunciation" },
+            "type": "array",
+            "maxItems": 10,
+            "title": "Pronunciations",
+            "default": []
+          },
+          "etymology": {
+            "anyOf": [{ "type": "string", "maxLength": 5000 }, { "type": "null" }],
+            "title": "Etymology"
+          },
+          "grammar": { "anyOf": [{ "$ref": "#/components/schemas/Grammar" }, { "type": "null" }] },
+          "examples": {
+            "items": { "$ref": "#/components/schemas/Example" },
+            "type": "array",
+            "maxItems": 10,
+            "title": "Examples",
+            "default": []
+          },
+          "frequency": {
+            "anyOf": [{ "$ref": "#/components/schemas/Frequency" }, { "type": "null" }]
+          },
+          "sources": {
+            "items": { "$ref": "#/components/schemas/Source" },
+            "type": "array",
+            "maxItems": 10,
+            "title": "Sources",
+            "default": []
+          },
+          "monolingual_lexemes": {
+            "items": { "$ref": "#/components/schemas/Lexeme" },
+            "type": "array",
+            "maxItems": 10,
+            "title": "Monolingual Lexemes",
+            "default": []
           }
         },
         "type": "object",
         "required": ["headword", "lexemes"],
         "title": "DictionaryEntry",
-        "description": "Dictionary form, parts of speech, meanings and synonyms of a word."
+        "description": "Dictionary form, parts of speech, meanings, pronunciation and related words."
+      },
+      "Example": {
+        "properties": {
+          "text": { "type": "string", "maxLength": 2000, "minLength": 1, "title": "Text" },
+          "translation": {
+            "anyOf": [{ "type": "string", "maxLength": 2000 }, { "type": "null" }],
+            "title": "Translation"
+          },
+          "source": {
+            "anyOf": [{ "type": "string", "maxLength": 200 }, { "type": "null" }],
+            "title": "Source"
+          }
+        },
+        "type": "object",
+        "required": ["text"],
+        "title": "Example",
+        "description": "A sentence using the word, with its translation and source when known."
+      },
+      "Form": {
+        "properties": {
+          "form": { "type": "string", "maxLength": 200, "minLength": 1, "title": "Form" },
+          "tags": {
+            "items": { "type": "string", "maxLength": 200, "minLength": 1 },
+            "type": "array",
+            "maxItems": 20,
+            "title": "Tags",
+            "default": []
+          }
+        },
+        "type": "object",
+        "required": ["form"],
+        "title": "Form",
+        "description": "An inflected form and its grammatical tags."
+      },
+      "Frequency": {
+        "properties": {
+          "source": { "type": "string", "maxLength": 100, "minLength": 1, "title": "Source" },
+          "band": {
+            "anyOf": [{ "type": "string", "maxLength": 100 }, { "type": "null" }],
+            "title": "Band"
+          },
+          "zipf": {
+            "anyOf": [{ "type": "number", "maximum": 10.0, "minimum": 0.0 }, { "type": "null" }],
+            "title": "Zipf"
+          }
+        },
+        "type": "object",
+        "required": ["source"],
+        "title": "Frequency",
+        "description": "How common a word is: a readable band and a Zipf value."
+      },
+      "Grammar": {
+        "properties": {
+          "gender": {
+            "anyOf": [{ "type": "string", "maxLength": 100 }, { "type": "null" }],
+            "title": "Gender"
+          },
+          "forms": {
+            "items": { "$ref": "#/components/schemas/Form" },
+            "type": "array",
+            "maxItems": 50,
+            "title": "Forms",
+            "default": []
+          }
+        },
+        "type": "object",
+        "title": "Grammar",
+        "description": "Gender and inflected forms of a word."
       },
       "Lexeme": {
         "properties": {
@@ -1019,6 +1162,20 @@
             "title": "Language",
             "description": "BCP 47 language tag such as `en` or `pt-BR`",
             "examples": ["en"]
+          },
+          "native_language": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 16,
+                "pattern": "^[a-z]{2,3}(-[A-Za-z0-9]{2,8})?$",
+                "description": "BCP 47 language tag such as `en` or `pt-BR`",
+                "examples": ["en"]
+              },
+              { "type": "null" }
+            ],
+            "title": "Native Language",
+            "description": "Language of the example translations; none without it"
           }
         },
         "type": "object",
@@ -1049,6 +1206,25 @@
         "required": ["title", "status"],
         "title": "Problem",
         "description": "RFC 9457 problem details returned for every error response."
+      },
+      "Pronunciation": {
+        "properties": {
+          "ipa": {
+            "anyOf": [{ "type": "string", "maxLength": 200 }, { "type": "null" }],
+            "title": "Ipa"
+          },
+          "region": {
+            "anyOf": [{ "type": "string", "maxLength": 100 }, { "type": "null" }],
+            "title": "Region"
+          },
+          "audio_url": {
+            "anyOf": [{ "type": "string", "maxLength": 2048 }, { "type": "null" }],
+            "title": "Audio Url"
+          }
+        },
+        "type": "object",
+        "title": "Pronunciation",
+        "description": "IPA transcription and recording of one pronunciation, with its region."
       },
       "QueueResponse": {
         "properties": {
@@ -1091,12 +1267,57 @@
             "maxItems": 10,
             "title": "Examples",
             "default": []
+          },
+          "labels": {
+            "items": { "type": "string", "maxLength": 200, "minLength": 1 },
+            "type": "array",
+            "maxItems": 20,
+            "title": "Labels",
+            "default": []
+          },
+          "synonyms": {
+            "items": { "type": "string", "maxLength": 200, "minLength": 1 },
+            "type": "array",
+            "maxItems": 30,
+            "title": "Synonyms",
+            "default": []
+          },
+          "antonyms": {
+            "items": { "type": "string", "maxLength": 200, "minLength": 1 },
+            "type": "array",
+            "maxItems": 30,
+            "title": "Antonyms",
+            "default": []
+          },
+          "translated_examples": {
+            "items": { "$ref": "#/components/schemas/Example" },
+            "type": "array",
+            "maxItems": 10,
+            "title": "Translated Examples",
+            "default": []
           }
         },
         "type": "object",
         "required": ["definition"],
         "title": "Sense",
         "description": "One meaning of a word with usage examples."
+      },
+      "Source": {
+        "properties": {
+          "name": { "type": "string", "maxLength": 100, "minLength": 1, "title": "Name" },
+          "url": {
+            "anyOf": [{ "type": "string", "maxLength": 2048 }, { "type": "null" }],
+            "title": "Url"
+          },
+          "license": {
+            "anyOf": [{ "type": "string", "maxLength": 100 }, { "type": "null" }],
+            "title": "License"
+          }
+        },
+        "type": "object",
+        "required": ["name"],
+        "title": "Source",
+        "description": "Origin of entry data with its license."
       },
       "SuggestTranslation": {
         "properties": {
@@ -1154,6 +1375,36 @@
           },
           "entry": {
             "anyOf": [{ "$ref": "#/components/schemas/DictionaryEntry" }, { "type": "null" }]
+          },
+          "entry_edited": {
+            "anyOf": [{ "type": "boolean" }, { "type": "null" }],
+            "title": "Entry Edited"
+          },
+          "notes": {
+            "anyOf": [{ "type": "string", "maxLength": 5000 }, { "type": "null" }],
+            "title": "Notes"
+          },
+          "tags": {
+            "anyOf": [
+              {
+                "items": { "type": "string", "maxLength": 50, "minLength": 1 },
+                "type": "array",
+                "maxItems": 20
+              },
+              { "type": "null" }
+            ],
+            "title": "Tags"
+          },
+          "own_examples": {
+            "anyOf": [
+              {
+                "items": { "type": "string", "maxLength": 2000, "minLength": 1 },
+                "type": "array",
+                "maxItems": 20
+              },
+              { "type": "null" }
+            ],
+            "title": "Own Examples"
           }
         },
         "type": "object",
@@ -1190,6 +1441,14 @@
           "entry": {
             "anyOf": [{ "$ref": "#/components/schemas/DictionaryEntry" }, { "type": "null" }]
           },
+          "entry_edited": { "type": "boolean", "title": "Entry Edited" },
+          "notes": { "anyOf": [{ "type": "string" }, { "type": "null" }], "title": "Notes" },
+          "tags": { "items": { "type": "string" }, "type": "array", "title": "Tags" },
+          "own_examples": {
+            "items": { "type": "string" },
+            "type": "array",
+            "title": "Own Examples"
+          },
           "created_at": { "type": "string", "title": "Created At" },
           "updated_at": { "type": "string", "title": "Updated At" },
           "status": { "$ref": "#/components/schemas/WordStatus" },
@@ -1205,6 +1464,10 @@
           "source_app",
           "source_url",
           "entry",
+          "entry_edited",
+          "notes",
+          "tags",
+          "own_examples",
           "created_at",
           "updated_at",
           "status",

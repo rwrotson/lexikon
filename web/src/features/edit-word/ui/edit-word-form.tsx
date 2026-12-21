@@ -6,7 +6,7 @@ import { getErrorMessage } from '@/shared/api';
 import { Button, TextAreaField, TextField } from '@/shared/ui';
 
 import styles from './edit-word-form.module.css';
-import { editWordSchema } from '../model/schema';
+import { editWordSchema, splitLines, splitTags } from '../model/schema';
 import { useEditWord } from '../model/use-edit-word';
 
 export interface EditWordFormProps {
@@ -15,7 +15,7 @@ export interface EditWordFormProps {
   readonly onCancel: () => void;
 }
 
-/** Form that changes a word's text, translation, context, and source link. */
+/** Form that changes a word's text, translation, context, source link, notes, tags, and own examples. */
 export function EditWordForm({ word, onSaved, onCancel }: EditWordFormProps): ReactNode {
   const editWord = useEditWord(word.id);
   const form = useForm({
@@ -24,6 +24,9 @@ export function EditWordForm({ word, onSaved, onCancel }: EditWordFormProps): Re
       translation: word.translation,
       context: word.context ?? '',
       sourceUrl: word.sourceUrl ?? '',
+      notes: word.notes ?? '',
+      tags: word.tags.join(', '),
+      ownExamples: word.ownExamples.join('\n'),
     },
     validators: { onSubmit: editWordSchema },
     onSubmit: async ({ value }) => {
@@ -33,6 +36,9 @@ export function EditWordForm({ word, onSaved, onCancel }: EditWordFormProps): Re
           translation: value.translation.trim(),
           context: blankToNull(value.context),
           sourceUrl: blankToNull(value.sourceUrl),
+          notes: blankToNull(value.notes),
+          tags: splitTags(value.tags),
+          ownExamples: splitLines(value.ownExamples),
         }),
       );
     },
@@ -90,6 +96,45 @@ export function EditWordForm({ word, onSaved, onCancel }: EditWordFormProps): Re
             label="Source link"
             name={field.name}
             type="url"
+            value={field.state.value}
+            onChange={field.handleChange}
+            onBlur={field.handleBlur}
+            error={field.state.meta.errors[0]?.message}
+          />
+        )}
+      </form.Field>
+      <form.Field name="notes">
+        {(field) => (
+          <TextAreaField
+            label="Notes"
+            name={field.name}
+            description="A mnemonic or anything you want to remember."
+            value={field.state.value}
+            onChange={field.handleChange}
+            onBlur={field.handleBlur}
+            error={field.state.meta.errors[0]?.message}
+          />
+        )}
+      </form.Field>
+      <form.Field name="tags">
+        {(field) => (
+          <TextField
+            label="Tags"
+            name={field.name}
+            description="Separate tags with commas."
+            value={field.state.value}
+            onChange={field.handleChange}
+            onBlur={field.handleBlur}
+            error={field.state.meta.errors[0]?.message}
+          />
+        )}
+      </form.Field>
+      <form.Field name="ownExamples">
+        {(field) => (
+          <TextAreaField
+            label="Your examples"
+            name={field.name}
+            description="One sentence per line."
             value={field.state.value}
             onChange={field.handleChange}
             onBlur={field.handleBlur}

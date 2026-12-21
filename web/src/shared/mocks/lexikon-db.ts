@@ -9,6 +9,7 @@ import type {
 } from '@/shared/api';
 
 import { MOCK_CREDENTIALS } from './credentials';
+import { hausEntry } from './dictionary';
 
 const DAY_MS = 86_400_000;
 
@@ -33,7 +34,18 @@ interface StoredWord {
 
 /** Seed word with its schedule; `dueInDays` is negative for overdue words. */
 export interface SeedWord {
-  readonly word: Omit<WordResponse, 'created_at' | 'updated_at' | 'due_at' | 'status'>;
+  readonly word: Omit<
+    WordResponse,
+    | 'created_at'
+    | 'updated_at'
+    | 'due_at'
+    | 'status'
+    | 'entry_edited'
+    | 'notes'
+    | 'tags'
+    | 'own_examples'
+  > &
+    Partial<Pick<WordResponse, 'entry_edited' | 'notes' | 'tags' | 'own_examples'>>;
   /** Days since the last review interval was set; 0 marks a never-reviewed word. */
   readonly interval: number;
   readonly dueInDays: number;
@@ -74,6 +86,10 @@ const applyChanges = (word: WordResponse, changes: UpdateWord): WordResponse => 
     context: kept('context'),
     source_url: kept('source_url'),
     entry: kept('entry'),
+    entry_edited: changes.entry_edited ?? word.entry_edited,
+    notes: kept('notes'),
+    tags: changes.tags ?? word.tags,
+    own_examples: changes.own_examples ?? word.own_examples,
     updated_at: timestamp(Date.now()),
   };
 };
@@ -92,22 +108,7 @@ export const seedWords: readonly SeedWord[] = [
       context: 'Das Haus am Ende der Straße steht seit Jahren leer.',
       source_app: 'Safari',
       source_url: 'https://de.wikipedia.org/wiki/Haus',
-      entry: {
-        headword: 'Haus',
-        lemma: null,
-        form_of: null,
-        lexemes: [
-          {
-            part_of_speech: 'noun',
-            senses: [
-              { definition: 'house', examples: ['Das Haus ist groß.'] },
-              { definition: 'household, family', examples: [] },
-            ],
-          },
-        ],
-        source_url: 'https://en.wiktionary.org/wiki/Haus',
-        synonyms: ['Gebäude', 'Heim'],
-      },
+      entry: hausEntry,
     },
     interval: 6,
     dueInDays: -1,
@@ -185,6 +186,10 @@ export function createLexikonDb(
       const created = timestamp(now - (index + 1) * DAY_MS);
       return {
         word: {
+          entry_edited: false,
+          notes: null,
+          tags: [],
+          own_examples: [],
           ...word,
           created_at: created,
           updated_at: created,
@@ -257,6 +262,10 @@ export function createLexikonDb(
         source_app: input.source_app ?? null,
         source_url: input.source_url ?? null,
         entry: input.entry ?? null,
+        entry_edited: false,
+        notes: null,
+        tags: [],
+        own_examples: [],
         created_at: now,
         updated_at: now,
         due_at: now,

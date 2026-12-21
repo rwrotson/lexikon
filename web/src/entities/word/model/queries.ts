@@ -28,10 +28,16 @@ export const wordQueries = {
     queryOptions({ queryKey: wordKeys.history(id), queryFn: () => repository.history(id) }),
   queue: (repository: WordRepository, language?: string) =>
     queryOptions({ queryKey: wordKeys.queue(language), queryFn: () => repository.queue(language) }),
-  dictionaryEntry: (repository: WordRepository, userId: string, text: string, language: string) =>
+  dictionaryEntry: (
+    repository: WordRepository,
+    userId: string,
+    text: string,
+    language: string,
+    nativeLanguage?: string,
+  ) =>
     queryOptions({
-      queryKey: ['word-draft', userId, 'dictionary', text, language],
-      queryFn: ({ signal }) => repository.lookupEntry(text, language, signal),
+      queryKey: ['word-draft', userId, 'dictionary', text, language, nativeLanguage],
+      queryFn: ({ signal }) => repository.lookupEntry(text, language, signal, nativeLanguage),
       staleTime: Infinity,
       gcTime: 0,
       networkMode: 'always',
