@@ -1,7 +1,8 @@
 name: Release
 
-# A CalVer tag vYYYY.MM.N builds, signs and deploys the tagged commit with a versioned
-# image tag, then publishes a GitHub Release; see docs/releases.md.
+# A CalVer tag vYYYY.MM.N on a commit of main adds the version tag to the images that deploy.yml
+# already built and signed for that commit, then publishes a GitHub Release. It never builds or
+# signs; see docs/releases.md.
 on:
   push:
     tags: ['v*.*.*']
@@ -10,53 +11,98 @@ permissions:
   contents: read
 
 jobs:
-  validate:
+  release:
     runs-on: ubuntu-latest
-    timeout-minutes: 5
-    outputs:
-      version: ${{ steps.check.outputs.version }}
+    timeout-minutes: 45
+    concurrency:
+      group: release-${{ github.ref_name }}
+      cancel-in-progress: false
+    permissions:
+      contents: write
+      packages: write
+      actions: read
+    env:
+      GH_TOKEN: ${{ github.token }}
+      TAG: ${{ github.ref_name }}
     steps:
-      - id: check
-        env:
-          TAG: ${{ github.ref_name }}
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+      - name: Validate the tag and its commit
         run: |
           set -euo pipefail
           if [[ ! "$TAG" =~ ^v[0-9]{4}\.(0[1-9]|1[0-2])\.[1-9][0-9]*$ ]]; then
             echo "::error::Tag '$TAG' is not a CalVer tag vYYYY.MM.N"
             exit 1
           fi
-          echo "version=${TAG#v}" >> "$GITHUB_OUTPUT"
-
-  backend-checks:
-    needs: validate
-    uses: ./.github/workflows/backend-ci.yml
-
-  web-checks:
-    needs: validate
-    uses: ./.github/workflows/web-ci.yml
-
-  build-deploy:
-    needs: [validate, backend-checks, web-checks]
-    uses: ./.github/workflows/build-deploy.yml
-    permissions:
-      contents: read
-      packages: write
-      id-token: write
-    with:
-      version: ${{ needs.validate.outputs.version }}
-      extra-tags: ${{ needs.validate.outputs.version }} latest
-    secrets: inherit
-
-  github-release:
-    needs: [validate, build-deploy]
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    permissions:
-      contents: write
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+          git fetch --no-tags origin main
+          if ! git merge-base --is-ancestor "$GITHUB_SHA" origin/main; then
+            echo "::error::Tagged commit $GITHUB_SHA is not on main"
+            exit 1
+          fi
+      - name: Wait for the Deploy run of this commit
+        run: |
+          set -euo pipefail
+          for _ in $(seq 1 90); do
+            run=$(gh run list --workflow deploy.yml --commit "$GITHUB_SHA" \
+              --json status,conclusion --jq '.[0] // empty')
+            if [[ -n "$run" ]]; then
+              status=$(jq -r .status <<< "$run")
+              conclusion=$(jq -r .conclusion <<< "$run")
+              if [[ "$status" == completed ]]; then
+                if [[ "$conclusion" == success ]]; then
+                  exit 0
+                fi
+                echo "::error::Deploy run for $GITHUB_SHA finished with '$conclusion'"
+                exit 1
+              fi
+            fi
+            sleep 20
+          done
+          echo "::error::Deploy run for $GITHUB_SHA did not complete within 30 minutes"
+          exit 1
+      - uses: sigstore/cosign-installer@cad07c2e89fa2edd6e2d7bab4c1aa38e53f76003 # v4.1.1
         with:
-          fetch-depth: 0
+          cosign-release: 'v2.6.5'
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Add the version tag to the signed images
+        run: |
+          set -euo pipefail
+          version=${TAG#v}
+          identity="https://github.com/${GITHUB_REPOSITORY}/.github/workflows/deploy.yml@refs/heads/main"
+
+          verify_digest() {
+            local image="$1" verified digest
+            verified=$(cosign verify \
+              --certificate-identity "$identity" \
+              --certificate-oidc-issuer https://token.actions.githubusercontent.com \
+              "${image}:${GITHUB_SHA}") || return 1
+            digest=$(jq -er \
+              '[.[].critical.image."docker-manifest-digest"] | unique | if length == 1 then .[0] else empty end' \
+              <<< "$verified") || return 1
+            [[ "$digest" =~ ^sha256:[0-9a-f]{64}$ ]] || return 1
+            printf '%s\n' "$digest"
+          }
+
+          # Signatures belong to the digest, so a new tag needs no new signature; `latest` is untouched.
+          tag_digest() {
+            local image="$1" digest="$2"
+            docker buildx imagetools create \
+              --prefer-index=false --metadata-file /tmp/tagged.json \
+              --tag "${image}:${version}" "${image}@${digest}"
+            test "$(jq -r '."containerimage.descriptor".digest' /tmp/tagged.json)" = "$digest"
+          }
+
+          backend=ghcr.io/rwrotson/lexikon-backend
+          web=ghcr.io/rwrotson/lexikon-web
+          backend_digest=$(verify_digest "$backend")
+          web_digest=$(verify_digest "$web")
+          tag_digest "$backend" "$backend_digest"
+          tag_digest "$web" "$web_digest"
       - id: cliff
         uses: orhun/git-cliff-action@a9a95522b26fe6403f7bb24031f21fb573d0f5ff # v4.9.1
         with:
@@ -65,7 +111,4 @@ jobs:
         env:
           OUTPUT: RELEASE_NOTES.md
       - name: Create the GitHub Release
-        env:
-          GH_TOKEN: ${{ github.token }}
-          TAG: ${{ github.ref_name }}
         run: gh release create "$TAG" --title "$TAG" --verify-tag --notes-file RELEASE_NOTES.md

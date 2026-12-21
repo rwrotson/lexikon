@@ -31,4 +31,6 @@ fi
 
 git tag -a "$next" -m "Release ${next#v}"
 echo "Created $next on $(git rev-parse --short HEAD)"
-echo "git push origin $next"
+echo "git push --atomic origin main $next"
+echo "(pushing main and the tag together lets the deploy build report $next; if main is already pushed,"
+echo " the release still works, but the footer then shows the describe version, e.g. ${next#v}-3-gabc1234)"
