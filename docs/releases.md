@@ -2,7 +2,7 @@
 
 ## Versions
 
-The product version is CalVer `YYYY.MM.N` (`N` starts at 1 each month), tagged `vYYYY.MM.N` at the repository root. Web and backend share it; the macOS app is not released through this flow.
+The product version is CalVer `YYYY.MM.N` (`N` starts at 1 each month), tagged `vYYYY.MM.N` at the repository root. Web and backend share it; the macOS app is not released through this flow (see `macos/README.md`; its GitHub release is tagged `macos`, outside `v*`).
 
 ## Every push to main deploys
 

@@ -22,7 +22,7 @@ SPARKLE_BIN := .build/artifacts/sparkle/Sparkle/bin
 DIST := dist
 FRAMEWORK := $(APP)/Contents/Frameworks/Sparkle.framework
 
-.PHONY: build test bundle install run uninstall clean stop context-menu context-menu-reset signing-identity release
+.PHONY: build test bundle install run uninstall clean stop context-menu context-menu-reset signing-identity release publish
 
 build:
 	swift build -c release
@@ -61,8 +61,19 @@ release: bundle
 		{ echo "Set sparkle-feed-url.txt and sparkle-public-key.txt (see README)."; exit 1; }
 	mkdir -p $(DIST)
 	ditto -c -k --sequesterRsrc --keepParent $(APP) $(DIST)/$(APP_NAME)-$(VERSION).zip
+	-gh release download macos -p appcast.xml -D $(DIST) --clobber
 	$(SPARKLE_BIN)/generate_appcast --download-url-prefix "$(DOWNLOAD_URL_PREFIX)" $(DIST)
-	@echo "Upload $(DIST)/ to the server: archives first, appcast.xml last (deploy/nginx/README.md)."
+	@echo "Next: make publish (uploads the archive, then appcast.xml, to the 'macos' GitHub release)."
+
+# One GitHub release tagged `macos` holds every archive and appcast.xml; --latest=false keeps the repository's
+# "Latest" release for the CalVer server releases. Archive first, appcast last, so the feed never points at a missing file.
+publish:
+	@test -f $(DIST)/$(APP_NAME)-$(VERSION).zip -a -f $(DIST)/appcast.xml || { echo "Run make release first."; exit 1; }
+	gh release view macos >/dev/null 2>&1 || gh release create macos --title "Lexikon for macOS" \
+		--notes "Lexikon macOS app archives and the Sparkle appcast. Updates are fetched by the app itself." \
+		--latest=false --target main
+	gh release upload macos $(DIST)/$(APP_NAME)-$(VERSION).zip --clobber
+	gh release upload macos $(DIST)/appcast.xml --clobber
 
 install: bundle
 	$(MAKE) stop

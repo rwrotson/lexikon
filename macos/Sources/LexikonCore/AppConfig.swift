@@ -25,7 +25,7 @@ public struct AppConfig: Codable, Equatable, Sendable {
     public var updateURL: URL?
 
     /// Release page opened when the server demands a newer app and no `updateURL` is configured.
-    public static let releasesURL = URL(string: "https://github.com/rwrotson/lexikon/releases/latest")!
+    public static let releasesURL = URL(string: "https://github.com/rwrotson/lexikon/releases/tag/macos")!
 
     public static let `default` = AppConfig(
         apiBaseURL: URL(string: "http://127.0.0.1:8000")!,

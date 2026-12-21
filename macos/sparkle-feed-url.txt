@@ -1,0 +1,1 @@
+https://github.com/rwrotson/lexikon/releases/download/macos/appcast.xml

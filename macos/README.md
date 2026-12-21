@@ -59,7 +59,7 @@ The app updates itself with [Sparkle 2](https://sparkle-project.org): menu **Che
 
 **Feed and key.** Two committed one-line files next to the Makefile feed the build (both can be overridden as `FEED_URL=` and `PUBLIC_KEY=` make variables):
 
-- `sparkle-feed-url.txt`: `https://<domain>/macos/appcast.xml` (served by nginx, see `deploy/nginx/README.md`). Archive URLs in the appcast are built from its directory.
+- `sparkle-feed-url.txt`: `https://github.com/rwrotson/lexikon/releases/download/macos/appcast.xml`. Archive URLs in the appcast are built from its directory, so the zips live in the same GitHub release (tag `macos`, never "Latest").
 - `sparkle-public-key.txt`: the EdDSA public key. It is not secret.
 
 ### One-time: EdDSA key
@@ -70,14 +70,14 @@ make build                                   # fetches Sparkle's tools into .bui
 .build/artifacts/sparkle/Sparkle/bin/generate_keys -x ~/lexikon-sparkle.key   # backup of the private key
 ```
 
-Put the printed public key into `sparkle-public-key.txt` and commit it. Store the exported file in a password manager and delete it from disk; never commit it. Restore on another Mac with `generate_keys -f <file>`. Losing the private key means every installed copy rejects later updates: users would have to install a new build by hand. `generate_appcast` reads the key from the Keychain by itself.
+The key is already generated and its public half is in `sparkle-public-key.txt`. The backup lives outside the repository; never commit it. Restore on another Mac with `generate_keys -f <file>`. Losing the private key means every installed copy rejects later updates: users would have to install a new build by hand. `generate_appcast` reads the key from the Keychain by itself.
 
 ### Release
 
 1. Bump `VERSION`.
 2. Optional release notes: write `dist/Lexikon-<version>.html` (or `.md`) before the next step; `generate_appcast` embeds it.
 3. `make release`: builds, bundles, signs with `Lexikon Local Signing` (it refuses to run without that identity, since an ad-hoc build would not match the installed app), zips to `dist/Lexikon-<version>.zip`, and runs `generate_appcast` to sign the zip and rewrite `dist/appcast.xml`. `dist/` is gitignored and may keep older archives, so the appcast lists them all.
-4. Upload `dist/` (archives first, `appcast.xml` last), see `deploy/nginx/README.md`.
+4. `make publish`: creates the `macos` GitHub release if missing, uploads the zip, then `appcast.xml` (needs `gh`). `make release` first downloads the current appcast so earlier versions stay listed.
 5. Commit `VERSION`. When the server should reject older clients, raise `APP_MIN_MACOS_CLIENT` afterwards.
 
 The Services menu (`Lex → <Language>`) is generated from the `languages` of the config on the build machine, so a release carries the maintainer's languages; the other user cannot change them without rebuilding.
