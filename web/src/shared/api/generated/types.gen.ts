@@ -266,6 +266,27 @@ export type LookUpWord = {
 };
 
 /**
+ * PreferencesResponse
+ *
+ * Represent the saved interface preferences.
+ */
+export type PreferencesResponse = {
+  /**
+   * Show Dictionary Sources
+   */
+  show_dictionary_sources: boolean;
+  theme: Theme;
+  /**
+   * Default Word Language
+   */
+  default_word_language: string | null;
+  /**
+   * Show Review Context Before Answer
+   */
+  show_review_context_before_answer: boolean;
+};
+
+/**
  * Problem
  *
  * RFC 9457 problem details returned for every error response.
@@ -455,6 +476,8 @@ export type SuggestTranslation = {
   context?: string | null;
 };
 
+export type Theme = 'system' | 'light' | 'dark';
+
 /**
  * TranslationSuggestion
  *
@@ -465,6 +488,27 @@ export type TranslationSuggestion = {
    * Translation
    */
   translation: string;
+};
+
+/**
+ * UpdatePreferences
+ *
+ * Validate a partial update to the user's interface preferences.
+ */
+export type UpdatePreferences = {
+  /**
+   * Show Dictionary Sources
+   */
+  show_dictionary_sources?: boolean;
+  theme?: Theme;
+  /**
+   * Default Word Language
+   */
+  default_word_language?: string | null;
+  /**
+   * Show Review Context Before Answer
+   */
+  show_review_context_before_answer?: boolean;
 };
 
 /**
@@ -530,6 +574,7 @@ export type UserResponse = {
    * Created At
    */
   created_at: string;
+  preferences: PreferencesResponse;
 };
 
 /**
@@ -744,6 +789,53 @@ export type AuthMeResponses = {
 };
 
 export type AuthMeResponse = AuthMeResponses[keyof AuthMeResponses];
+
+export type AuthUpdatePreferencesData = {
+  body: UpdatePreferences;
+  path?: never;
+  query?: never;
+  url: '/api/v1/auth/me/preferences';
+};
+
+export type AuthUpdatePreferencesErrors = {
+  /**
+   * Unauthorized
+   */
+  401: Problem;
+  /**
+   * Forbidden
+   */
+  403: Problem;
+  /**
+   * Not Found
+   */
+  404: Problem;
+  /**
+   * Unprocessable Content
+   */
+  422: Problem;
+  /**
+   * Internal Server Error
+   */
+  500: Problem;
+  /**
+   * Service Unavailable
+   */
+  503: Problem;
+};
+
+export type AuthUpdatePreferencesError =
+  AuthUpdatePreferencesErrors[keyof AuthUpdatePreferencesErrors];
+
+export type AuthUpdatePreferencesResponses = {
+  /**
+   * Successful Response
+   */
+  200: UserResponse;
+};
+
+export type AuthUpdatePreferencesResponse =
+  AuthUpdatePreferencesResponses[keyof AuthUpdatePreferencesResponses];
 
 export type WordsListWordsData = {
   body?: never;

@@ -3,7 +3,7 @@ import { http, HttpResponse } from 'msw';
 import { apiSchemas, type DictionaryEntry } from '@/shared/api';
 
 import { hausEntry, maisonEntry } from './dictionary';
-import { type LexikonDb, mockUser } from './lexikon-db';
+import type { LexikonDb } from './lexikon-db';
 
 const PROBLEM = { 'Content-Type': 'application/problem+json' };
 const NEXT_CURSOR = 'X-Next-Cursor';
@@ -107,7 +107,18 @@ export function createHandlers(db: LexikonDb, baseUrl = '') {
       return new HttpResponse(null, { status: 204 });
     }),
 
-    http.get(`${api}/auth/me`, () => (signedIn() ? HttpResponse.json(mockUser) : unauthorized())),
+    http.get(`${api}/auth/me`, () => {
+      const user = db.currentUser();
+      return user === undefined ? unauthorized() : HttpResponse.json(user);
+    }),
+
+    http.patch(`${api}/auth/me/preferences`, async ({ request }) => {
+      if (!signedIn()) {
+        return unauthorized();
+      }
+      const body = apiSchemas.zUpdatePreferences.safeParse(await readJson(request));
+      return body.success ? HttpResponse.json(db.updatePreferences(body.data)) : invalid();
+    }),
 
     http.post(`${api}/translations/suggest`, async ({ request }) => {
       if (!signedIn()) {

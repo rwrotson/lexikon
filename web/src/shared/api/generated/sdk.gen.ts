@@ -14,6 +14,9 @@ import type {
   AuthMeData,
   AuthMeErrors,
   AuthMeResponses,
+  AuthUpdatePreferencesData,
+  AuthUpdatePreferencesErrors,
+  AuthUpdatePreferencesResponses,
   DictionaryLookupData,
   DictionaryLookupErrors,
   DictionaryLookupResponses,
@@ -57,6 +60,8 @@ import {
   zAuthLoginResponse,
   zAuthLogoutResponse,
   zAuthMeResponse,
+  zAuthUpdatePreferencesBody,
+  zAuthUpdatePreferencesResponse,
   zDictionaryLookupBody,
   zDictionaryLookupResponse,
   zHealthLiveResponse,
@@ -228,6 +233,44 @@ export const authMe = <ThrowOnError extends boolean = false>(
     ],
     url: '/api/v1/auth/me',
     ...options,
+  });
+
+/**
+ * Update Preferences
+ *
+ * Save the supplied interface preferences for the authenticated user.
+ */
+export const authUpdatePreferences = <ThrowOnError extends boolean = false>(
+  options: Options<AuthUpdatePreferencesData, ThrowOnError>,
+): RequestResult<AuthUpdatePreferencesResponses, AuthUpdatePreferencesErrors, ThrowOnError> =>
+  (options.client ?? client).patch<
+    AuthUpdatePreferencesResponses,
+    AuthUpdatePreferencesErrors,
+    ThrowOnError
+  >({
+    requestValidator: async (data) =>
+      await z
+        .object({
+          body: zAuthUpdatePreferencesBody,
+          path: z.never().optional(),
+          query: z.never().optional(),
+        })
+        .parseAsync(data),
+    responseValidator: async (data) => await zAuthUpdatePreferencesResponse.parseAsync(data),
+    security: [
+      { scheme: 'bearer', type: 'http' },
+      {
+        in: 'cookie',
+        name: 'lexikon_session',
+        type: 'apiKey',
+      },
+    ],
+    url: '/api/v1/auth/me/preferences',
+    ...options,
+    headers: {
+      'Content-Type': 'application/json',
+      ...options.headers,
+    },
   });
 
 /**

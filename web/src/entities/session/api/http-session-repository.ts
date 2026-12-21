@@ -3,6 +3,7 @@ import {
   authLogin,
   authLogout,
   authMe,
+  authUpdatePreferences,
   isApiError,
   type UserResponse,
 } from '@/shared/api';
@@ -14,6 +15,12 @@ const toUser = (user: UserResponse): User => ({
   id: user.id,
   email: user.email,
   nativeLanguage: user.native_language,
+  preferences: {
+    showDictionarySources: user.preferences.show_dictionary_sources,
+    theme: user.preferences.theme,
+    defaultWordLanguage: user.preferences.default_word_language,
+    showReviewContextBeforeAnswer: user.preferences.show_review_context_before_answer,
+  },
 });
 
 /** Session repository backed by `/api/v1/auth`; the browser keeps the session cookie. */
@@ -37,6 +44,27 @@ export function createHttpSessionRepository(client: ApiClient): SessionRepositor
       } catch (error) {
         throw isApiError(error, 401) ? new InvalidCredentialsError() : error;
       }
+    },
+    updatePreferences: async (changes) => {
+      const { showDictionarySources, theme, defaultWordLanguage, showReviewContextBeforeAnswer } =
+        changes;
+      const { data } = await authUpdatePreferences({
+        client,
+        body: {
+          ...(showDictionarySources === undefined
+            ? {}
+            : { show_dictionary_sources: showDictionarySources }),
+          ...(theme === undefined ? {} : { theme }),
+          ...(defaultWordLanguage === undefined
+            ? {}
+            : { default_word_language: defaultWordLanguage }),
+          ...(showReviewContextBeforeAnswer === undefined
+            ? {}
+            : { show_review_context_before_answer: showReviewContextBeforeAnswer }),
+        },
+        throwOnError: true,
+      });
+      return toUser(data);
     },
     logOut: async () => {
       await authLogout({ client, throwOnError: true });

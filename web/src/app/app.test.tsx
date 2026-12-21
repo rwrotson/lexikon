@@ -139,6 +139,67 @@ describe('App', () => {
     });
   });
 
+  it('saves changed settings and clears the fixed language independently', async () => {
+    const repository = createFakeSessionRepository();
+    const update = vi.spyOn(repository, 'updatePreferences');
+    renderApp('/settings', { sessionRepository: repository });
+    const form = within(await screen.findByRole('form', { name: 'Interface settings' }));
+    const language = form.getByRole('textbox', { name: 'Default word language' });
+    const save = form.getByRole('button', { name: 'Save settings' });
+
+    expect(save).toBeDisabled();
+    await userEvent.type(language, 'invalid');
+    await userEvent.click(save);
+    expect(await form.findByText('Use a language code such as de, fr, or pt-BR')).toBeVisible();
+    expect(update).not.toHaveBeenCalled();
+
+    await userEvent.clear(language);
+    await userEvent.type(language, 'pt-BR');
+    await userEvent.click(form.getByRole('checkbox', { name: 'Show dictionary sources' }));
+    await userEvent.click(form.getByRole('checkbox', { name: 'Show context before the answer' }));
+    await userEvent.selectOptions(form.getByRole('combobox', { name: 'Theme' }), 'dark');
+    await userEvent.click(save);
+
+    await waitFor(() => expect(form.getByRole('status')).toHaveTextContent('Settings saved.'));
+    expect(update).toHaveBeenLastCalledWith({
+      defaultWordLanguage: 'pt-BR',
+      showDictionarySources: false,
+      showReviewContextBeforeAnswer: false,
+      theme: 'dark',
+    });
+    expect(document.documentElement).toHaveAttribute('data-theme', 'dark');
+
+    await userEvent.clear(language);
+    await userEvent.click(save);
+    await waitFor(() => expect(form.getByRole('status')).toHaveTextContent('Settings saved.'));
+    expect(update).toHaveBeenLastCalledWith({ defaultWordLanguage: null });
+    await expect(repository.current()).resolves.toMatchObject({
+      preferences: { theme: 'dark', defaultWordLanguage: null },
+    });
+  });
+
+  it('keeps unsaved settings after an error and applies them only after a retry', async () => {
+    const repository = createFakeSessionRepository();
+    const update = vi.spyOn(repository, 'updatePreferences');
+    update.mockRejectedValueOnce(new Error('Could not save settings'));
+    renderApp('/settings', { sessionRepository: repository });
+    const form = within(await screen.findByRole('form', { name: 'Interface settings' }));
+    const theme = form.getByRole('combobox', { name: 'Theme' });
+    const save = form.getByRole('button', { name: 'Save settings' });
+
+    await userEvent.selectOptions(theme, 'light');
+    await userEvent.click(save);
+    expect(await form.findByRole('alert')).toHaveTextContent(
+      'Something unexpected happened. Try again later.',
+    );
+    expect(theme).toHaveValue('light');
+    expect(document.documentElement).not.toHaveAttribute('data-theme', 'light');
+
+    await userEvent.click(save);
+    await waitFor(() => expect(form.getByRole('status')).toHaveTextContent('Settings saved.'));
+    expect(document.documentElement).toHaveAttribute('data-theme', 'light');
+  });
+
   it('reviews one language from the URL', async () => {
     renderApp('/review?language=fr');
 

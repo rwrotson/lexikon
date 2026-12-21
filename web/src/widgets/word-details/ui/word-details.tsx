@@ -176,7 +176,15 @@ function Notes({ word, id }: { readonly word: Word; readonly id: string }): Reac
   );
 }
 
-function DictionaryPanel({ word, id }: { readonly word: Word; readonly id: string }): ReactNode {
+function DictionaryPanel({
+  word,
+  id,
+  showSources,
+}: {
+  readonly word: Word;
+  readonly id: string;
+  readonly showSources: boolean;
+}): ReactNode {
   const refresh = useRefreshDictionary(word.id);
   return (
     <section className={styles.panel} aria-labelledby={`${id}-entry`}>
@@ -199,19 +207,24 @@ function DictionaryPanel({ word, id }: { readonly word: Word; readonly id: strin
         )}
       </div>
       {refresh.isError && <p role="alert">{getErrorMessage(refresh.error)}</p>}
-      {word.entry !== null && <DictionaryEntryView entry={word.entry} />}
+      {word.entry !== null && <DictionaryEntryView entry={word.entry} showSources={showSources} />}
     </section>
   );
 }
 
 export interface WordDetailsProps {
   readonly wordId: string;
+  readonly showSources?: boolean | undefined;
   /** Runs after the word is deleted, for example to leave its page. */
   readonly onDeleted: () => void;
 }
 
 /** A word with its details, dictionary entry, review history, and edit and delete actions. */
-export function WordDetails({ wordId, onDeleted }: WordDetailsProps): ReactNode {
+export function WordDetails({
+  wordId,
+  onDeleted,
+  showSources = true,
+}: WordDetailsProps): ReactNode {
   const word = useQuery(wordQueries.detail(useWordRepository(), wordId));
   const [editing, setEditing] = useState(false);
   const id = useId();
@@ -236,7 +249,7 @@ export function WordDetails({ wordId, onDeleted }: WordDetailsProps): ReactNode 
       <Hero word={word.data} titleId={`${id}-title`} />
       <div className={styles.columns}>
         <div className={styles.main}>
-          <DictionaryPanel word={word.data} id={id} />
+          <DictionaryPanel word={word.data} id={id} showSources={showSources} />
           <OwnExamples word={word.data} id={id} />
         </div>
         <div className={styles.side}>

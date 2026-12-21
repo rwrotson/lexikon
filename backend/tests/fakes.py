@@ -10,6 +10,7 @@ from app.infra.security.tokens import HmacTokenSigner
 from app.infra.storage.base import StorageHandle
 from app.services.accounts import (
     ApiToken,
+    PreferenceChanges,
     SessionOwner,
     TokenOwner,
     User,
@@ -74,6 +75,15 @@ class FakeUsers:
     async def list_all(self) -> list[User]:
         """Return users ordered by creation time."""
         return sorted(self._database.users.values(), key=lambda user: user.created_at)
+
+    async def update_preferences(self, user_id: UUID, changes: PreferenceChanges) -> User | None:
+        """Update supplied preferences for an existing user."""
+        user = self._database.users.get(user_id)
+        if user is None:
+            return None
+        updated = replace(user, preferences=replace(user.preferences, **changes))
+        self._database.users[user_id] = updated
+        return updated
 
     async def get_password_hash(self, user_id: UUID) -> str | None:
         """Return the user's password hash."""

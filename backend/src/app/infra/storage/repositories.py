@@ -20,6 +20,8 @@ from app.infra.storage.tables import (
 )
 from app.services.accounts import (
     ApiToken,
+    InterfacePreferences,
+    PreferenceChanges,
     SessionOwner,
     TokenOwner,
     User,
@@ -52,7 +54,16 @@ def violated_constraint(error: IntegrityError) -> str | None:
 def to_user(row: UserRow) -> User:
     """Map a user row to the service type."""
     return User(
-        id=row.id, email=row.email, native_language=row.native_language, created_at=row.created_at
+        id=row.id,
+        email=row.email,
+        native_language=row.native_language,
+        created_at=row.created_at,
+        preferences=InterfacePreferences(
+            show_dictionary_sources=row.show_dictionary_sources,
+            theme=row.theme,
+            default_word_language=row.default_word_language,
+            show_review_context_before_answer=row.show_review_context_before_answer,
+        ),
     )
 
 
@@ -184,6 +195,10 @@ class PostgresUserRepository:
             email=user.email,
             native_language=user.native_language,
             created_at=user.created_at,
+            show_dictionary_sources=user.preferences.show_dictionary_sources,
+            theme=user.preferences.theme,
+            default_word_language=user.preferences.default_word_language,
+            show_review_context_before_answer=user.preferences.show_review_context_before_answer,
         )
         async with observe_database_operation(BACKEND, "users.insert"):
             self._session.add(row)
@@ -205,6 +220,19 @@ class PostgresUserRepository:
         async with observe_database_operation(BACKEND, "users.list"):
             rows = await self._session.scalars(select(UserRow).order_by(UserRow.created_at))
         return [to_user(row) for row in rows]
+
+    async def update_preferences(self, user_id: UUID, changes: PreferenceChanges) -> User | None:
+        """Update only supplied columns and return the resulting user."""
+        statement = (
+            update(UserRow)
+            .where(UserRow.id == user_id)
+            .values(**changes)
+            .returning(UserRow)
+            .execution_options(populate_existing=True)
+        )
+        async with observe_database_operation(BACKEND, "users.update_preferences"):
+            row = await self._session.scalar(statement)
+        return to_user(row) if row is not None else None
 
     async def get_password_hash(self, user_id: UUID) -> str | None:
         """Read a user's password hash."""

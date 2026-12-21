@@ -4,7 +4,6 @@ import type { ReactNode } from 'react';
 
 import { sessionQueries, useSessionRepository } from '@/entities/session';
 import { LogOutButton } from '@/features/log-out';
-import { ThemeSelect } from '@/features/toggle-theme';
 import { APP_NAME } from '@/shared/config';
 
 import styles from './authenticated-layout.module.css';
@@ -40,7 +39,9 @@ export function AuthenticatedLayout(): ReactNode {
         </nav>
         <div className={styles.account}>
           {session.data !== undefined && <span className={styles.email}>{session.data.email}</span>}
-          <ThemeSelect />
+          <Link to="/settings" className={styles.link}>
+            Settings
+          </Link>
           <LogOutButton />
         </div>
       </header>

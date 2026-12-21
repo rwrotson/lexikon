@@ -106,6 +106,35 @@ class LexikonUnitOfWorkContract:
         async with unit_of_work_factory() as unit_of_work:
             assert await unit_of_work.users.get_by_email(user.email) is None
 
+    async def test_preference_updates_preserve_omitted_columns_and_other_users(
+        self, unit_of_work_factory: UnitOfWorkFactory
+    ) -> None:
+        user = await save_user(unit_of_work_factory)
+        other = await save_user(unit_of_work_factory)
+        async with unit_of_work_factory() as unit_of_work:
+            assert await unit_of_work.users.get_by_email(user.email) == user
+            updated = await unit_of_work.users.update_preferences(
+                user.id, {"theme": "dark", "default_word_language": "de"}
+            )
+            assert updated is not None
+            assert updated.preferences.theme == "dark"
+            assert updated.preferences.default_word_language == "de"
+            await unit_of_work.commit()
+
+        async with unit_of_work_factory() as unit_of_work:
+            updated = await unit_of_work.users.update_preferences(
+                user.id, {"show_dictionary_sources": False}
+            )
+            assert updated is not None
+            assert not updated.preferences.show_dictionary_sources
+            assert updated.preferences.theme == "dark"
+            assert updated.preferences.default_word_language == "de"
+            await unit_of_work.commit()
+
+        async with unit_of_work_factory() as unit_of_work:
+            assert await unit_of_work.users.get_by_email(user.email) == updated
+            assert await unit_of_work.users.get_by_email(other.email) == other
+
     async def test_duplicate_email_is_rejected(
         self, unit_of_work_factory: UnitOfWorkFactory
     ) -> None:

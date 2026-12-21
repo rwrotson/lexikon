@@ -1,0 +1,9 @@
+.root {
+  display: grid;
+  max-width: var(--content-narrow);
+  gap: var(--space-6);
+}
+
+.title {
+  font-size: var(--font-size-2xl);
+}

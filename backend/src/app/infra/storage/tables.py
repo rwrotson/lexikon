@@ -15,11 +15,13 @@ from sqlalchemy import (
     Text,
     false,
     text,
+    true,
 )
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.infra.storage.models import Base
+from app.services.accounts import Theme
 
 LANGUAGE_LENGTH = 16
 WORD_TEXT_UNIQUE_INDEX = "uq_words_user_language_text"
@@ -35,6 +37,10 @@ class UserRow(Base):
     native_language: Mapped[str] = mapped_column(String(LANGUAGE_LENGTH))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
     password_hash: Mapped[str | None] = mapped_column(String(255))
+    show_dictionary_sources: Mapped[bool] = mapped_column(Boolean, server_default=true())
+    theme: Mapped[Theme] = mapped_column(String(6), server_default="system")
+    default_word_language: Mapped[str | None] = mapped_column(String(LANGUAGE_LENGTH))
+    show_review_context_before_answer: Mapped[bool] = mapped_column(Boolean, server_default=true())
 
 
 class ApiTokenRow(Base):

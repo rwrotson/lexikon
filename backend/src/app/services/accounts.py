@@ -2,7 +2,7 @@ import hashlib
 import secrets
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
-from typing import Protocol
+from typing import Literal, Protocol, TypedDict
 from uuid import UUID, uuid4
 
 from app.services.errors import ConflictError, InvalidInputError, NotFoundError, ServiceError
@@ -16,6 +16,27 @@ SESSION_LIFETIME = timedelta(days=30)
 MIN_PASSWORD_LENGTH = 10
 MAX_PASSWORD_LENGTH = 1024
 
+type Theme = Literal["system", "light", "dark"]
+
+
+@dataclass(frozen=True, slots=True)
+class InterfacePreferences:
+    """Control how the web interface presents words and reviews."""
+
+    show_dictionary_sources: bool = True
+    theme: Theme = "system"
+    default_word_language: str | None = None
+    show_review_context_before_answer: bool = True
+
+
+class PreferenceChanges(TypedDict, total=False):
+    """Describe only the preferences selected for an update."""
+
+    show_dictionary_sources: bool
+    theme: Theme
+    default_word_language: str | None
+    show_review_context_before_answer: bool
+
 
 @dataclass(frozen=True, slots=True)
 class User:
@@ -25,6 +46,7 @@ class User:
     email: str
     native_language: str
     created_at: datetime
+    preferences: InterfacePreferences = InterfacePreferences()
 
 
 @dataclass(frozen=True, slots=True)
@@ -118,6 +140,10 @@ class UserRepository(Protocol):
 
     async def list_all(self) -> list[User]:
         """Return every user ordered by creation time."""
+        ...
+
+    async def update_preferences(self, user_id: UUID, changes: PreferenceChanges) -> User | None:
+        """Update selected preferences and return the user, if found."""
         ...
 
     async def get_password_hash(self, user_id: UUID) -> str | None:
@@ -244,6 +270,20 @@ async def list_users(unit_of_work: AccountsUnitOfWork) -> list[User]:
     """Return every user."""
     async with unit_of_work:
         return await unit_of_work.users.list_all()
+
+
+async def save_preferences(
+    user: User, changes: PreferenceChanges, unit_of_work: AccountsUnitOfWork
+) -> User:
+    """Commit a partial update to the authenticated user's interface preferences."""
+    if not changes:
+        return user
+    async with unit_of_work:
+        updated = await unit_of_work.users.update_preferences(user.id, changes)
+        if updated is None:
+            raise UserNotFoundError(user.email)
+        await unit_of_work.commit()
+    return updated
 
 
 async def issue_token(

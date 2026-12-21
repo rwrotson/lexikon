@@ -23,11 +23,35 @@ const isTyping = (target: EventTarget | null): boolean =>
   target instanceof HTMLElement &&
   (target.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT', 'BUTTON'].includes(target.tagName));
 
+function FlashcardContext({
+  word,
+  revealed,
+  showBeforeAnswer,
+}: {
+  readonly word: Word;
+  readonly revealed: boolean;
+  readonly showBeforeAnswer: boolean | undefined;
+}): ReactNode {
+  if (word.context === null || (!revealed && showBeforeAnswer === false)) {
+    return null;
+  }
+  return (
+    <div className={styles.context} lang={word.language}>
+      <ContextSentence context={word.context} text={word.text} />
+      {word.sourceApp !== null && <p className={styles.source}>Saved from {word.sourceApp}</p>}
+    </div>
+  );
+}
+
 function Flashcard({
   word,
   onGraded,
+  showSources,
+  showContextBeforeAnswer,
 }: {
   readonly word: Word;
+  readonly showSources: boolean | undefined;
+  readonly showContextBeforeAnswer: boolean | undefined;
   readonly onGraded: () => void;
 }): ReactNode {
   const [revealed, setRevealed] = useState(false);
@@ -69,14 +93,11 @@ function Flashcard({
             )}
           </div>
         )}
-        {word.context !== null && (
-          <div className={styles.context} lang={word.language}>
-            <ContextSentence context={word.context} text={word.text} />
-            {word.sourceApp !== null && (
-              <p className={styles.source}>Saved from {word.sourceApp}</p>
-            )}
-          </div>
-        )}
+        <FlashcardContext
+          word={word}
+          revealed={revealed}
+          showBeforeAnswer={showContextBeforeAnswer}
+        />
         {revealed ? (
           <div className={styles.answer}>
             <div className={styles.translationPanel}>
@@ -98,7 +119,7 @@ function Flashcard({
       </article>
       {revealed && word.entry !== null && (
         <aside className={styles.entry} aria-label="Dictionary entry">
-          <DictionaryEntryView entry={word.entry} />
+          <DictionaryEntryView entry={word.entry} showSources={showSources} />
         </aside>
       )}
     </div>
@@ -106,7 +127,15 @@ function Flashcard({
 }
 
 /** Flashcard review of the queue: the word first, then its translation and the grade buttons. */
-export function FlashcardSession({ language }: { readonly language?: string }): ReactNode {
+export function FlashcardSession({
+  language,
+  showSources,
+  showContextBeforeAnswer,
+}: {
+  readonly language?: string;
+  readonly showSources?: boolean | undefined;
+  readonly showContextBeforeAnswer?: boolean | undefined;
+}): ReactNode {
   const queue = useQuery({
     ...wordQueries.queue(useWordRepository(), language),
     // A refetch mid-session would reorder the cards; the session asks for more when it ends.
@@ -172,6 +201,8 @@ export function FlashcardSession({ language }: { readonly language?: string }): 
       <Flashcard
         key={word.id}
         word={word}
+        showSources={showSources}
+        showContextBeforeAnswer={showContextBeforeAnswer}
         onGraded={() => {
           setPosition({ fetchedAt: queue.dataUpdatedAt, index: index + 1 });
         }}

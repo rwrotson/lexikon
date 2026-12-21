@@ -113,6 +113,13 @@ const wordRoute = createRoute({
   component: lazyRouteComponent(() => import('@/pages/word'), 'WordPage'),
 });
 
+const settingsRoute = createRoute({
+  getParentRoute: () => authenticatedRoute,
+  path: 'settings',
+  head: title('Settings'),
+  component: lazyRouteComponent(() => import('@/pages/settings'), 'SettingsPage'),
+});
+
 const notFoundRoute = createRoute({
   getParentRoute: () => authenticatedRoute,
   path: '$',
@@ -128,6 +135,7 @@ const routeTree = rootRoute.addChildren([
     wordsRoute,
     newWordRoute,
     wordRoute,
+    settingsRoute,
     notFoundRoute,
   ]),
 ]);

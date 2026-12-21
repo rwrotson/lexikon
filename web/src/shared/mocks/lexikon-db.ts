@@ -2,6 +2,7 @@ import type {
   CreateWord,
   QueueResponse,
   ReviewResponse,
+  UpdatePreferences,
   UpdateWord,
   UserResponse,
   WordResponse,
@@ -19,6 +20,12 @@ export const mockUser: UserResponse = {
   email: MOCK_CREDENTIALS.email,
   native_language: 'ru',
   created_at: '2026-01-01T00:00:00Z',
+  preferences: {
+    show_dictionary_sources: true,
+    theme: 'system',
+    default_word_language: null,
+    show_review_context_before_answer: true,
+  },
 };
 
 /** Whole-second UTC timestamp, as the backend sends it. */
@@ -71,6 +78,8 @@ function optionalFields(input: CreateWord) {
 export interface LexikonDb {
   readonly signedIn: boolean;
   logIn(email: string, password: string): UserResponse | undefined;
+  currentUser(): UserResponse | undefined;
+  updatePreferences(changes: UpdatePreferences): UserResponse;
   logOut(): void;
   list(
     filter: { q?: string; language?: string; status?: WordStatus },
@@ -188,9 +197,17 @@ export const seedWords: readonly SeedWord[] = [
 export function createLexikonDb(
   seed: readonly SeedWord[] = seedWords,
   onSessionChange?: (signedIn: boolean) => void,
+  preferencesPersistence?: {
+    readonly initial: UserResponse['preferences'];
+    readonly onChange: (preferences: UserResponse['preferences']) => void;
+  },
 ): LexikonDb {
   let words: StoredWord[] = [];
   let signedIn = true;
+  let profile = {
+    ...mockUser,
+    preferences: preferencesPersistence?.initial ?? mockUser.preferences,
+  };
 
   const load = (next: readonly SeedWord[]): void => {
     const now = Date.now();
@@ -237,7 +254,27 @@ export function createLexikonDb(
       }
       signedIn = true;
       onSessionChange?.(true);
-      return mockUser;
+      return profile;
+    },
+    currentUser: () => (signedIn ? profile : undefined),
+    updatePreferences: (changes) => {
+      const current = profile.preferences;
+      profile = {
+        ...profile,
+        preferences: {
+          show_dictionary_sources:
+            changes.show_dictionary_sources ?? current.show_dictionary_sources,
+          theme: changes.theme ?? current.theme,
+          default_word_language:
+            changes.default_word_language === undefined
+              ? current.default_word_language
+              : changes.default_word_language,
+          show_review_context_before_answer:
+            changes.show_review_context_before_answer ?? current.show_review_context_before_answer,
+        },
+      };
+      preferencesPersistence?.onChange(profile.preferences);
+      return profile;
     },
     logOut: () => {
       signedIn = false;
@@ -349,6 +386,10 @@ export function createLexikonDb(
     history: (id) => find(id)?.reviews.map((review) => ({ ...review })),
     reset: ({ seed: next = seed, signedIn: nextSignedIn = true } = {}) => {
       load(next);
+      profile = {
+        ...mockUser,
+        preferences: preferencesPersistence?.initial ?? mockUser.preferences,
+      };
       signedIn = nextSignedIn;
     },
   };

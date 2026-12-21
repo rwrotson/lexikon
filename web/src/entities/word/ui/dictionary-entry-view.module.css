@@ -211,3 +211,26 @@
 .attribution a {
   color: inherit;
 }
+
+.sourceDetails {
+  color: var(--color-text-muted);
+  font-size: var(--font-size-sm);
+  overflow-wrap: anywhere;
+}
+
+.sourceSummary {
+  cursor: pointer;
+}
+
+.sourceDetails > ul {
+  margin-block-start: var(--space-2);
+}
+
+.exampleAttribution {
+  display: grid;
+  gap: var(--space-1);
+  margin: 0;
+  padding: 0;
+  font-size: var(--font-size-xs);
+  list-style: none;
+}

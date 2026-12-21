@@ -37,6 +37,11 @@ curl -c cookies.txt -H 'Content-Type: application/json' \
 curl -b cookies.txt http://127.0.0.1:8000/api/v1/auth/me
 ```
 
+The login and profile responses include the user's interface preferences. Use
+`PATCH /api/v1/auth/me/preferences` to update selected preferences. Omitted
+fields keep their current values. Set `default_word_language` to `null` to use
+the last language chosen in the browser.
+
 ### Everything in Docker
 
 ```bash

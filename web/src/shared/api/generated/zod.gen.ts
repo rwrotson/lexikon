@@ -220,6 +220,24 @@ export const zSuggestTranslation = z.object({
   context: z.string().max(2000).nullish(),
 });
 
+export const zTheme = z.enum(['system', 'light', 'dark']);
+
+/**
+ * PreferencesResponse
+ *
+ * Represent the saved interface preferences.
+ */
+export const zPreferencesResponse = z.object({
+  show_dictionary_sources: z.boolean(),
+  theme: zTheme,
+  default_word_language: z
+    .string()
+    .max(16)
+    .regex(/^[a-z]{2,3}(-[A-Za-z0-9]{2,8})?$/)
+    .nullable(),
+  show_review_context_before_answer: z.boolean(),
+});
+
 /**
  * TranslationSuggestion
  *
@@ -227,6 +245,22 @@ export const zSuggestTranslation = z.object({
  */
 export const zTranslationSuggestion = z.object({
   translation: z.string(),
+});
+
+/**
+ * UpdatePreferences
+ *
+ * Validate a partial update to the user's interface preferences.
+ */
+export const zUpdatePreferences = z.object({
+  show_dictionary_sources: z.boolean().optional(),
+  theme: zTheme.optional(),
+  default_word_language: z
+    .string()
+    .max(16)
+    .regex(/^[a-z]{2,3}(-[A-Za-z0-9]{2,8})?$/)
+    .nullish(),
+  show_review_context_before_answer: z.boolean().optional(),
 });
 
 /**
@@ -256,6 +290,7 @@ export const zUserResponse = z.object({
   email: z.string(),
   native_language: z.string(),
   created_at: z.string(),
+  preferences: zPreferencesResponse,
 });
 
 export const zWordStatus = z.enum(['new', 'learning', 'mature']);
@@ -318,6 +353,13 @@ export const zAuthLogoutResponse = z.void();
  * Successful Response
  */
 export const zAuthMeResponse = zUserResponse;
+
+export const zAuthUpdatePreferencesBody = zUpdatePreferences;
+
+/**
+ * Successful Response
+ */
+export const zAuthUpdatePreferencesResponse = zUserResponse;
 
 export const zWordsListWordsQuery = z.object({
   limit: z.int().gte(1).lte(200).optional().default(20),

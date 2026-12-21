@@ -187,6 +187,54 @@ describe('rich DictionaryEntryView', () => {
     await userEvent.click(screen.getByRole('button', { name: 'In the word’s language' }));
     expect(screen.getByText('Gebäude zum Wohnen')).toBeVisible();
   });
+
+  it('moves credits into a collapsed block and updates them when meanings switch', async () => {
+    render(
+      <DictionaryEntryView
+        entry={{
+          ...rich,
+          sourceUrl: 'https://en.wiktionary.org/wiki/Haus',
+          examples: [
+            { text: 'Ich gehe nach Hause.', translation: null, source: 'Tatoeba, auxitt' },
+          ],
+          monolingualLexemes: [{ partOfSpeech: 'noun', senses: [sense('Gebäude zum Wohnen')] }],
+        }}
+        showSources={false}
+      />,
+    );
+
+    expect(screen.getAllByRole('link', { name: 'Wiktionary' })[0]).toBeVisible();
+    expect(screen.getByText('Tatoeba, auxitt', { exact: false })).not.toBeVisible();
+    expect(screen.getByRole('list', { name: 'Sources' })).not.toBeVisible();
+
+    await userEvent.click(screen.getByText('Sources', { selector: 'summary' }));
+    expect(screen.getByRole('list', { name: 'Sources' })).toHaveTextContent(
+      'Wiktionary (CC BY-SA 4.0)wordfreq',
+    );
+    const credits = screen.getByRole('list', { name: 'Example credits' });
+    expect(credits).toHaveTextContent('Ich gehe nach Hause. · Tatoeba, auxitt');
+    expect(credits).not.toHaveTextContent('Zu Hause.');
+
+    await userEvent.click(screen.getByRole('button', { name: 'In English' }));
+    expect(credits).toHaveTextContent('Zu Hause. · Tatoeba');
+    expect(screen.getByText('Дома.')).toBeVisible();
+    expect(screen.getAllByText('Tatoeba', { exact: false })).toHaveLength(2);
+  });
+
+  it('only adds a compact block when there are credits to show', () => {
+    const entry = makeEntry({ headword: 'Haus' });
+    const { rerender } = render(<DictionaryEntryView entry={entry} showSources={false} />);
+    expect(screen.queryByText('Sources', { selector: 'summary' })).not.toBeInTheDocument();
+
+    const attributed = {
+      ...entry,
+      examples: [{ text: 'Zu Hause.', translation: null, source: 'Tatoeba, auxitt' }],
+    };
+    rerender(<DictionaryEntryView entry={attributed} showSources={false} />);
+    expect(screen.getByText('Sources', { selector: 'summary' })).toBeVisible();
+    rerender(<DictionaryEntryView entry={attributed} />);
+    expect(screen.getByText('Tatoeba, auxitt')).toBeVisible();
+  });
 });
 
 describe('EntryPronunciation', () => {

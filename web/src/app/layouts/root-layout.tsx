@@ -1,6 +1,7 @@
 import { HeadContent, Outlet, useRouter } from '@tanstack/react-router';
 import { lazy, type ReactNode, Suspense } from 'react';
 
+import { useCurrentUser } from '@/entities/session';
 import { useApplyTheme } from '@/features/toggle-theme';
 
 import styles from './root-layout.module.css';
@@ -12,7 +13,7 @@ const SHORT_SHA_LENGTH = 7;
 
 /** Document frame shared by all routes: head tags, theme, build footer, and devtools. */
 export function RootLayout(): ReactNode {
-  useApplyTheme();
+  useApplyTheme(useCurrentUser()?.preferences.theme);
   const { version, gitSha } = useRouter().options.context.buildInfo;
   return (
     <>

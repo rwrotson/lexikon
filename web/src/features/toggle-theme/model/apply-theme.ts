@@ -17,8 +17,9 @@ export function applyStoredTheme(): void {
 }
 
 /** Keeps the document theme in sync with the selected theme. */
-export function useApplyTheme(): void {
-  const theme = useThemeStore((state) => state.theme);
+export function useApplyTheme(accountTheme?: Theme): void {
+  const localTheme = useThemeStore((state) => state.theme);
+  const theme = accountTheme ?? localTheme;
   useEffect(() => {
     applyTheme(theme);
   }, [theme]);

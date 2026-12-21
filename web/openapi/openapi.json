@@ -173,6 +173,71 @@
         "security": [{ "HTTPBearer": [] }, { "APIKeyCookie": [] }]
       }
     },
+    "/api/v1/auth/me/preferences": {
+      "patch": {
+        "tags": ["auth"],
+        "summary": "Update Preferences",
+        "description": "Save the supplied interface preferences for the authenticated user.",
+        "operationId": "auth-update_preferences",
+        "requestBody": {
+          "content": {
+            "application/json": { "schema": { "$ref": "#/components/schemas/UpdatePreferences" } }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/UserResponse" } }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Content",
+            "content": {
+              "application/problem+json": { "schema": { "$ref": "#/components/schemas/Problem" } },
+              "application/json": { "schema": { "$ref": "#/components/schemas/Problem" } }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error",
+            "content": {
+              "application/problem+json": { "schema": { "$ref": "#/components/schemas/Problem" } },
+              "application/json": { "schema": { "$ref": "#/components/schemas/Problem" } }
+            }
+          },
+          "503": {
+            "description": "Service Unavailable",
+            "content": {
+              "application/problem+json": { "schema": { "$ref": "#/components/schemas/Problem" } },
+              "application/json": { "schema": { "$ref": "#/components/schemas/Problem" } }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": { "schema": { "$ref": "#/components/schemas/Problem" } },
+              "application/json": { "schema": { "$ref": "#/components/schemas/Problem" } }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": { "schema": { "$ref": "#/components/schemas/Problem" } },
+              "application/json": { "schema": { "$ref": "#/components/schemas/Problem" } }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": { "schema": { "$ref": "#/components/schemas/Problem" } },
+              "application/json": { "schema": { "$ref": "#/components/schemas/Problem" } }
+            }
+          }
+        },
+        "security": [{ "HTTPBearer": [] }, { "APIKeyCookie": [] }]
+      }
+    },
     "/api/v1/words": {
       "post": {
         "tags": ["words"],
@@ -1271,6 +1336,38 @@
         "title": "LookUpWord",
         "description": "Validate a word to look up in a language's dictionary."
       },
+      "PreferencesResponse": {
+        "properties": {
+          "show_dictionary_sources": { "type": "boolean", "title": "Show Dictionary Sources" },
+          "theme": { "$ref": "#/components/schemas/Theme" },
+          "default_word_language": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 16,
+                "pattern": "^[a-z]{2,3}(-[A-Za-z0-9]{2,8})?$",
+                "description": "BCP 47 language tag such as `en` or `pt-BR`",
+                "examples": ["en"]
+              },
+              { "type": "null" }
+            ],
+            "title": "Default Word Language"
+          },
+          "show_review_context_before_answer": {
+            "type": "boolean",
+            "title": "Show Review Context Before Answer"
+          }
+        },
+        "type": "object",
+        "required": [
+          "show_dictionary_sources",
+          "theme",
+          "default_word_language",
+          "show_review_context_before_answer"
+        ],
+        "title": "PreferencesResponse",
+        "description": "Represent the saved interface preferences."
+      },
       "Problem": {
         "properties": {
           "type": { "type": "string", "title": "Type", "default": "about:blank" },
@@ -1440,12 +1537,40 @@
         "title": "SuggestTranslation",
         "description": "Validate a word to translate and its optional sentence."
       },
+      "Theme": { "type": "string", "enum": ["system", "light", "dark"] },
       "TranslationSuggestion": {
         "properties": { "translation": { "type": "string", "title": "Translation" } },
         "type": "object",
         "required": ["translation"],
         "title": "TranslationSuggestion",
         "description": "Return a translation the user can edit before saving."
+      },
+      "UpdatePreferences": {
+        "properties": {
+          "show_dictionary_sources": { "type": "boolean", "title": "Show Dictionary Sources" },
+          "theme": { "$ref": "#/components/schemas/Theme" },
+          "default_word_language": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 16,
+                "pattern": "^[a-z]{2,3}(-[A-Za-z0-9]{2,8})?$",
+                "description": "BCP 47 language tag such as `en` or `pt-BR`",
+                "examples": ["en"]
+              },
+              { "type": "null" }
+            ],
+            "title": "Default Word Language"
+          },
+          "show_review_context_before_answer": {
+            "type": "boolean",
+            "title": "Show Review Context Before Answer"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "UpdatePreferences",
+        "description": "Validate a partial update to the user's interface preferences."
       },
       "UpdateWord": {
         "properties": {
@@ -1508,10 +1633,11 @@
           "id": { "type": "string", "format": "uuid", "title": "Id" },
           "email": { "type": "string", "title": "Email" },
           "native_language": { "type": "string", "title": "Native Language" },
-          "created_at": { "type": "string", "title": "Created At" }
+          "created_at": { "type": "string", "title": "Created At" },
+          "preferences": { "$ref": "#/components/schemas/PreferencesResponse" }
         },
         "type": "object",
-        "required": ["id", "email", "native_language", "created_at"],
+        "required": ["id", "email", "native_language", "created_at", "preferences"],
         "title": "UserResponse",
         "description": "Represent the signed-in user."
       },

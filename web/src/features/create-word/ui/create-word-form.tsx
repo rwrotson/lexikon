@@ -68,9 +68,13 @@ function pendingLemma(lemma: string | null | undefined, text: string): string | 
 /** Adds a word with translation and dictionary suggestions, then clears the form. */
 export function CreateWordForm({
   onCreated,
+  defaultLanguage,
+  showSources,
 }: {
   /** Runs after a save, for example to link to the new word. */
   readonly onCreated?: (word: Word) => void;
+  readonly defaultLanguage?: string | null | undefined;
+  readonly showSources?: boolean | undefined;
 }): ReactNode {
   const createWord = useCreateWord();
   const { language, setLanguage } = useLastLanguageStore();
@@ -80,7 +84,7 @@ export function CreateWordForm({
   const form = useForm({
     defaultValues: {
       text: '',
-      language,
+      language: defaultLanguage ?? language,
       translation: '',
       context: '',
       sourceUrl: '',
@@ -110,7 +114,7 @@ export function CreateWordForm({
       setManualTranslation(false);
       formApi.reset({
         text: '',
-        language: word.language,
+        language: defaultLanguage ?? word.language,
         translation: '',
         context: '',
         sourceUrl: '',
@@ -327,7 +331,7 @@ export function CreateWordForm({
           aria-label="Dictionary entry"
         >
           <EntryPronunciation entry={entry} lang={values.language.trim()} />
-          <DictionaryEntryView entry={entry} />
+          <DictionaryEntryView entry={entry} showSources={showSources} />
         </aside>
       )}
     </div>

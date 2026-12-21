@@ -60,6 +60,9 @@ def user_row() -> UserRow:
         email=user.email,
         native_language=user.native_language,
         created_at=user.created_at,
+        show_dictionary_sources=user.preferences.show_dictionary_sources,
+        theme=user.preferences.theme,
+        show_review_context_before_answer=user.preferences.show_review_context_before_answer,
     )
 
 
@@ -112,6 +115,19 @@ async def test_user_password_hash_is_read_and_written(session: MagicMock) -> Non
     assert await users.get_password_hash(make_user().id) == "hash"
     await users.set_password_hash(make_user().id, "new hash")
     session.execute.assert_awaited_once()
+
+
+async def test_preference_update_returns_the_updated_user_or_none(session: MagicMock) -> None:
+    row = user_row()
+    row.theme = "dark"
+    session.scalar.side_effect = [row, None]
+    users = PostgresUserRepository(session)
+
+    updated = await users.update_preferences(row.id, {"theme": "dark"})
+
+    assert updated is not None
+    assert updated.preferences.theme == "dark"
+    assert await users.update_preferences(row.id, {"theme": "light"}) is None
 
 
 async def test_session_repository_maps_owner_updates_and_deletes(session: MagicMock) -> None:

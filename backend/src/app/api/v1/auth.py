@@ -1,8 +1,9 @@
-from typing import Annotated
+from dataclasses import asdict
+from typing import Annotated, TypedDict
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, Request, Response
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field, StrictBool, with_config
 
 from app.api.dependencies.auth import (
     SESSION_COOKIE,
@@ -13,9 +14,17 @@ from app.api.dependencies.auth import (
 from app.api.dependencies.config import get_config
 from app.api.dependencies.lexikon import Passwords, UnitOfWork
 from app.api.errors import problem_responses
-from app.api.v1.schemas import Timestamp
+from app.api.v1.schemas import LanguageCode, Timestamp
 from app.config import Settings
-from app.services.accounts import MAX_PASSWORD_LENGTH, SESSION_LIFETIME, User, log_in, log_out
+from app.services.accounts import (
+    MAX_PASSWORD_LENGTH,
+    SESSION_LIFETIME,
+    Theme,
+    User,
+    log_in,
+    log_out,
+    save_preferences,
+)
 
 router = APIRouter(prefix="/auth", tags=["auth"])
 
@@ -31,6 +40,25 @@ class Credentials(BaseModel):
     password: str = Field(min_length=1, max_length=MAX_PASSWORD_LENGTH)
 
 
+class PreferencesResponse(BaseModel):
+    """Represent the saved interface preferences."""
+
+    show_dictionary_sources: bool
+    theme: Theme
+    default_word_language: LanguageCode | None
+    show_review_context_before_answer: bool
+
+
+@with_config(ConfigDict(extra="forbid"))
+class UpdatePreferences(TypedDict, total=False):
+    """Validate a partial update to the user's interface preferences."""
+
+    show_dictionary_sources: StrictBool
+    theme: Theme
+    default_word_language: LanguageCode | None
+    show_review_context_before_answer: StrictBool
+
+
 class UserResponse(BaseModel):
     """Represent the signed-in user."""
 
@@ -38,6 +66,7 @@ class UserResponse(BaseModel):
     email: str
     native_language: str
     created_at: Timestamp
+    preferences: PreferencesResponse
 
 
 def to_response(user: User) -> UserResponse:
@@ -47,6 +76,7 @@ def to_response(user: User) -> UserResponse:
         email=user.email,
         native_language=user.native_language,
         created_at=user.created_at,
+        preferences=PreferencesResponse.model_validate(asdict(user.preferences)),
     )
 
 
@@ -97,3 +127,11 @@ async def logout(
 async def me(user: CurrentUser) -> UserResponse:
     """Return the user authenticated by the bearer token or the session cookie."""
     return to_response(user)
+
+
+@router.patch("/me/preferences", responses=problem_responses(401, 403, 404))
+async def update_preferences(
+    payload: UpdatePreferences, user: CurrentUser, unit_of_work: UnitOfWork
+) -> UserResponse:
+    """Save the supplied interface preferences for the authenticated user."""
+    return to_response(await save_preferences(user, payload, unit_of_work))
