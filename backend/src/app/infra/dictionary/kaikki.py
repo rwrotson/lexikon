@@ -248,12 +248,12 @@ class KaikkiDictionary:
 
     @classmethod
     def from_settings(
-        cls, settings: KaikkiSettings, *, proxy_url: str | None = None
+        cls, settings: KaikkiSettings, *, user_agent: str, proxy_url: str | None = None
     ) -> KaikkiDictionary:
         """Create a source with its own connection pool."""
         client = create_client(
             settings.base_url,
-            {"User-Agent": settings.user_agent},
+            {"User-Agent": user_agent},
             settings.timeout,
             follow_redirects=True,
             proxy_url=proxy_url,

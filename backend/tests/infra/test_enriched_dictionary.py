@@ -350,7 +350,8 @@ async def test_factory_combines_configured_sources() -> None:
     assert isinstance(provider, EnrichedDictionaryProvider)
     await provider.close()
     assert isinstance(
-        create_dictionary(None, frequency=FrequencySettings()), EnrichedDictionaryProvider
+        create_dictionary(None, frequency=FrequencySettings(wordlist="best")),
+        EnrichedDictionaryProvider,
     )
     only_base = create_dictionary(WiktionarySettings(user_agent="Lexikon/0.1"))
     assert isinstance(only_base, WiktionaryDictionaryProvider)
@@ -363,7 +364,7 @@ async def test_factory_reports_missing_extras(monkeypatch: pytest.MonkeyPatch) -
     monkeypatch.delitem(__import__("sys").modules, "app.infra.dictionary.frequency", raising=False)
 
     with pytest.raises(RuntimeError, match="lexicon"):
-        create_dictionary(None, frequency=FrequencySettings())
+        create_dictionary(None, frequency=FrequencySettings(wordlist="best"))
 
 
 def test_entry_roundtrip_keeps_every_field() -> None:

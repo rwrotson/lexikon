@@ -91,7 +91,12 @@ class WiktionarySettings(BaseModel):
 class KaikkiSettings(BaseModel):
     """kaikki.org extracts of English Wiktionary: pronunciation, etymology, forms, relations."""
 
-    user_agent: str = Field(min_length=1, description="User-Agent with contact details")
+    enabled: bool = Field(default=True, description="Use kaikki.org when Wiktionary is configured")
+    user_agent: str | None = Field(
+        default=None,
+        min_length=1,
+        description="User-Agent with contact details; the Wiktionary one when unset",
+    )
     base_url: str = Field(default="https://kaikki.org", description="Server with the word files")
     timeout: float = Field(default=10.0, gt=0, description="Seconds per request")
     cache_ttl: float = Field(default=3600.0, ge=0, description="Seconds to keep parsed words")
@@ -100,7 +105,12 @@ class KaikkiSettings(BaseModel):
 class TatoebaSettings(BaseModel):
     """Tatoeba sentence search: example sentences with translations."""
 
-    user_agent: str = Field(min_length=1, description="User-Agent with contact details")
+    enabled: bool = Field(default=True, description="Use Tatoeba when Wiktionary is configured")
+    user_agent: str | None = Field(
+        default=None,
+        min_length=1,
+        description="User-Agent with contact details; the Wiktionary one when unset",
+    )
     base_url: str = Field(default="https://api.tatoeba.org", description="Tatoeba API server")
     timeout: float = Field(default=10.0, gt=0, description="Seconds per request")
     cache_ttl: float = Field(default=3600.0, ge=0, description="Seconds to keep found sentences")
@@ -109,6 +119,9 @@ class TatoebaSettings(BaseModel):
 class FrequencySettings(BaseModel):
     """Offline word frequencies from the wordfreq package (extra `lexicon`)."""
 
+    enabled: bool = Field(
+        default=True, description="Add word frequencies when Wiktionary is configured"
+    )
     wordlist: Literal["small", "large", "best"] = Field(
         default="best", description="wordfreq list: `small` is lighter, `large` covers more words"
     )
@@ -191,9 +204,9 @@ class Settings(BaseSettings):
     redis: RedisSettings | None = None
     deepl: DeepLSettings | None = None
     wiktionary: WiktionarySettings | None = None
-    kaikki: KaikkiSettings | None = None
-    tatoeba: TatoebaSettings | None = None
-    frequency: FrequencySettings | None = None
+    kaikki: KaikkiSettings = Field(default_factory=KaikkiSettings)
+    tatoeba: TatoebaSettings = Field(default_factory=TatoebaSettings)
+    frequency: FrequencySettings = Field(default_factory=FrequencySettings)
 
     @property
     def resolved_log_format(self) -> Literal["json", "console"]:

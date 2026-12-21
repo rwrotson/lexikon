@@ -66,7 +66,7 @@ def test_external_clients_use_explicit_proxy(
     with TestClient(create_app(settings), base_url="http://localhost") as client:
         assert client.get("/live").status_code == 200
 
-    assert [call.kwargs["proxy"] for call in transport.call_args_list] == [proxy] * 3
+    assert [call.kwargs["proxy"] for call in transport.call_args_list] == [proxy] * 5
 
 
 def test_ready_without_backends(client: TestClient) -> None:

@@ -43,12 +43,12 @@ class TatoebaExamples:
 
     @classmethod
     def from_settings(
-        cls, settings: TatoebaSettings, *, proxy_url: str | None = None
+        cls, settings: TatoebaSettings, *, user_agent: str, proxy_url: str | None = None
     ) -> TatoebaExamples:
         """Create a source with its own connection pool."""
         client = create_client(
             settings.base_url,
-            {"User-Agent": settings.user_agent},
+            {"User-Agent": user_agent},
             settings.timeout,
             proxy_url=proxy_url,
         )

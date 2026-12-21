@@ -4,9 +4,10 @@ from typing import Any
 import httpx2
 import pytest
 
-from app.config import WiktionarySettings
+from app.config import FrequencySettings, KaikkiSettings, TatoebaSettings, WiktionarySettings
 from app.infra.dictionary import wiktionary
 from app.infra.dictionary.factory import create_dictionary
+from app.infra.dictionary.kaikki import KaikkiDictionary
 from app.infra.dictionary.stub import StubDictionaryProvider
 from app.infra.dictionary.wiktionary import (
     WiktionaryDictionaryProvider,
@@ -353,3 +354,73 @@ async def test_word_with_own_meanings_merges_parts_of_speech_and_keeps_form_line
         source_url=f"{BASE_URL}/wiki/means#English",
     )
     assert requested == ["means"]
+
+
+async def test_enrichment_is_on_by_default_with_wiktionary() -> None:
+    from app.infra.dictionary.combined import EnrichedDictionaryProvider  # noqa: PLC0415
+
+    dictionary = create_dictionary(
+        WiktionarySettings(user_agent="Lexikon/1"),
+        kaikki=KaikkiSettings(),
+        tatoeba=TatoebaSettings(),
+        frequency=FrequencySettings(),
+    )
+
+    assert isinstance(dictionary, EnrichedDictionaryProvider)
+    assert isinstance(dictionary._kaikki, KaikkiDictionary)
+    assert dictionary._kaikki._client.headers["User-Agent"] == "Lexikon/1"
+    assert dictionary._examples is not None
+    assert dictionary._frequency is not None
+    await dictionary.close()
+
+
+async def test_enrichment_sources_can_be_disabled() -> None:
+    dictionary = create_dictionary(
+        WiktionarySettings(user_agent="Lexikon/1"),
+        kaikki=KaikkiSettings(enabled=False),
+        tatoeba=TatoebaSettings(enabled=False),
+        frequency=FrequencySettings(enabled=False),
+    )
+
+    assert isinstance(dictionary, WiktionaryDictionaryProvider)
+    await dictionary.close()
+
+
+def test_defaults_without_wiktionary_use_the_stub() -> None:
+    dictionary = create_dictionary(
+        None, kaikki=KaikkiSettings(), tatoeba=TatoebaSettings(), frequency=FrequencySettings()
+    )
+
+    assert isinstance(dictionary, StubDictionaryProvider)
+
+
+async def test_missing_lexicon_extra_falls_back_to_wiktionary(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setitem(sys.modules, "app.infra.dictionary.kaikki", None)
+    monkeypatch.setitem(sys.modules, "wordfreq", None)
+
+    dictionary = create_dictionary(
+        WiktionarySettings(user_agent="Lexikon/1"),
+        kaikki=KaikkiSettings(),
+        tatoeba=TatoebaSettings(),
+        frequency=FrequencySettings(),
+    )
+
+    assert isinstance(dictionary, WiktionaryDictionaryProvider)
+    await dictionary.close()
+
+
+def test_missing_lexicon_extra_with_explicit_source_fails(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setitem(sys.modules, "wordfreq", None)
+    monkeypatch.delitem(sys.modules, "app.infra.dictionary.frequency", raising=False)
+
+    with pytest.raises(RuntimeError, match="'lexicon' extra"):
+        create_dictionary(None, frequency=FrequencySettings(wordlist="small"))
+
+
+def test_explicit_source_without_user_agent_fails() -> None:
+    with pytest.raises(RuntimeError, match="APP_KAIKKI__USER_AGENT"):
+        create_dictionary(None, kaikki=KaikkiSettings(base_url="https://kaikki.org"))
