@@ -13,6 +13,9 @@
   border-radius: var(--radius-md);
   background-color: var(--tone-paper);
   color: var(--tone-ink);
+
+  /* Text and background swap colors; fading only one of them would hide the label midway. */
+  transition: none;
 }
 
 .buttons > button[data-variant]:hover,
