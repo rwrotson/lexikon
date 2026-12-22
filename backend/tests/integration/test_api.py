@@ -1,3 +1,4 @@
+from concurrent.futures import ThreadPoolExecutor
 from typing import Any
 from uuid import uuid4
 
@@ -8,12 +9,14 @@ from pydantic import SecretStr
 from sqlalchemy.ext.asyncio import AsyncSession, create_async_engine
 
 from app import main
+from app.api.dependencies.lexikon import get_identity_verifier
 from app.config import PostgresOrmSettings, Settings
 from app.infra.security.passwords import Argon2PasswordHasher
 from app.infra.storage.repositories import PostgresUnitOfWork
 from app.main import create_app
 from app.services.accounts import create_user, issue_token, set_password
 from tests.fakes import TOKEN_SIGNER
+from tests.realm import FakeRealm
 
 pytestmark = pytest.mark.integration
 
@@ -217,3 +220,30 @@ def test_undo_sorting_and_bulk_routes(postgres_dsn: str, token: str) -> None:
         assert matched.json() == [{"text": "ÜBUNG", "id": ids[1]}]
         assert client.post("/api/v1/words/bulk/delete", json={"ids": ids}).status_code == 204
         assert client.get("/api/v1/words").json() == [words["Haus"]]
+
+
+@pytest.mark.parametrize("existing", [False, True], ids=["new", "existing"])
+def test_parallel_first_logins_share_one_user(
+    postgres_dsn: str, email: str, *, existing: bool
+) -> None:
+    realm = FakeRealm()
+    subject = str(uuid4())
+    address = email if existing else f"{uuid4()}@example.test"
+    headers = {
+        "Authorization": f"Bearer {realm.token(sub=subject, email=address.upper())}",
+    }
+    settings = Settings(
+        environment="test", postgres_orm=PostgresOrmSettings(dsn=SecretStr(postgres_dsn))
+    )
+    app = create_app(settings)
+    verifier = realm.verifier()
+    app.dependency_overrides[get_identity_verifier] = lambda: verifier
+    with (
+        TestClient(app, base_url="http://localhost", headers=headers) as client,
+        ThreadPoolExecutor(12) as pool,
+    ):
+        responses = list(pool.map(lambda _: client.get("/api/v1/auth/me"), range(24)))
+
+    assert {response.status_code for response in responses} == {200}
+    assert {response.json()["email"] for response in responses} == {address}
+    assert len({response.json()["id"] for response in responses}) == 1

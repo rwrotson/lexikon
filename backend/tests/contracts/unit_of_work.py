@@ -146,6 +146,70 @@ class LexikonUnitOfWorkContract:
             with pytest.raises(UserAlreadyExistsError):
                 await unit_of_work.users.add(make_user(user.email))
 
+    async def test_subject_links_one_user_once(
+        self, unit_of_work_factory: UnitOfWorkFactory
+    ) -> None:
+        user = await save_user(unit_of_work_factory)
+        other = await save_user(unit_of_work_factory)
+        subject = str(uuid4())
+        async with unit_of_work_factory() as unit_of_work:
+            assert await unit_of_work.users.get_by_subject(subject) is None
+            assert await unit_of_work.users.link_subject(user.id, subject)
+            assert not await unit_of_work.users.link_subject(user.id, str(uuid4()))
+            await unit_of_work.commit()
+
+        async with unit_of_work_factory() as unit_of_work:
+            assert await unit_of_work.users.get_by_subject(subject) == user
+            with pytest.raises(UserAlreadyExistsError):
+                await unit_of_work.users.link_subject(other.id, subject)
+        async with unit_of_work_factory() as unit_of_work:
+            with pytest.raises(UserAlreadyExistsError):
+                await unit_of_work.users.add(make_user(), subject)
+
+    async def test_user_added_with_a_subject_is_found_by_it(
+        self, unit_of_work_factory: UnitOfWorkFactory
+    ) -> None:
+        user, subject = make_user(), str(uuid4())
+        async with unit_of_work_factory() as unit_of_work:
+            await unit_of_work.users.add(user, subject)
+            await unit_of_work.commit()
+
+        async with unit_of_work_factory() as unit_of_work:
+            assert await unit_of_work.users.get_by_subject(subject) == user
+
+    async def test_a_unit_of_work_is_usable_after_a_rejected_write(
+        self, unit_of_work_factory: UnitOfWorkFactory
+    ) -> None:
+        user = await save_user(unit_of_work_factory)
+        unit_of_work = unit_of_work_factory()
+        with pytest.raises(UserAlreadyExistsError):
+            async with unit_of_work:
+                await unit_of_work.users.add(make_user(user.email))
+
+        async with unit_of_work:
+            assert await unit_of_work.users.get_by_email(user.email) == user
+
+    async def test_email_changes_unless_it_is_taken(
+        self, unit_of_work_factory: UnitOfWorkFactory
+    ) -> None:
+        user = await save_user(unit_of_work_factory)
+        other = await save_user(unit_of_work_factory)
+        email = f"{uuid4()}@example.test"
+        async with unit_of_work_factory() as unit_of_work:
+            assert await unit_of_work.users.update_email(uuid4(), email) is None
+            updated = await unit_of_work.users.update_email(user.id, email)
+            await unit_of_work.commit()
+
+        async with unit_of_work_factory() as unit_of_work:
+            assert (
+                await unit_of_work.users.get_by_email(email)
+                == updated
+                == replace(user, email=email)
+            )
+            assert await unit_of_work.users.get_by_email(user.email) is None
+            with pytest.raises(UserAlreadyExistsError):
+                await unit_of_work.users.update_email(user.id, other.email)
+
     async def test_token_hash_finds_owner_and_records_use(
         self, unit_of_work_factory: UnitOfWorkFactory
     ) -> None:

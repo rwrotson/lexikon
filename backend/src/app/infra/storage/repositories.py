@@ -1,4 +1,5 @@
-from collections.abc import Sequence
+from collections.abc import Iterator, Sequence
+from contextlib import contextmanager
 from dataclasses import asdict
 from datetime import datetime, timedelta
 from types import TracebackType
@@ -68,7 +69,7 @@ from app.services.words import (
 )
 
 BACKEND = "postgres_orm"
-USER_EMAIL_UNIQUE_CONSTRAINT = "users_email_key"
+USER_UNIQUE_CONSTRAINTS = frozenset({"users_email_key", "users_oidc_subject_key"})
 # Language-neutral ICU order: ignores case and accents until the letters are equal.
 TEXT_COLLATION = "und-x-icu"
 
@@ -77,6 +78,17 @@ def violated_constraint(error: IntegrityError) -> str | None:
     """Return the name of the constraint or unique index a PostgreSQL error reports."""
     diagnostics = getattr(error.orig, "diag", None)
     return getattr(diagnostics, "constraint_name", None)
+
+
+@contextmanager
+def reject_existing_user(name: str) -> Iterator[None]:
+    """Translate a violated unique email or subject into a service error."""
+    try:
+        yield
+    except IntegrityError as exc:
+        if violated_constraint(exc) in USER_UNIQUE_CONSTRAINTS:
+            raise UserAlreadyExistsError(name) from exc
+        raise
 
 
 def to_user(row: UserRow) -> User:
@@ -255,8 +267,8 @@ class PostgresUserRepository:
     def __init__(self, session: AsyncSession) -> None:
         self._session = session
 
-    async def add(self, user: User) -> None:
-        """Flush a new user, translating a taken email into a service error."""
+    async def add(self, user: User, subject: str | None = None) -> None:
+        """Flush a new user, translating a taken email or subject into a service error."""
         row = UserRow(
             id=user.id,
             email=user.email,
@@ -266,20 +278,49 @@ class PostgresUserRepository:
             theme=user.preferences.theme,
             default_word_language=user.preferences.default_word_language,
             show_review_context_before_answer=user.preferences.show_review_context_before_answer,
+            oidc_subject=subject,
         )
         async with observe_database_operation(BACKEND, "users.insert"):
             self._session.add(row)
-            try:
+            with reject_existing_user(user.email):
                 await self._session.flush()
-            except IntegrityError as exc:
-                if violated_constraint(exc) == USER_EMAIL_UNIQUE_CONSTRAINT:
-                    raise UserAlreadyExistsError(user.email) from exc
-                raise
 
     async def get_by_email(self, email: str) -> User | None:
         """Read a user by email."""
         async with observe_database_operation(BACKEND, "users.get_by_email"):
             row = await self._session.scalar(select(UserRow).where(UserRow.email == email))
+        return to_user(row) if row is not None else None
+
+    async def get_by_subject(self, subject: str) -> User | None:
+        """Read a user by the identity provider's subject."""
+        async with observe_database_operation(BACKEND, "users.get_by_subject"):
+            row = await self._session.scalar(select(UserRow).where(UserRow.oidc_subject == subject))
+        return to_user(row) if row is not None else None
+
+    async def link_subject(self, user_id: UUID, subject: str) -> bool:
+        """Set the subject of a user without one; of parallel calls only one succeeds."""
+        statement = (
+            update(UserRow)
+            .where(UserRow.id == user_id, UserRow.oidc_subject.is_(None))
+            .values(oidc_subject=subject)
+            .returning(UserRow.id)
+        )
+        async with observe_database_operation(BACKEND, "users.link_subject"):
+            with reject_existing_user(subject):
+                return await self._session.scalar(statement) is not None
+
+    async def update_email(self, user_id: UUID, email: str) -> User | None:
+        """Change the email and return the resulting user."""
+        statement = (
+            update(UserRow)
+            .where(UserRow.id == user_id)
+            .values(email=email)
+            .returning(UserRow)
+            .execution_options(populate_existing=True)
+        )
+        async with observe_database_operation(BACKEND, "users.update_email"):
+            with reject_existing_user(email):
+                row = await self._session.scalar(statement)
         return to_user(row) if row is not None else None
 
     async def list_all(self) -> list[User]:
@@ -712,9 +753,10 @@ class PostgresUnitOfWork:
         traceback: TracebackType | None,
     ) -> None:
         unreachable = isinstance(exc, CONNECTION_ERRORS)
-        if self._transaction is not None and self._transaction.is_active:
+        # Also true after a failed flush, when the transaction is no longer active but still open.
+        if self._session.in_transaction():
             try:
-                await self._transaction.rollback()
+                await self._session.rollback()
             except CONNECTION_ERRORS:
                 if not unreachable:
                     raise

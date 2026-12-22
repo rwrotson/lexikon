@@ -5,6 +5,8 @@ from pydantic import BaseModel, Field, SecretStr
 from pydantic.fields import FieldInfo
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
+URL_PATTERN = r"^https?://[^\s/?#]+(/[^\s/?#]+)*$"
+
 
 class PostgresRawSettings(BaseModel):
     """psycopg connection pool for hand-written SQL."""
@@ -63,6 +65,24 @@ class RedisSettings(BaseModel):
     max_connections: int | None = Field(default=None, ge=1, description="Pool limit; unbounded")
     socket_timeout: float = Field(default=5.0, gt=0, description="Seconds per command")
     socket_connect_timeout: float = Field(default=5.0, gt=0, description="Seconds to connect")
+
+
+class KeycloakSettings(BaseModel):
+    """Keycloak realm whose access tokens authenticate requests, next to Lexikon's API tokens."""
+
+    issuer: str = Field(
+        pattern=URL_PATTERN, description="Public realm URL, equal to the `iss` claim"
+    )
+    internal_url: str = Field(
+        pattern=URL_PATTERN, description="Realm URL on the container network, for the signing keys"
+    )
+    audience: str = Field(
+        default="lexikon-api", min_length=1, description="Required member of the `aud` claim"
+    )
+    client_id: str = Field(
+        default="lexikon", min_length=1, description="Client that must have obtained the token"
+    )
+    timeout: float = Field(default=3.0, gt=0, description="Seconds to fetch the signing keys")
 
 
 class DeepLSettings(BaseModel):
@@ -202,6 +222,7 @@ class Settings(BaseSettings):
     clickhouse: ClickHouseSettings | None = None
     mongodb: MongoDBSettings | None = None
     redis: RedisSettings | None = None
+    keycloak: KeycloakSettings | None = None
     deepl: DeepLSettings | None = None
     wiktionary: WiktionarySettings | None = None
     kaikki: KaikkiSettings = Field(default_factory=KaikkiSettings)

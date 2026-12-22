@@ -38,3 +38,26 @@ Set `APP_ALLOWED_HOSTS=["api.example.com"]` for this example. Scrape Prometheus 
 The container runs as a non-root user with a read-only root filesystem and a `/tmp` tmpfs. It writes logs to stdout, and Compose rotates them at 3 × 10 MB. Docker stops the app with a 30-second grace period, and Uvicorn finishes in-flight requests for up to 20 seconds.
 
 `/live` is the container healthcheck and returns `{"status", "version", "git_sha"}` from `APP_VERSION` and `APP_GIT_SHA`; use `/ready` for traffic admission. No automatic SSH deployment occurs. To roll back, set `IMAGE_REF` to an earlier tag and repeat the pull/up commands.
+
+An image refuses to start with `APP_POSTGRES_ORM__MIGRATION_DSN` against a database that a newer image has migrated (`Can't locate revision`). Before rolling back across a migration, run `alembic downgrade <revision>` with the newer image and the migration DSN; `0006_review_snapshots` undoes the Keycloak links, which the next login restores by email.
+
+## Login through Keycloak
+
+The login is off until `APP_KEYCLOAK__ISSUER` and `APP_KEYCLOAK__INTERNAL_URL` are set. [uye-gate](https://github.com/uye-ltd/uye-gate) signs users in, keeps their tokens and forwards `/api/` with `Authorization: Bearer <access token>`. The backend takes every decision itself:
+
+- A bearer token that starts with `lx_` is an API token and never involves Keycloak. Any other one must be an RS256 access token of the realm with `aud` `lexikon-api` and `azp` `lexikon`; otherwise the answer is `401`.
+- The realm's keys are fetched from `<internal URL>/protocol/openid-connect/certs`, cached for 10 minutes and fetched again for an unknown key ID. While Keycloak is down, known keys keep working; a token with an unknown key gets `503`.
+- The claim `roles` must contain `access`. `403` answers tell the reasons apart by `type`:
+
+| Status | `type` | Meaning |
+| --- | --- | --- |
+| 403 | `urn:lexikon:access-not-granted` | Signed in, but without the role `access` |
+| 403 | `urn:lexikon:email-not-verified` | First login without a verified email |
+| 403 | `urn:lexikon:email-taken` | The email belongs to a user who is linked to another Keycloak account |
+| 503 | `urn:lexikon:identity-unavailable` | The signing keys cannot be fetched; try again |
+
+Users are found by `sub`, stored in `users.oidc_subject`. The first login links the user with the same verified email, ignoring case, or creates one with the native language `ru`. Afterwards the email only follows Keycloak: a changed verified address is copied unless another user has it. A person whose Keycloak account was deleted and created again has a new `sub` and gets `email-taken`; after checking who it is, unlink the user with `UPDATE users SET oidc_subject = NULL WHERE email = '...'`.
+
+API tokens stay an administrator's task: `lexikon-admin create-token EMAIL` needs neither a password nor a web session, so it also works for users who only have Keycloak. No web session can create, list or revoke tokens. Removing the role or disabling the Keycloak account does not revoke API tokens; delete them from `api_tokens`.
+
+Passwords and the `lexikon_session` cookie keep working beside Keycloak and do not check the role. To close this path for one user, clear `users.password_hash` and delete the user's `web_sessions`.
