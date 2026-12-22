@@ -19,6 +19,14 @@ const toSearch = ({ q, language, status, tag, difficult, sort }: WordFilter) => 
   sort,
 });
 
+/** The fields that differ between two filters, including the cleared ones. */
+const changedFields = (from: WordFilter, to: WordFilter): WordFilter => {
+  const [before, after] = [toSearch(from), toSearch(to)];
+  return Object.fromEntries(
+    Object.entries(after).filter(([key, value]) => before[key as keyof typeof before] !== value),
+  );
+};
+
 /**
  * All saved words with the filters in the URL, next to the open word. Narrow screens show one of
  * the two and return to the same place in the list.
@@ -89,14 +97,16 @@ export function WordsPage(): ReactNode {
             </div>
           }
           filter={filter}
-          onFilterChange={(next) =>
+          onFilterChange={(next) => {
+            // `filter` lags behind the URL while a list loads; keep what was chosen meanwhile.
+            const changes = changedFields(filter, next);
             void navigate({
               to: '.',
-              search: toSearch(next),
+              search: (latest) => toSearch({ ...latest, ...changes }),
               replace: true,
               resetScroll: false,
-            })
-          }
+            });
+          }}
           activeId={wordId}
           onOpen={(id) =>
             void navigate({

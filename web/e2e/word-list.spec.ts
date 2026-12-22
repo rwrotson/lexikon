@@ -36,8 +36,6 @@ test('keeps the filters in the URL', async ({ page }) => {
   await expect(list(page).getByRole('article')).toHaveCount(5);
 
   await page.getByRole('button', { name: /^German/ }).click();
-  // The next control builds on the filters shown, which change once the list has loaded.
-  await expect(list(page).getByRole('article')).toHaveCount(3);
   await page.getByRole('combobox', { name: 'Sort' }).selectOption('text');
   await expect(page).toHaveURL(/language=de/);
   await expect(page).toHaveURL(/sort=text/);
