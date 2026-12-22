@@ -8,7 +8,7 @@ import styles from './finish-screen.module.css';
 import { overviewCounts } from './start-screen';
 import { count } from '../lib/count';
 import type { FirstAnswer } from '../model/session';
-import { MORE_NEW_WORDS } from '../model/start-session';
+import { MAX_NEW_WORDS } from '../model/start-session';
 
 function Score({ answers }: { readonly answers: readonly FirstAnswer[] }): ReactNode {
   const recalled = answers.filter(({ grade }) => grade !== 'again').length;
@@ -116,7 +116,7 @@ export function FinishScreen({
 }): ReactNode {
   const heading = useRef<HTMLHeadingElement>(null);
   const fresh = useFreshCounts(language);
-  const more = Math.min(fresh.counts?.new ?? 0, MORE_NEW_WORDS);
+  const more = Math.min(fresh.counts?.new ?? 0, MAX_NEW_WORDS);
 
   useEffect(() => {
     heading.current?.focus();

@@ -56,6 +56,18 @@ describe('prepareCards', () => {
     expect(cards.every(({ recorded }) => recorded)).toBe(true);
   });
 
+  it('takes at most ten new words, whatever the session size', async () => {
+    const fresh = Array.from({ length: 15 }, (_, index) =>
+      makeWord({ id: `new${String(index)}`, text: `new${String(index)}` }),
+    );
+    const repository = createFakeWordRepository([...fresh, learning('due', -1)]);
+
+    const cards = await prepareCards(repository, { kind: 'queue', size: 50 }, 'flashcard');
+
+    expect(cards).toHaveLength(11);
+    expect(cards.filter(({ word }) => word.status === 'new')).toHaveLength(10);
+  });
+
   it('loads new words although others are due', async () => {
     const repository = createFakeWordRepository([
       ...Array.from({ length: 12 }, (_, index) =>

@@ -16,7 +16,12 @@ import { ExercisePicker } from './exercise-picker';
 import { LanguagePicker } from './language-picker';
 import styles from './start-screen.module.css';
 import { count } from '../lib/count';
-import { isScheduled, SESSION_SIZES, type SessionSize } from '../model/start-session';
+import {
+  isScheduled,
+  MAX_NEW_WORDS,
+  SESSION_SIZES,
+  type SessionSize,
+} from '../model/start-session';
 
 /** What a session would contain. */
 interface Outline {
@@ -44,7 +49,7 @@ function queueOutline(
 ): Outline {
   const totals = overviewCounts(overview, language);
   const due = Math.min(size, totals.due);
-  const fresh = Math.min(size - due, totals.new);
+  const fresh = Math.min(size - due, MAX_NEW_WORDS, totals.new);
   if (due + fresh > 0) {
     const waiting = totals.due + totals.new;
     return {

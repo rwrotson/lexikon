@@ -18,8 +18,8 @@ export const SESSION_SIZES = [10, 20, 50] as const;
 /** Number of words in a regular session. */
 export type SessionSize = (typeof SESSION_SIZES)[number];
 
-/** Most new words offered at the end of a session. */
-export const MORE_NEW_WORDS = 10;
+/** Most new words in a session, so that their reviews do not pile up; more are offered at its end. */
+export const MAX_NEW_WORDS = 10;
 
 /** Where the words of a session come from. */
 export type SessionSource =
@@ -75,14 +75,14 @@ async function loadWords(
   switch (source.kind) {
     case 'queue': {
       const { language, size } = source;
-      // Due words come first, so new ones only fill the places left.
-      return (await repository.queue({ language, limit: size, newLimit: size })).words;
+      // Due words come first; new ones fill the places left.
+      return (await repository.queue({ language, limit: size, newLimit: MAX_NEW_WORDS })).words;
     }
     case 'new': {
       // The review queue would put due words first. New words are due since they were added.
       const { language } = source;
       const { words } = await repository.list({ language, status: 'new', sort: 'due' });
-      return words.slice(0, MORE_NEW_WORDS);
+      return words.slice(0, MAX_NEW_WORDS);
     }
     case 'selection': {
       const { words } = await repository.list(source.filter);

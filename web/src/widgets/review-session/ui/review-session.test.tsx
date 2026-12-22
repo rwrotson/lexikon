@@ -112,7 +112,7 @@ describe('start screen', () => {
     const many = Array.from({ length: 25 }, (_, index) => makeWord({ id: String(index) }));
     renderReview(createFakeWordRepository(many));
 
-    expect(await screen.findByText('0 due and 20 new, out of 25 waiting.')).toBeVisible();
+    expect(await screen.findByText('0 due and 10 new, out of 25 waiting.')).toBeVisible();
   });
 
   it('offers nothing to start without words', async () => {

@@ -73,7 +73,7 @@ entities/word/
 | Client state | Zustand                                 | Stores in `model` segments, for example `features/toggle-theme/model/theme-store.ts` |
 | Form state   | TanStack Form + Zod                     | Schemas in `model`, forms in `ui`                                                    |
 
-A review session keeps its words in a `useReducer` state (`widgets/review-session/model/session.ts`), so refetched queries cannot reorder its cards. The word list's self-check setting and the last exercise and session size are in persisted Zustand stores; a preset language, exercise, or selection of words is in the URL.
+A review session keeps its words in a `useReducer` state (`widgets/review-session/model/session.ts`), so refetched queries cannot reorder its cards. It takes due words first and at most ten new ones, whatever its size. The word list's self-check setting and the last exercise and session size are in persisted Zustand stores; a preset language, exercise, or selection of words is in the URL.
 
 Do not copy server data into Zustand. Invalidate query keys after a mutation (`wordKeys.all`).
 
