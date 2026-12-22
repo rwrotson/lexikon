@@ -1,6 +1,14 @@
 import { describe, expect, it } from 'vitest';
 
-import { formatDateTime, formatDue, languageName, languageTone, splitContext } from './format';
+import {
+  exerciseName,
+  formatDateTime,
+  formatDue,
+  formatInterval,
+  languageName,
+  languageTone,
+  splitContext,
+} from './format';
 
 const NOW = Date.parse('2026-03-10T12:00:00Z');
 
@@ -40,6 +48,24 @@ describe('splitContext', () => {
       { part: ' c', match: false, start: 5 },
     ]);
     expect(splitContext('a b', ' ')).toEqual([{ part: 'a b', match: false, start: 0 }]);
+  });
+});
+
+describe('names', () => {
+  it('names exercises and keeps unknown ones', () => {
+    expect(exerciseName('cloze')).toBe('Cloze');
+    expect(exerciseName('matching')).toBe('matching');
+  });
+
+  it('shortens long intervals', () => {
+    expect([1, 30, 31, 90, 365, 800].map(formatInterval)).toEqual([
+      '1 day',
+      '30 days',
+      '1 month',
+      '3 months',
+      '1 year',
+      '2.2 years',
+    ]);
   });
 });
 

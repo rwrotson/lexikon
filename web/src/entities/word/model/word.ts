@@ -200,6 +200,15 @@ export interface ReviewQueue {
   readonly new: number;
 }
 
+/** Which words a review queue holds; the server's defaults apply to omitted fields. */
+export interface QueueRequest {
+  readonly language?: string | undefined;
+  /** Session size, up to 100 words. */
+  readonly limit?: number | undefined;
+  /** Never-reviewed words at most. */
+  readonly newLimit?: number | undefined;
+}
+
 /** Self-assessed recall of a flashcard. */
 export const GRADES = ['again', 'hard', 'good', 'easy'] as const;
 
@@ -211,6 +220,12 @@ export const EXERCISES = ['flashcard', 'typing', 'cloze', 'listening'] as const;
 
 /** Exercise an answer came from. */
 export type Exercise = (typeof EXERCISES)[number];
+
+/** What a session can be set to: one exercise, or a suitable one for each word. */
+export const EXERCISE_CHOICES = [...EXERCISES, 'mixed'] as const;
+
+/** Exercise setting of a session. */
+export type ExerciseChoice = (typeof EXERCISE_CHOICES)[number];
 
 /** A recorded answer: the rescheduled word and the review id that undoes it. */
 export interface RecordedReview {

@@ -1,4 +1,4 @@
-import type { WordStatus } from '../model/word';
+import type { Exercise, ExerciseChoice, WordStatus } from '../model/word';
 
 const DAY_MS = 86_400_000;
 const relative = new Intl.RelativeTimeFormat('en', { numeric: 'auto' });
@@ -21,6 +21,33 @@ export const STATUS_LABELS: Record<WordStatus, string> = {
   learning: 'Learning',
   mature: 'Mature',
 };
+
+/** Names of the exercises. */
+export const EXERCISE_LABELS: Record<ExerciseChoice, string> = {
+  flashcard: 'Flashcard',
+  typing: 'Typing',
+  cloze: 'Cloze',
+  listening: 'Listening',
+  mixed: 'Mixed',
+};
+
+/** Name of a recorded exercise type; types this client does not know keep their identifier. */
+export function exerciseName(type: string): string {
+  return type in EXERCISE_LABELS ? EXERCISE_LABELS[type as Exercise] : type;
+}
+
+const plural = (count: number, unit: string): string =>
+  `${String(count)} ${unit}${count === 1 ? '' : 's'}`;
+
+/** Short length of a review interval, such as "6 days" or "3 months". */
+export function formatInterval(days: number): string {
+  if (days < 31) {
+    return plural(days, 'day');
+  }
+  return days < 365
+    ? plural(Math.round(days / 30.44), 'month')
+    : plural(Math.round(days / 36.5) / 10, 'year');
+}
 
 /** Splits `context` around case-insensitive occurrences of `text`, with each part's offset. */
 export function splitContext(

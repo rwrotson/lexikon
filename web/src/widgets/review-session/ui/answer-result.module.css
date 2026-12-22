@@ -1,0 +1,48 @@
+.result {
+  display: grid;
+  justify-items: start;
+  gap: var(--space-1);
+  padding: var(--space-3) var(--space-4);
+  border: var(--outline-width) solid var(--tone-ink);
+  border-radius: var(--radius-md);
+}
+
+.result:focus {
+  outline: none;
+}
+
+.result[data-result='correct'] {
+  background-color: var(--tone-ink);
+  color: var(--tone-paper);
+}
+
+.result[data-result='diacritics'] {
+  background-color: var(--tone-paper);
+}
+
+.verdict {
+  font-family: var(--font-display);
+  font-size: var(--font-size-lg);
+  font-weight: 700;
+}
+
+.comparison {
+  overflow-wrap: anywhere;
+}
+
+.typed,
+.expected {
+  font-weight: 700;
+}
+
+.result[data-result='wrong'] .typed {
+  text-decoration: line-through;
+}
+
+.expected > em {
+  padding: 0 var(--outline-width);
+  border-radius: var(--space-1);
+  background-color: var(--tone-ink);
+  color: var(--tone-paper);
+  font-style: normal;
+}

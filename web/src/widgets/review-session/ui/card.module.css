@@ -1,0 +1,259 @@
+.card {
+  --mark-background: var(--tone-paper);
+  --mark-ink: var(--tone-ink);
+  --ink-hover: color-mix(in srgb, var(--tone-ink) 80%, var(--tone-paper));
+  --hidden-word: color-mix(in srgb, var(--tone-ink) 22%, transparent);
+
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-5);
+  min-height: 32rem;
+  padding: var(--space-8) var(--space-10);
+  border: var(--outline-width) solid var(--tone-ink);
+  border-radius: var(--radius-xl);
+  background-color: var(--tone-1);
+  color: var(--tone-ink);
+}
+
+.card[data-tone='2'] {
+  background-color: var(--tone-2);
+}
+
+.card[data-tone='3'] {
+  background-color: var(--tone-3);
+}
+
+.card[data-tone='4'] {
+  background-color: var(--tone-4);
+}
+
+/* Focused only to move the reading position. */
+.card:focus {
+  outline: none;
+}
+
+.card > button {
+  align-self: start;
+  margin-top: auto;
+}
+
+.card button[data-variant='primary'] {
+  background-color: var(--tone-ink);
+  color: var(--tone-paper);
+}
+
+.card button[data-variant='primary']:hover {
+  background-color: var(--ink-hover);
+}
+
+.tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.tags > li {
+  padding: var(--space-1) var(--space-3);
+  border: var(--outline-width) solid var(--tone-ink);
+  border-radius: var(--radius-pill);
+  font-size: var(--font-size-sm);
+  font-weight: 600;
+}
+
+.tags > .language {
+  background-color: var(--tone-ink);
+  color: var(--tone-paper);
+}
+
+.tags > .practice {
+  background-color: var(--tone-paper);
+}
+
+.notice,
+.source,
+.hint {
+  font-size: var(--font-size-sm);
+}
+
+.word {
+  font-size: var(--font-size-hero);
+  font-weight: 800;
+  letter-spacing: -0.04em;
+  line-height: 0.95;
+  overflow-wrap: anywhere;
+}
+
+.pronunciation {
+  display: grid;
+  gap: var(--space-2);
+}
+
+.grammar {
+  font-family: var(--font-serif);
+  font-size: var(--font-size-lg);
+}
+
+.context {
+  display: grid;
+  gap: var(--space-2);
+  max-width: 40rem;
+}
+
+.prompt {
+  display: grid;
+  gap: var(--space-4);
+  max-width: 48rem;
+}
+
+.question {
+  font-size: var(--font-size-2xl);
+  font-weight: 800;
+  letter-spacing: -0.03em;
+  overflow-wrap: anywhere;
+}
+
+.sentence {
+  font-family: var(--font-serif);
+  font-size: var(--font-size-xl);
+  font-weight: 500;
+  letter-spacing: 0;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+
+.gap,
+.hidden {
+  display: inline-block;
+  width: 5em;
+  height: 1.1em;
+  border-radius: var(--radius-sm);
+  background-color: var(--tone-paper);
+  vertical-align: -0.2em;
+}
+
+.gap {
+  border: var(--outline-width) solid var(--tone-ink);
+}
+
+.hidden {
+  width: 2.5em;
+  background-color: var(--hidden-word);
+}
+
+.spoken {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.clue {
+  font-family: var(--font-display);
+  font-size: var(--font-size-lg);
+  font-weight: 700;
+}
+
+.form {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: var(--space-2) var(--space-3);
+  width: 100%;
+  max-width: 40rem;
+  margin-top: auto;
+}
+
+.inputLabel {
+  grid-column: 1 / -1;
+  font-weight: 600;
+}
+
+.input {
+  min-width: 0;
+  padding: var(--space-3) var(--space-4);
+  border: var(--outline-width) solid var(--tone-ink);
+  border-radius: var(--radius-md);
+  background-color: var(--tone-paper);
+  color: var(--tone-ink);
+  font-family: var(--font-display);
+  font-size: var(--font-size-lg);
+  font-weight: 700;
+}
+
+.input:focus-visible {
+  outline-color: var(--tone-ink);
+}
+
+.answer {
+  display: grid;
+  gap: var(--space-4);
+  margin-top: auto;
+}
+
+.panel {
+  padding: var(--space-4) var(--space-6);
+  border-radius: var(--radius-lg);
+  background-color: var(--tone-paper);
+}
+
+.panel:focus {
+  outline: none;
+}
+
+.translation {
+  font-family: var(--font-display);
+  font-size: var(--font-size-xl);
+  font-weight: 700;
+  line-height: 1.25;
+  overflow-wrap: anywhere;
+}
+
+.key {
+  font-family: var(--font-sans);
+  font-size: var(--font-size-sm);
+  font-weight: 500;
+}
+
+@media (width < 60rem) {
+  .card {
+    min-height: 0;
+    padding: var(--space-5);
+  }
+}
+
+@media (width < 40rem) {
+  .card {
+    gap: var(--space-4);
+  }
+
+  .form {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .key {
+    display: none;
+  }
+
+  .question,
+  .translation {
+    font-size: var(--font-size-xl);
+  }
+
+  .sentence {
+    font-size: var(--font-size-lg);
+  }
+
+  .panel {
+    padding: var(--space-3) var(--space-4);
+  }
+}
+
+@media (hover: none) {
+  .key {
+    display: none;
+  }
+}

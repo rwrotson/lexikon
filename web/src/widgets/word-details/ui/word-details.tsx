@@ -6,6 +6,7 @@ import {
   type DictionaryEntry,
   DictionaryEntryView,
   EntryPronunciation,
+  exerciseName,
   formatFrequency,
   formatGrammar,
   formatDateTime,
@@ -50,7 +51,8 @@ function ReviewHistory({ wordId }: { readonly wordId: string }): ReactNode {
         <li key={review.id}>
           <time dateTime={review.reviewedAt}>{formatDateTime(review.reviewedAt)}</time>{' '}
           <span className={styles.muted}>
-            {review.exerciseType}: {SCORE_LABELS[review.score] ?? `grade ${String(review.score)}`}
+            {exerciseName(review.exerciseType)}:{' '}
+            {SCORE_LABELS[review.score] ?? `grade ${String(review.score)}`}
           </span>
         </li>
       ))}

@@ -67,7 +67,7 @@ describe('WordDetails', () => {
     expect(screen.getByText('Learning')).toBeVisible();
     expect(screen.getByRole('region', { name: 'Dictionary' })).toHaveTextContent('house');
     const history = screen.getByRole('region', { name: 'Review history' });
-    expect(await within(history).findByText('flashcard: Good')).toBeVisible();
+    expect(await within(history).findByText('Flashcard: Good')).toBeVisible();
   });
 
   it('leaves out missing optional details', async () => {

@@ -15,6 +15,7 @@ import {
   DuplicateWordError,
   type Grade,
   type NewWord,
+  type QueueRequest,
   type ReviewRecord,
   ReviewUndoError,
   type Word,
@@ -273,7 +274,7 @@ export function createFakeWordRepository(seed: readonly Word[] = []): WordReposi
           difficult: countBy(words, (stored) => matches(stored, { difficult: true })),
         };
       }),
-    queue: (language) =>
+    queue: ({ language, limit = QUEUE_LIMIT, newLimit = NEW_LIMIT } = {}) =>
       run(() => {
         const now = Date.now();
         const inLanguage = words.filter(
@@ -283,7 +284,7 @@ export function createFakeWordRepository(seed: readonly Word[] = []): WordReposi
           .filter((stored) => isDue(stored, now))
           .sort((a, b) => Date.parse(a.word.dueAt) - Date.parse(b.word.dueAt));
         const fresh = inLanguage.filter((stored) => stored.schedule.interval === 0).reverse();
-        const session = [...due, ...fresh.slice(0, NEW_LIMIT)].slice(0, QUEUE_LIMIT);
+        const session = [...due, ...fresh.slice(0, newLimit)].slice(0, limit);
         return { words: session.map(({ word }) => word), due: due.length, new: fresh.length };
       }),
     review: (id, grade, exercise) =>
@@ -449,7 +450,7 @@ export function describeWordRepositoryContract(name: string, create: () => WordR
       const second = await repository.create(newWord('Baum'));
       await repository.create(newWord('maison', { language: 'fr' }));
 
-      const queue = await repository.queue('de');
+      const queue = await repository.queue({ language: 'de' });
       expect(queue).toMatchObject({ due: 0, new: 2 });
       expect(queue.words.map((word) => word.id)).toEqual([first.id, second.id]);
 
@@ -460,6 +461,19 @@ export function describeWordRepositoryContract(name: string, create: () => WordR
       const after = await repository.queue();
       expect(after).toMatchObject({ due: 0, new: 2 });
       expect(after.words.map((word) => word.id)).not.toContain(first.id);
+    });
+
+    it('limits the queue and the new words in it', async () => {
+      const repository = create();
+      for (const text of ['eins', 'zwei', 'drei']) {
+        await repository.create(newWord(text));
+      }
+      const texts = async (request: QueueRequest) =>
+        (await repository.queue(request)).words.map((word) => word.text);
+
+      await expect(texts({ limit: 2 })).resolves.toEqual(['eins', 'zwei']);
+      await expect(texts({ limit: 3, newLimit: 1 })).resolves.toEqual(['eins']);
+      await expect(texts({ newLimit: 0 })).resolves.toEqual([]);
     });
 
     it('records the review history, newest first', async () => {

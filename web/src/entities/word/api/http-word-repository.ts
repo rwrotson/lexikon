@@ -367,10 +367,10 @@ export function createHttpWordRepository(client: ApiClient): WordRepository {
         difficult: data.difficult,
       };
     },
-    queue: async (language) => {
+    queue: async ({ language, limit, newLimit } = {}) => {
       const { data } = await reviewsQueue({
         client,
-        query: language === undefined ? {} : { language },
+        query: defined({ language, limit, new_limit: newLimit }),
         throwOnError: true,
       });
       return { words: data.words.map(toWord), due: data.due, new: data.new };

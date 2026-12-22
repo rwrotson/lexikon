@@ -41,7 +41,11 @@ describe('createHttpWordRepository', () => {
       },
       frequency: { source: 'wordfreq', band: 'very_common', zipf: 5.6 },
       pronunciations: [
-        { ipa: '/haʊ̯s/', region: 'Germany', audioUrl: 'https://upload.example.org/De-Haus.ogg' },
+        {
+          ipa: '/haʊ̯s/',
+          region: 'Germany',
+          audioUrl: 'https://upload.wikimedia.org/wikipedia/commons/7/7e/De-Haus.ogg',
+        },
         { ipa: '/hɔʊ̯s/', region: 'Austria', audioUrl: null },
       ],
       sources: expect.arrayContaining([

@@ -5,9 +5,13 @@
 }
 
 .trigger {
+  /* Keeps labels with help as tall as labels without it. */
+  --overlap: calc(-1 * var(--outline-width));
+
   display: inline-grid;
   min-width: var(--space-6);
   min-height: var(--space-6);
+  margin-block: var(--overlap);
   padding: 0;
   place-items: center;
   border: 0;

@@ -1,6 +1,16 @@
 export { createHttpWordRepository } from './api/http-word-repository';
 export { formatFrequency, formatGrammar } from './lib/entry';
-export { formatDateTime, formatDue, languageName, languageTone, STATUS_LABELS } from './lib/format';
+export {
+  EXERCISE_LABELS,
+  exerciseName,
+  formatDateTime,
+  formatDue,
+  formatInterval,
+  languageName,
+  languageTone,
+  splitContext,
+  STATUS_LABELS,
+} from './lib/format';
 export { wordKeys, wordQueries } from './model/queries';
 export type { WordRepository } from './model/repository';
 export {
@@ -23,6 +33,8 @@ export {
   type DictionaryOverview,
   DuplicateWordError,
   type Exercise,
+  EXERCISE_CHOICES,
+  type ExerciseChoice,
   EXERCISES,
   type Grade,
   GRADES,
@@ -30,6 +42,7 @@ export {
   type LanguageOverview,
   type Lexeme,
   type NewWord,
+  type QueueRequest,
   type RecordedReview,
   type ReviewQueue,
   type ReviewRecord,

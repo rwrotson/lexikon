@@ -1,7 +1,7 @@
 import { infiniteQueryOptions, queryOptions } from '@tanstack/react-query';
 
 import type { WordRepository } from './repository';
-import type { TranslationRequest, WordFilter } from './word';
+import type { QueueRequest, TranslationRequest, WordFilter } from './word';
 
 /** Query keys for word data; invalidate `wordKeys.all` after any change. */
 export const wordKeys = {
@@ -13,7 +13,7 @@ export const wordKeys = {
   overview: () => [...wordKeys.all, 'overview'] as const,
   match: (language: string, texts: readonly string[]) =>
     [...wordKeys.all, 'match', language, texts] as const,
-  queue: (language?: string) => [...wordKeys.all, 'queue', language ?? null] as const,
+  queue: (request: QueueRequest = {}) => [...wordKeys.all, 'queue', request] as const,
 };
 
 /** Query options for word data read through `repository`. */
@@ -36,8 +36,8 @@ export const wordQueries = {
       queryKey: wordKeys.match(language, texts),
       queryFn: () => repository.match(language, texts),
     }),
-  queue: (repository: WordRepository, language?: string) =>
-    queryOptions({ queryKey: wordKeys.queue(language), queryFn: () => repository.queue(language) }),
+  queue: (repository: WordRepository, request?: QueueRequest) =>
+    queryOptions({ queryKey: wordKeys.queue(request), queryFn: () => repository.queue(request) }),
   dictionaryEntry: (
     repository: WordRepository,
     userId: string,

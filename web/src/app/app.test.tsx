@@ -45,6 +45,7 @@ describe('App', () => {
     await userEvent.click(screen.getByRole('link', { name: 'Start review' }));
 
     expect(await screen.findByRole('heading', { level: 1, name: 'Review' })).toBeVisible();
+    await userEvent.click(await screen.findByRole('button', { name: 'Start review' }));
     expect(await screen.findByRole('article', { name: 'Flashcard' })).toHaveTextContent('Haus');
     const nav = screen.getByRole('navigation', { name: 'Main' });
     expect(within(nav).getByRole('link', { name: 'Review' })).toHaveAttribute(
@@ -197,11 +198,33 @@ describe('App', () => {
     expect(screen.getByRole('status')).toBeEmptyDOMElement();
   });
 
-  it('reviews one language from the URL', async () => {
-    renderApp('/review?language=fr');
+  it('presets a review from the URL and keeps the choices in it', async () => {
+    const { history } = renderApp('/review?language=fr&exercise=typing');
 
-    expect(await screen.findByRole('heading', { level: 1, name: 'Review · fr' })).toBeVisible();
-    expect(await screen.findByText('Nothing to review right now.')).toBeVisible();
+    const title = await screen.findByRole('heading', { level: 1, name: 'Review · French' });
+    expect(title).toBeVisible();
+    expect(await screen.findByText('All caught up')).toBeVisible();
+    expect(screen.getByRole('radio', { name: 'French' })).toBeChecked();
+    expect(screen.getByRole('radio', { name: 'Typing' })).toBeChecked();
+
+    await userEvent.click(screen.getByRole('radio', { name: 'Mixed' }));
+    await userEvent.click(screen.getByRole('radio', { name: 'All languages' }));
+
+    expect(await screen.findByRole('heading', { level: 1, name: 'Review' })).toBeVisible();
+    expect(history.location.search).toBe('?exercise=mixed');
+    localStorage.clear();
+  });
+
+  it('reviews chosen words from the URL and links to the forgotten ones', async () => {
+    renderApp(`/review?ids=${encodeURIComponent('["1","1"]')}&difficult=no`);
+
+    await userEvent.click(await screen.findByRole('button', { name: 'Start review' }));
+    await userEvent.click(await screen.findByRole('button', { name: /Show answer/ }));
+    await userEvent.click(screen.getByRole('button', { name: /^Again/ }));
+    await userEvent.click(await screen.findByRole('button', { name: /Show answer/ }));
+    await userEvent.click(screen.getByRole('button', { name: /^Good/ }));
+
+    expect(await screen.findByRole('link', { name: 'Haus' })).toHaveAttribute('href', '/words/1');
   });
 
   it('prefetches words in the route loader without a second request', async () => {

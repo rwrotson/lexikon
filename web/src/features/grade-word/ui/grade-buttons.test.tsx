@@ -1,82 +1,62 @@
-import { render, screen, waitFor } from '@testing-library/react';
+import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { type ComponentProps, StrictMode } from 'react';
 import { describe, expect, it, vi } from 'vitest';
-
-import { type WordRepository, WordRepositoryProvider } from '@/entities/word';
-import { createFakeWordRepository, makeWord } from '@/entities/word/testing';
-import { createQueryWrapper } from '@/shared/testing';
-import { ToastProvider } from '@/shared/ui';
 
 import { GradeButtons } from './grade-buttons';
 
-const word = makeWord({ id: '1', text: 'Haus' });
+const intervals = { again: 1, hard: 6, good: 15, easy: 61 };
 
-function renderButtons(repository: WordRepository) {
-  const onGraded = vi.fn();
-  const QueryWrapper = createQueryWrapper();
+function renderButtons(props: Partial<ComponentProps<typeof GradeButtons>> = {}) {
+  const onGrade = vi.fn();
   render(
-    <QueryWrapper>
-      <WordRepositoryProvider value={repository}>
-        <ToastProvider>
-          <GradeButtons word={word} onGraded={onGraded} />
-          <input aria-label="Notes" />
-        </ToastProvider>
-      </WordRepositoryProvider>
-    </QueryWrapper>,
+    <StrictMode>
+      <GradeButtons suggested="hard" intervals={intervals} onGrade={onGrade} {...props} />
+      <input aria-label="Notes" />
+    </StrictMode>,
   );
-  return { onGraded };
+  return { onGrade };
 }
 
 describe('GradeButtons', () => {
-  it('records the clicked grade and reports the rescheduled word', async () => {
-    const repository = createFakeWordRepository([word]);
-    const { onGraded } = renderButtons(repository);
+  it('describes each grade with its interval and shortcut', () => {
+    renderButtons();
 
-    await userEvent.click(screen.getByRole('button', { name: /^Good/ }));
-
-    await waitFor(() => {
-      expect(onGraded).toHaveBeenCalledWith(
-        expect.objectContaining({ id: '1', status: 'learning' }),
-      );
-    });
-    await expect(repository.history('1')).resolves.toMatchObject([{ score: 4 }]);
+    const names = screen.getAllByRole('button').map((button) => button.textContent);
+    expect(names).toEqual(['Again 1 1 day', 'Hard 2 6 days', 'Good 3 15 days', 'Easy 4 2 months']);
+    const hard = screen.getByRole('button', { name: /^Hard/ });
+    expect(hard).toHaveAttribute('aria-keyshortcuts', '2 Enter');
+    expect(hard).toHaveAccessibleDescription('Recalled with effort, suggested for this answer');
   });
 
-  it('describes each button and its shortcut', () => {
-    renderButtons(createFakeWordRepository([word]));
+  it('shows no intervals for practice', () => {
+    renderButtons({ intervals: null });
 
-    const again = screen.getByRole('button', { name: /^Again/ });
-    expect(again).toHaveAttribute('aria-keyshortcuts', '1');
-    expect(again).toHaveAccessibleDescription('Forgot it');
+    expect(screen.getByRole('button', { name: /^Again/ })).toHaveAccessibleName('Again 1');
   });
 
-  it('grades with keys 1 to 4 outside text fields', async () => {
-    const repository = createFakeWordRepository([word]);
-    const { onGraded } = renderButtons(repository);
-
-    await userEvent.click(screen.getByRole('textbox', { name: 'Notes' }));
-    await userEvent.keyboard('4');
-    expect(onGraded).not.toHaveBeenCalled();
-
-    await userEvent.click(document.body);
-    await userEvent.keyboard('9');
-    await userEvent.keyboard('{Control>}1{/Control}');
-    await userEvent.keyboard('1');
-
-    await waitFor(() => {
-      expect(onGraded).toHaveBeenCalledOnce();
-    });
-    await expect(repository.history('1')).resolves.toMatchObject([{ score: 1 }]);
-  });
-
-  it('reports a failed answer', async () => {
-    const repository = createFakeWordRepository([word]);
-    vi.spyOn(repository, 'review').mockRejectedValue(new Error('offline'));
-    const { onGraded } = renderButtons(repository);
+  it('grades with the mouse, keys 1 to 4, and Enter', async () => {
+    const { onGrade } = renderButtons();
 
     await userEvent.click(screen.getByRole('button', { name: /^Easy/ }));
+    await userEvent.click(document.body);
+    await userEvent.keyboard('9{Control>}1{/Control}1{Enter}');
 
-    expect(await screen.findByRole('alert')).toHaveTextContent('Could not save the answer');
-    expect(onGraded).not.toHaveBeenCalled();
+    expect(onGrade.mock.calls.flat()).toEqual(['easy', 'again', 'hard']);
+  });
+
+  it('ignores keys in text fields', async () => {
+    const { onGrade } = renderButtons();
+    await userEvent.type(screen.getByRole('textbox'), '1{Enter}');
+    expect(onGrade).not.toHaveBeenCalled();
+  });
+
+  it('is inactive while an answer is saved', async () => {
+    const { onGrade } = renderButtons({ disabled: true });
+
+    await userEvent.click(screen.getByRole('button', { name: /^Good/ }));
+    await userEvent.keyboard('3{Enter}');
+
+    expect(onGrade).not.toHaveBeenCalled();
   });
 });

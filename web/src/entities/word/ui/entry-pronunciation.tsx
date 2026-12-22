@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react';
+import { type ReactNode, useEffect, useRef } from 'react';
 
 import styles from './entry-pronunciation.module.css';
 import type { DictionaryEntry } from '../model/word';
@@ -12,6 +12,13 @@ export function EntryPronunciation({
   /** Language of the word, so screen readers pronounce the transcription correctly. */
   readonly lang: string;
 }): ReactNode {
+  const playing = useRef<HTMLAudioElement | null>(null);
+  useEffect(
+    () => () => {
+      playing.current?.pause();
+    },
+    [],
+  );
   const items = entry.pronunciations.filter(
     (pronunciation) => pronunciation.ipa !== null || pronunciation.audioUrl !== null,
   );
@@ -33,7 +40,9 @@ export function EntryPronunciation({
               onClick={() => {
                 const { audioUrl } = pronunciation;
                 if (audioUrl !== null) {
-                  void new Audio(audioUrl).play().catch(() => undefined);
+                  playing.current?.pause();
+                  playing.current = new Audio(audioUrl);
+                  void playing.current.play().catch(() => undefined);
                 }
               }}
             >

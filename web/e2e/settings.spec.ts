@@ -25,6 +25,7 @@ test('saves account settings and uses them across the web interface', async ({ p
   await expect(page.getByText('Sources', { exact: true })).toBeVisible();
 
   await page.getByRole('link', { name: 'Review', exact: true }).click();
+  await page.getByRole('button', { name: 'Start review' }).click();
   const card = page.getByRole('article', { name: 'Flashcard' });
   await expect(card.getByText('Saved from Safari')).toBeHidden();
   await card.getByRole('button', { name: /Show answer/ }).click();

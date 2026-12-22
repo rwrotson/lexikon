@@ -55,7 +55,11 @@ export const hausEntry: DictionaryEntry = {
   derived: ['Hausaufgabe', 'Krankenhaus', 'Haustür'],
   collocations: ['nach Hause gehen', 'zu Hause sein', 'ein Haus bauen'],
   pronunciations: [
-    { ipa: '/haʊ̯s/', region: 'Germany', audio_url: 'https://upload.example.org/De-Haus.ogg' },
+    {
+      ipa: '/haʊ̯s/',
+      region: 'Germany',
+      audio_url: 'https://upload.wikimedia.org/wikipedia/commons/7/7e/De-Haus.ogg',
+    },
     { ipa: '/hɔʊ̯s/', region: 'Austria', audio_url: null },
   ],
   etymology:

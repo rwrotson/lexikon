@@ -1,26 +1,37 @@
-import { getRouteApi } from '@tanstack/react-router';
+import { getRouteApi, Link } from '@tanstack/react-router';
 import type { ReactNode } from 'react';
 
 import { useCurrentUser } from '@/entities/session';
-import { FlashcardSession } from '@/widgets/flashcard-session';
-
-import styles from './review-page.module.css';
+import { ReviewSession } from '@/widgets/review-session';
 
 const route = getRouteApi('/_authenticated/review');
 
-/** Flashcard review, optionally limited to one language with `?language=`. */
+/** Review session; its words, language, and exercise can be preset in the URL. */
 export function ReviewPage(): ReactNode {
-  const { language } = route.useSearch();
+  const { language, exercise, ids, difficult } = route.useSearch();
+  const navigate = route.useNavigate();
   const preferences = useCurrentUser()?.preferences;
   return (
-    <section className={styles.page}>
-      <h1 className={styles.title}>Review{language === undefined ? '' : ` · ${language}`}</h1>
-      <FlashcardSession
-        showSources={preferences?.showDictionarySources}
-        showContextBeforeAnswer={preferences?.showReviewContextBeforeAnswer}
-        key={language ?? ''}
-        {...(language === undefined ? {} : { language })}
-      />
-    </section>
+    <ReviewSession
+      key={JSON.stringify([ids, difficult])}
+      language={language}
+      exercise={exercise}
+      ids={ids}
+      difficult={difficult}
+      showSources={preferences?.showDictionarySources}
+      showContextBeforeAnswer={preferences?.showReviewContextBeforeAnswer}
+      onSetupChange={(setup) => {
+        void navigate({
+          search: (previous) => ({ ...previous, ...setup }),
+          replace: true,
+          resetScroll: false,
+        });
+      }}
+      renderWordLink={(word) => (
+        <Link to="/words/$wordId" params={{ wordId: word.id }}>
+          {word.text}
+        </Link>
+      )}
+    />
   );
 }

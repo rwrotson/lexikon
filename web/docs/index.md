@@ -4,7 +4,7 @@ layout: home
 hero:
   name: Lexikon web
   text: Review the words you saved
-  tagline: Word list, search, editing, and flashcard reviews on top of the Lexikon backend.
+  tagline: Word list, search, editing, and reviews with four exercises on top of the Lexikon backend.
   actions:
     - theme: brand
       text: Getting Started

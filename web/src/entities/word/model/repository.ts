@@ -4,6 +4,7 @@ import type {
   Exercise,
   Grade,
   NewWord,
+  QueueRequest,
   RecordedReview,
   ReviewQueue,
   ReviewRecord,
@@ -44,8 +45,8 @@ export interface WordRepository {
   match(language: string, texts: readonly string[]): Promise<ReadonlyMap<string, string>>;
   /** Word counts by language and tag. */
   overview(): Promise<DictionaryOverview>;
-  /** Words to review now, optionally in one language. */
-  queue(language?: string): Promise<ReviewQueue>;
+  /** Words to review now: due ones first, then new ones. */
+  queue(request?: QueueRequest): Promise<ReviewQueue>;
   /** Records an answer and returns the rescheduled word with the id of the review. */
   review(id: string, grade: Grade, exercise: Exercise): Promise<RecordedReview>;
   /** Deletes the word's latest review and returns the word with its previous schedule. */

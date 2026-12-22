@@ -4,6 +4,7 @@ import { apiSchemas, type DictionaryEntry } from '@/shared/api';
 
 import { hausEntry, maisonEntry } from './dictionary';
 import type { LexikonDb } from './lexikon-db';
+import { createRecording } from './recording';
 
 const PROBLEM = { 'Content-Type': 'application/problem+json' };
 const NEXT_CURSOR = 'X-Next-Cursor';
@@ -322,6 +323,12 @@ export function createHandlers(db: LexikonDb, baseUrl = '') {
         }
         return word === 'not-found' ? notFound() : HttpResponse.json(word);
       },
+    ),
+
+    // Wiktionary recordings; a real request would depend on the network.
+    http.get(
+      'https://upload.wikimedia.org/*',
+      () => new HttpResponse(createRecording(), { headers: { 'Content-Type': 'audio/wav' } }),
     ),
   ];
 }

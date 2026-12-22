@@ -1,0 +1,161 @@
+.finish {
+  display: grid;
+  gap: var(--space-4);
+}
+
+.title {
+  font-size: var(--font-size-lg);
+}
+
+.columns {
+  display: grid;
+  gap: var(--space-6);
+}
+
+.card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  padding: var(--space-6);
+  border: var(--outline-width) solid var(--tone-ink);
+  border-radius: var(--radius-xl);
+  background-color: var(--tone-1);
+  color: var(--tone-ink);
+}
+
+.card[data-tone='2'] {
+  background-color: var(--tone-2);
+}
+
+.card[data-tone='3'] {
+  background-color: var(--tone-3);
+}
+
+.card[data-tone='4'] {
+  background-color: var(--tone-4);
+}
+
+.heading {
+  font-size: var(--font-size-xl);
+}
+
+.heading:focus {
+  outline: none;
+}
+
+.score {
+  font-family: var(--font-display);
+  font-size: var(--font-size-hero);
+  font-weight: 800;
+  letter-spacing: -0.04em;
+  line-height: 0.95;
+}
+
+.sentence {
+  font-size: var(--font-size-lg);
+}
+
+/* One mark per word in the order of answers; a hollow one was forgotten. */
+.tape {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1);
+}
+
+.tape > i {
+  flex: 1 0 var(--space-3);
+  max-width: var(--space-12);
+  height: var(--space-8);
+  border: var(--outline-width) solid var(--tone-ink);
+  border-radius: var(--space-1);
+  background-color: var(--tone-ink);
+}
+
+.tape > [data-grade='again'] {
+  background-color: transparent;
+}
+
+.note {
+  font-size: var(--font-size-sm);
+}
+
+.next {
+  display: grid;
+  align-content: start;
+  gap: var(--space-6);
+}
+
+.forgotten {
+  padding: var(--space-6);
+  border-radius: var(--radius-xl);
+  background-color: var(--color-surface);
+}
+
+.subtitle {
+  margin-bottom: var(--space-3);
+  font-size: var(--font-size-lg);
+}
+
+.words {
+  display: grid;
+  gap: var(--space-3);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.words > li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0 var(--space-3);
+  overflow-wrap: anywhere;
+}
+
+.word {
+  font-family: var(--font-display);
+  font-size: var(--font-size-lg);
+  font-weight: 700;
+}
+
+.word > a {
+  color: var(--color-primary);
+}
+
+.translation {
+  color: var(--color-text-muted);
+}
+
+.forecast {
+  font-size: var(--font-size-lg);
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-3);
+}
+
+.problem {
+  color: var(--color-danger);
+}
+
+@media (width >= 60rem) {
+  .columns {
+    grid-template-columns: minmax(0, 5fr) minmax(0, 6fr);
+    gap: var(--space-10);
+  }
+
+  .card {
+    min-height: 28rem;
+    padding: var(--space-8) var(--space-10) var(--space-10);
+  }
+
+  .score {
+    margin-top: auto;
+  }
+
+  .next {
+    align-content: center;
+  }
+}

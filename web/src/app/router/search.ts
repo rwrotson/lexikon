@@ -1,6 +1,6 @@
 import * as z from 'zod';
 
-import { LANGUAGE_PATTERN, WORD_LIMITS, WORD_STATUSES } from '@/entities/word';
+import { EXERCISE_CHOICES, LANGUAGE_PATTERN, WORD_LIMITS, WORD_STATUSES } from '@/entities/word';
 
 const language = z.string().regex(LANGUAGE_PATTERN).optional().catch(undefined);
 
@@ -20,5 +20,18 @@ export const wordsSearchSchema = z.object({
   status: z.enum(WORD_STATUSES).optional().catch(undefined),
 });
 
-/** Search params of `/review`: an optional language. */
-export const reviewSearchSchema = z.object({ language });
+/**
+ * Search params of `/review`. `ids` (up to `WORD_LIMITS.filterIds`) or `difficult` train those words
+ * instead of the queue.
+ */
+export const reviewSearchSchema = z.object({
+  language,
+  exercise: z.enum(EXERCISE_CHOICES).optional().catch(undefined),
+  ids: z
+    .array(z.string().min(1))
+    .min(1)
+    .transform((ids) => [...new Set(ids)].slice(0, WORD_LIMITS.filterIds))
+    .optional()
+    .catch(undefined),
+  difficult: z.literal(true).optional().catch(undefined),
+});

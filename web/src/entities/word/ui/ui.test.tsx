@@ -238,13 +238,15 @@ describe('rich DictionaryEntryView', () => {
 });
 
 describe('EntryPronunciation', () => {
-  it('shows IPA and plays a recording when there is one', async () => {
+  it('shows IPA and plays a recording until it is left', async () => {
     const play = vi.fn(() => Promise.resolve());
-    const Audio = vi.fn(function Audio(this: { play: typeof play }) {
+    const pause = vi.fn();
+    const Audio = vi.fn(function Audio(this: { play: typeof play; pause: typeof pause }) {
       this.play = play;
+      this.pause = pause;
     });
     vi.stubGlobal('Audio', Audio);
-    render(
+    const { unmount } = render(
       <EntryPronunciation
         lang="de"
         entry={makeEntry({
@@ -263,6 +265,9 @@ describe('EntryPronunciation', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Play pronunciation (Germany)' }));
     expect(Audio).toHaveBeenCalledWith('https://example.com/haus.ogg');
     expect(play).toHaveBeenCalledOnce();
+    expect(pause).not.toHaveBeenCalled();
+    unmount();
+    expect(pause).toHaveBeenCalledOnce();
     vi.unstubAllGlobals();
   });
 

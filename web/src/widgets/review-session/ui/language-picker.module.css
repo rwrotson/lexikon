@@ -1,0 +1,70 @@
+.picker {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.legend {
+  margin-bottom: var(--space-2);
+  padding: 0;
+  font-weight: 600;
+}
+
+.chip {
+  position: relative;
+  padding: var(--space-1) var(--space-4);
+  border: var(--outline-width) solid var(--color-outline);
+  border-radius: var(--radius-pill);
+  background-color: var(--color-surface);
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.chip > input {
+  position: absolute;
+  inset: 0;
+  margin: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+
+.chip:hover {
+  background-color: var(--color-primary-soft);
+}
+
+.chip:has(:checked) {
+  border-color: var(--color-primary);
+  background-color: var(--color-primary);
+  color: var(--color-primary-contrast);
+}
+
+.chip[data-tone]:has(:checked) {
+  border-color: var(--tone-ink);
+  background-color: var(--tone-1);
+  color: var(--tone-ink);
+}
+
+.chip[data-tone='2']:has(:checked) {
+  background-color: var(--tone-2);
+}
+
+.chip[data-tone='3']:has(:checked) {
+  background-color: var(--tone-3);
+}
+
+.chip[data-tone='4']:has(:checked) {
+  background-color: var(--tone-4);
+}
+
+.chip:has(:focus-visible) {
+  outline: 2px solid var(--color-focus);
+  outline-offset: 2px;
+}
+
+.waiting {
+  font-weight: 500;
+}

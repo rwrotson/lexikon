@@ -1,6 +1,6 @@
 # Lexikon web
 
-Web interface of Lexikon: log in, browse and search the words saved from the macOS app, add, edit, and delete them, and review them with flashcards (Again, Hard, Good, Easy; keys Space and 1–4). It runs on the backend in `../backend` and was created from the React SPA template in `~/dev/templates` (Feature-Sliced Design with ports and adapters, strict TypeScript, generated API types, and architecture checks).
+Web interface of Lexikon: log in, browse and search the words saved from the macOS app, add, edit, and delete them, and review them with flashcards, typing, cloze, or listening (Again, Hard, Good, Easy; keys Space, Enter, 1–4, and U to undo). It runs on the backend in `../backend` and was created from the React SPA template in `~/dev/templates` (Feature-Sliced Design with ports and adapters, strict TypeScript, generated API types, and architecture checks).
 
 The add-word form suggests a translation into the language from your profile and looks up a dictionary entry. When it finds a base form, it fills it in and keeps the entry for that form. The translation remains editable. The backend uses DeepL and Wiktionary when configured, and Datamuse supplies English synonyms. The saved word includes the dictionary entry.
 

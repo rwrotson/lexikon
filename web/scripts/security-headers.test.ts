@@ -25,4 +25,10 @@ describe('readSecurityHeaders', () => {
   it('returns the production CSP with the page origin as the API origin', () => {
     expect(readSecurityHeaders()['Content-Security-Policy']).toContain("connect-src 'self';");
   });
+
+  it('allows the pronunciation recordings of Wiktionary entries', () => {
+    expect(readSecurityHeaders()['Content-Security-Policy']).toContain(
+      "media-src 'self' https://upload.wikimedia.org;",
+    );
+  });
 });

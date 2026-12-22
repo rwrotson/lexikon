@@ -75,6 +75,11 @@ const reviewRoute = createRoute({
   path: 'review',
   head: title('Review'),
   validateSearch: reviewSearchSchema,
+  loader: async ({ context }) => {
+    await context.queryClient
+      .query(wordQueries.overview(context.wordRepository))
+      .catch(() => undefined);
+  },
   component: lazyRouteComponent(() => import('@/pages/review'), 'ReviewPage'),
 });
 

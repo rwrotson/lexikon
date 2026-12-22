@@ -4,7 +4,7 @@ This file describes repository conventions for coding agents. Each layer in `src
 
 ## Project Overview
 
-The Lexikon web interface: log in, browse, search, add, edit, and delete saved words, and review them with flashcards. It talks to `../backend` through the session cookie. Created from the React SPA template in `~/dev/templates`: Feature-Sliced Design with ports and adapters, TanStack Router, Query, and Form, an API client generated from the backend's OpenAPI schema, CSS Modules with design tokens on Base UI primitives, and runtime configuration delivered as one nginx image.
+The Lexikon web interface: log in, browse, search, add, edit, and delete saved words, and review them with flashcards, typing, cloze, and listening. It talks to `../backend` through the session cookie. Created from the React SPA template in `~/dev/templates`: Feature-Sliced Design with ports and adapters, TanStack Router, Query, and Form, an API client generated from the backend's OpenAPI schema, CSS Modules with design tokens on Base UI primitives, and runtime configuration delivered as one nginx image.
 
 Package: `lexikon-web` | Entry point: `src/app/main.tsx` | Tooling: Node 24 LTS and pnpm 12 pinned in `mise.toml`
 
@@ -73,7 +73,10 @@ Versioning is CalVer (`YYYY.MM.N`, tag `vYYYY.MM.N`) at the repository root, sha
 
 - The backend accepts cookie-authenticated writes only when `Origin` matches `Host`, so the app must be served from the API's origin: a reverse proxy routes `/api` to the backend and `APP_API_BASE_URL` stays empty. The dev proxy keeps `changeOrigin: false` for the same reason.
 - `entities/session` reads `/auth/me` (`null` when signed out). The pathless `_authenticated` route checks it in `beforeLoad`; a `401` from any query or mutation sets it to `null` (`createQueryClient()`), and `AuthenticatedLayout` then redirects to `/login?redirect=…`.
-- `entities/word` owns words and reviews (queue, grading, history). Grades map to SM-2 scores in the HTTP adapter (again 1, hard 3, good 4, easy 5). Grading marks word queries stale without refetching, so a running flashcard session keeps its queue.
+- `entities/word` owns words and reviews (queue, grading, history). Grades map to SM-2 scores in the HTTP adapter (again 1, hard 3, good 4, easy 5). Grading and undoing mark word queries stale without refetching.
+- `widgets/review-session` runs `/review`: the start screen, the exercises, and the results. `model/session.ts` is a pure reducer (queue, returned words, first answers, undo). A new or due word records only its first answer in a session; other answers are practice. Before the answer, typed exercises must not show the word anywhere, accessible names included; `lib/cloze.ts` finds the forms to hide.
+- `/review` search params: `language`, `exercise` (`EXERCISE_CHOICES`), `ids` (JSON array, up to 50), and `difficult=true`. The last two replace the queue with those words.
+- Recordings come from `upload.wikimedia.org`, the only external host in the CSP `media-src` (`docker/nginx/templates/snippets/security-headers.conf.template`). The mock API answers it with a tone.
 - The add-word form uses the web session to call `/translations/suggest` and `/dictionary/lookup`. It suggests a translation into the profile’s native language and saves the fetched dictionary entry with the word.
 - `shared/mocks` implements the whole contract in memory (`lexikon-db.ts`; `review-schedule.ts` mirrors the backend's SM-2 and is shared with the word repository fake). In the browser the signed-in state lasts for the tab (`sessionStorage`); words reset on reload.
 - Git hooks come from the repository-root `lefthook.yml`, installed by `pnpm install` here; web jobs run with `root: web/`.
