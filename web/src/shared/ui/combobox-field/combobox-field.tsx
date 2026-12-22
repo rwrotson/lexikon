@@ -31,6 +31,8 @@ export interface ComboboxFieldProps {
   readonly help?: string;
   readonly description?: string;
   readonly placeholder?: string;
+  /** Where the suggestions open when there is room; below by default. */
+  readonly side?: 'top' | 'bottom';
 }
 
 function displayText(
@@ -44,11 +46,18 @@ function displayText(
   return options.find((option) => option.value === value)?.label ?? format?.(value) ?? value;
 }
 
-function Suggestions({ onChoose }: { readonly onChoose: (value: string) => void }): ReactNode {
+function Suggestions({
+  side,
+  onChoose,
+}: {
+  readonly side: 'top' | 'bottom';
+  readonly onChoose: (value: string) => void;
+}): ReactNode {
   return (
     <Autocomplete.Portal>
       <Autocomplete.Positioner
         className={styles.positioner}
+        side={side}
         sideOffset={4}
         collisionPadding={16}
         onMouseDown={(event) => {
@@ -97,6 +106,7 @@ export function ComboboxField({
   help,
   description,
   placeholder,
+  side = 'bottom',
 }: ComboboxFieldProps): ReactNode {
   // `null` while nothing is typed: the input then shows the current value.
   const [draft, setDraft] = useState<string | null>(null);
@@ -175,7 +185,7 @@ export function ComboboxField({
           />
         </span>
         {/* Without `Autocomplete.Popup` nothing else unmounts the closed list. */}
-        {open && <Suggestions onChoose={commit} />}
+        {open && <Suggestions side={side} onChoose={commit} />}
       </Autocomplete.Root>
       {description !== undefined && (
         <Field.Description className={styles.description}>{description}</Field.Description>

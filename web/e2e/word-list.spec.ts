@@ -126,7 +126,7 @@ test('tags and deletes selected words', async ({ page }) => {
   const bar = page.getByRole('region', { name: 'Selection actions' });
   await bar.getByRole('button', { name: 'Tag' }).click();
   await bar.getByRole('combobox', { name: 'Tags' }).fill('trip');
-  await page.keyboard.press('Enter');
+  // The suggestions must not cover the button.
   await bar.getByRole('button', { name: 'Add tags' }).click();
   await openFilters(page);
   await expect(page.getByRole('button', { name: /^#trip 4/ })).toBeVisible();

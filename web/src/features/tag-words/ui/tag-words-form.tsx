@@ -75,6 +75,8 @@ export function TagWordsForm({
             onBlur={field.handleBlur}
             error={field.state.meta.errors[0]?.message}
             placeholder="travel, verbs"
+            // The form sits at the bottom of the screen with its buttons under the field.
+            side="top"
           />
         )}
       </form.Field>
