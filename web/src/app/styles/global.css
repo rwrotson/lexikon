@@ -40,11 +40,88 @@ h3 {
   outline-offset: 2px;
 }
 
+/* View transitions; `app/router/view-transitions.ts` chooses their types. */
+::view-transition {
+  pointer-events: none;
+}
+
+::view-transition-group(*),
+::view-transition-old(*),
+::view-transition-new(*) {
+  animation-duration: var(--duration-medium);
+}
+
+/* The old page leaves before the new one appears, so that their texts never lie over each other. */
+::view-transition-old(root) {
+  animation: fade-out calc(var(--duration-medium) * 0.4) ease-in both;
+}
+
+::view-transition-new(root) {
+  animation: fade-in calc(var(--duration-medium) * 0.6) ease-out calc(var(--duration-medium) * 0.4)
+    both;
+}
+
+@keyframes fade-out {
+  to {
+    opacity: 0;
+  }
+}
+
+@keyframes fade-in {
+  from {
+    opacity: 0;
+  }
+}
+
+/* The header stays still and readable while the page under it changes. */
+::view-transition-group(site-header),
+::view-transition-new(site-header) {
+  animation: none;
+}
+
+::view-transition-old(site-header) {
+  display: none;
+}
+
+/* The leaving page may have been scrolled under it. */
+::view-transition-new(site-header) {
+  background: var(--color-bg);
+}
+
+/* The word grows from its row into the page heading and back. */
+:root:active-view-transition-type(word) h1[data-word-title],
+:root:active-view-transition-type(word) [data-word-title][data-morph] {
+  view-transition-name: headword;
+}
+
+/* The proportions of the heading, so that the two snapshots of a word line up. */
+:root:active-view-transition-type(word) [data-word-title][data-morph] {
+  letter-spacing: -0.04em;
+  line-height: 0.95;
+}
+
+::view-transition-old(headword),
+::view-transition-new(headword) {
+  width: auto;
+  height: 100%;
+}
+
+/* A word with no heading to grow into leaves with its page. */
+::view-transition-old(headword):only-child {
+  animation: fade-out calc(var(--duration-medium) * 0.4) ease-in both;
+}
+
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,
   *::after {
     transition-duration: 0s !important;
     animation-duration: 0s !important;
+  }
+
+  ::view-transition-group(*),
+  ::view-transition-old(*),
+  ::view-transition-new(*) {
+    animation: none !important;
   }
 }

@@ -33,7 +33,12 @@ export function WordCard({
       <div className={styles.body}>
         <div className={styles.top}>
           <p className={styles.heading}>
-            <span id={titleId} className={styles.title} lang={word.language}>
+            <span
+              id={titleId}
+              className={styles.title}
+              lang={word.language}
+              data-word-title={word.id}
+            >
               {renderTitle === undefined ? word.text : renderTitle(word)}
             </span>
             <span className={styles.language} data-tone={languageTone(word.language)}>

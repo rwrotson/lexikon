@@ -16,6 +16,7 @@ import { APP_NAME } from '@/shared/config';
 import { Spinner } from '@/shared/ui';
 
 import { loginSearchSchema, reviewSearchSchema, wordsSearchSchema } from './search';
+import { defaultViewTransition } from './view-transitions';
 import type { AppDependencies } from '../composition/dependencies';
 import { AuthenticatedLayout } from '../layouts/authenticated-layout';
 import { RootLayout } from '../layouts/root-layout';
@@ -165,6 +166,7 @@ export function createAppRouter(context: RouterContext, history?: RouterHistory)
     defaultPreload: 'intent',
     defaultPendingComponent: () => <Spinner label="Loading page" />,
     scrollRestoration: true,
+    defaultViewTransition: defaultViewTransition(),
     ...(history === undefined ? {} : { history }),
   });
 }

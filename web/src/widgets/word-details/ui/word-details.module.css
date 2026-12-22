@@ -45,6 +45,8 @@
 }
 
 .title {
+  /* The box of the text itself, which a view transition moves. */
+  width: fit-content;
   font-size: var(--font-size-hero);
   font-weight: 800;
   letter-spacing: -0.04em;

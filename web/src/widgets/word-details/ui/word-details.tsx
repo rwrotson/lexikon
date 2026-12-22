@@ -157,7 +157,7 @@ function Hero({ word, titleId }: { readonly word: Word; readonly titleId: string
           schema={wordFieldSchemas.text}
           toChanges={(text) => ({ text: text.trim() })}
         >
-          <h1 id={titleId} className={styles.title} lang={word.language}>
+          <h1 id={titleId} className={styles.title} lang={word.language} data-word-title={word.id}>
             {word.text}
           </h1>
         </EditableField>

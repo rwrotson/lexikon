@@ -78,6 +78,7 @@
   --content-width: 80rem;
   --content-narrow: 40rem;
   --duration-fast: 120ms;
+  --duration-medium: 200ms;
 }
 
 :root[data-theme='light'] {

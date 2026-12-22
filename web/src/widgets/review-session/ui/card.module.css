@@ -13,6 +13,19 @@
   border-radius: var(--radius-xl);
   background-color: var(--tone-1);
   color: var(--tone-ink);
+  animation: rise var(--duration-medium) ease-out;
+}
+
+/* Cards and answers only move, never fade, so that their text is readable on every frame. */
+.card > [role='group'],
+.answer {
+  animation: rise var(--duration-medium) ease-out;
+}
+
+@keyframes rise {
+  from {
+    translate: 0 var(--space-3);
+  }
 }
 
 .card[data-tone='2'] {

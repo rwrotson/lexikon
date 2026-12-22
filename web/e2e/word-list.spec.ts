@@ -1,7 +1,7 @@
 import type { Page } from '@playwright/test';
 
 import { expect, test } from './fixtures';
-import { logIn } from './session';
+import { logIn, settled } from './session';
 
 const list = (page: Page) => page.getByRole('list', { name: 'Word list' });
 
@@ -108,6 +108,8 @@ test('switches between the list and the word on a phone', async ({ page }) => {
   await expect(link).toBeFocused();
   await expect.poll(() => page.evaluate(() => window.scrollY)).toBe(scrolled);
 
+  // A transition takes the pointer, and Playwright would scroll the list to retry the click.
+  await settled(page);
   await link.click();
   await expect(list(page)).toBeHidden();
   await page.goBack();

@@ -23,8 +23,8 @@
   font-weight: 500;
 }
 
-/* Touch screens have no keys to press. */
-@media (hover: none) {
+/* Narrow and touch screens have no room or keys for the hint. */
+@media (width < 40rem), (hover: none) {
   .key {
     display: none;
   }

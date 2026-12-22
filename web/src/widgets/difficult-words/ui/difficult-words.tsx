@@ -27,7 +27,7 @@ function Words({
     <ul className={styles.words}>
       {words.map((word) => (
         <li key={word.id}>
-          <span className={styles.word} lang={word.language}>
+          <span className={styles.word} lang={word.language} data-word-title={word.id}>
             {renderWordLink(word)}
           </span>
           <span className={styles.translation}>{word.translation}</span>

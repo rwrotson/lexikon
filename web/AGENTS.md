@@ -81,6 +81,7 @@ Versioning is CalVer (`YYYY.MM.N`, tag `vYYYY.MM.N`) at the repository root, sha
 - `/words` is a layout route with an index child (empty pane) and `$wordId`; both share its search params (`q`, `language`, `status`, `tag`, `difficult`, `sort`), and links between them pass `search`. `/words/new` is separate. From 64rem the list and the word are two scrolling panes; below, one is shown and the list keeps its place.
 - `widgets/word-list` keeps its controls compact: search, one line of language chips, and a toolbar stay visible (sticky in the wide pane); stage, difficult, tags, and self-check are behind "Filters", and the active ones show as removable chips while it is closed.
 - `widgets/word-list` owns filters, selection with bulk tag, train, and delete, J/K and arrow keys, loading on scroll, and self-check (hidden translations are not rendered; the choice is stored per browser). `useWordNeighbors(filter, wordId)` gives the previous and next words of the list for the word page.
+- View transitions are chosen in one place, `app/router/view-transitions.ts`: a change of page cross-fades (`page`), and a word grows from its title into the page heading and back (`word`). Titles carry `data-word-title={id}`; only the marked one is named. Search params, steps between words, moves inside the two panes, reduced motion, and browsers without view transition types get none. Cards and answers of a review only move, never fade.
 - `/review` search params: `language`, `exercise` (`EXERCISE_CHOICES`), `ids` (JSON array, up to 50), and `difficult=true`. The last two replace the queue with those words.
 - Recordings come from `upload.wikimedia.org`, the only external host in the CSP `media-src` (`docker/nginx/templates/snippets/security-headers.conf.template`). The mock API answers it with a tone.
 - The add-word form uses the web session to call `/translations/suggest` and `/dictionary/lookup`. It suggests a translation into the profile’s native language and saves the fetched dictionary entry with the word.
@@ -113,6 +114,7 @@ Use the `Logger` port (`useLogger()` in components, injected elsewhere). `no-con
 - Tests run in random order. Do not depend on shared mutable state; reset stores and storage in `afterEach`.
 - A new adapter for a port must pass that port's `describe<Port>Contract()`.
 - E2E specs import `test` from `e2e/fixtures.ts`, which fails a test on browser console errors.
+- A view transition takes the pointer while it runs. Where a retried click would scroll the page and change what a spec measures, wait with `settled()` from `e2e/session.ts` first.
 
 ## Commit Handoff
 

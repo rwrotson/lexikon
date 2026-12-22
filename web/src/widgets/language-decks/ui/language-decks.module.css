@@ -186,16 +186,21 @@
   font-size: var(--font-size-sm);
 }
 
+/* A wide deck, such as the only one: the counts take what they need and the meter the rest. */
 @container (width >= 40rem) {
   .deck {
-    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    grid-template-columns: minmax(12rem, max-content) minmax(0, 1fr);
     grid-template-rows: auto auto;
     column-gap: var(--space-10);
   }
 
+  .heading {
+    justify-content: flex-start;
+  }
+
   .progress {
     grid-area: 1 / 2 / span 2;
-    align-content: center;
+    align-content: end;
   }
 
   .action,
