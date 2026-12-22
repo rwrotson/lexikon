@@ -36,12 +36,16 @@ describe('App', () => {
     expect(await screen.findByRole('contentinfo')).toHaveTextContent('2026.12.1 · 0123456');
   });
 
-  it('renders the home page with the review summary and navigates to the review', async () => {
+  it('renders the home page with the decks and navigates to the review', async () => {
     renderApp('/');
 
-    expect(await screen.findByRole('heading', { level: 1, name: APP_NAME })).toBeVisible();
+    expect(await screen.findByRole('heading', { level: 1, name: 'Today' })).toBeVisible();
     expect(document.title).toBe(APP_NAME);
-    expect(await screen.findByText(/1 new word to learn/)).toBeVisible();
+    expect(await screen.findByText('1 word waiting')).toBeVisible();
+    expect(screen.getByRole('link', { name: 'Review German' })).toHaveAttribute(
+      'href',
+      '/review?language=de',
+    );
     await userEvent.click(screen.getByRole('link', { name: 'Start review' }));
 
     expect(await screen.findByRole('heading', { level: 1, name: 'Review' })).toBeVisible();
@@ -85,7 +89,7 @@ describe('App', () => {
   it('ignores redirects to other sites', async () => {
     const { history } = renderApp('/login?redirect=%2F%2Fevil.example');
 
-    expect(await screen.findByRole('heading', { level: 1, name: APP_NAME })).toBeVisible();
+    expect(await screen.findByRole('heading', { level: 1, name: 'Today' })).toBeVisible();
     expect(history.location.pathname).toBe('/');
   });
 
@@ -124,6 +128,29 @@ describe('App', () => {
 
     expect(await screen.findByText(/No words match these filters|No words yet/)).toBeVisible();
     expect(history.location.pathname).toBe('/words');
+  });
+
+  it('links the difficult words and refreshes the home counts after a deletion', async () => {
+    const repository = createFakeWordRepository([haus]);
+    await repository.review('1', 'again', 'flashcard');
+    await repository.review('1', 'again', 'flashcard');
+    renderApp('/', {
+      wordRepository: repository,
+      queryClient: createQueryClient(createNoopLogger()),
+    });
+
+    expect(await screen.findByRole('link', { name: 'Train difficult words' })).toHaveAttribute(
+      'href',
+      '/review?difficult=true',
+    );
+    await userEvent.click(screen.getByRole('link', { name: 'Haus' }));
+    await userEvent.click(await screen.findByRole('button', { name: 'Delete word' }));
+    await userEvent.click(await screen.findByRole('button', { name: 'Delete' }));
+    await screen.findByRole('heading', { level: 1, name: 'Words' });
+    await userEvent.click(screen.getByRole('link', { name: APP_NAME }));
+
+    expect(await screen.findByText('No words yet')).toBeVisible();
+    expect(screen.queryByRole('heading', { name: 'Difficult words' })).not.toBeInTheDocument();
   });
 
   it('adds a word', async () => {

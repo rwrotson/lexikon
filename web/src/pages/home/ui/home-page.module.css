@@ -1,26 +1,7 @@
 .page {
   display: grid;
   width: 100%;
-  max-width: var(--content-narrow);
+  max-width: 64rem;
   margin-inline: auto;
-  gap: var(--space-6);
-}
-
-.title {
-  font-size: var(--font-size-2xl);
-  font-weight: 800;
-  letter-spacing: -0.03em;
-}
-
-.cta {
-  padding: var(--space-3) var(--space-6);
-  border-radius: var(--radius-pill);
-  background-color: var(--color-primary);
-  color: var(--color-primary-contrast);
-  font-weight: 600;
-  text-decoration: none;
-}
-
-.cta:hover {
-  background-color: var(--color-primary-hover);
+  gap: var(--space-10);
 }

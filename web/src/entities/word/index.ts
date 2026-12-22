@@ -3,6 +3,7 @@ export { formatFrequency, formatGrammar } from './lib/entry';
 export {
   EXERCISE_LABELS,
   exerciseName,
+  formatCount,
   formatDateTime,
   formatDue,
   formatInterval,

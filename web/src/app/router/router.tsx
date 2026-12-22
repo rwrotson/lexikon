@@ -67,6 +67,11 @@ const authenticatedRoute = createRoute({
 const homeRoute = createRoute({
   getParentRoute: () => authenticatedRoute,
   path: '/',
+  loader: async ({ context }) => {
+    await context.queryClient
+      .query(wordQueries.overview(context.wordRepository))
+      .catch(() => undefined);
+  },
   component: HomePage,
 });
 

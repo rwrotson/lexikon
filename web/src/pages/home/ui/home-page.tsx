@@ -1,23 +1,35 @@
 import { Link } from '@tanstack/react-router';
 import type { ReactNode } from 'react';
 
-import { APP_NAME } from '@/shared/config';
-import { ReviewSummary } from '@/widgets/review-summary';
+import { DifficultWords } from '@/widgets/difficult-words';
+import { LanguageDecks } from '@/widgets/language-decks';
 
 import styles from './home-page.module.css';
 
 /** Start page: what is waiting for review today. */
 export function HomePage(): ReactNode {
   return (
-    <section className={styles.page}>
-      <h1 className={styles.title}>{APP_NAME}</h1>
-      <ReviewSummary
-        startAction={
-          <Link to="/review" className={styles.cta}>
-            Start review
+    <div className={styles.page}>
+      <LanguageDecks
+        renderStartLink={(language, label) => (
+          <Link to="/review" search={language === undefined ? {} : { language }}>
+            {label}
           </Link>
-        }
+        )}
+        renderAddLink={(label) => <Link to="/words/new">{label}</Link>}
       />
-    </section>
+      <DifficultWords
+        renderWordLink={(word) => (
+          <Link to="/words/$wordId" params={{ wordId: word.id }}>
+            {word.text}
+          </Link>
+        )}
+        renderTrainLink={(label) => (
+          <Link to="/review" search={{ difficult: true }}>
+            {label}
+          </Link>
+        )}
+      />
+    </div>
   );
 }

@@ -1,0 +1,211 @@
+.root {
+  display: grid;
+  gap: var(--space-10);
+}
+
+.hero {
+  display: grid;
+  justify-items: start;
+  gap: var(--space-4);
+  padding: var(--space-6);
+  border: var(--outline-width) solid var(--color-outline);
+  border-radius: var(--radius-xl);
+  background-color: var(--color-surface);
+  box-shadow: var(--shadow-pop);
+}
+
+.title {
+  font-size: var(--font-size-lg);
+}
+
+.headline {
+  font-family: var(--font-display);
+  font-size: var(--font-size-hero);
+  font-weight: 800;
+  letter-spacing: -0.04em;
+  line-height: 0.95;
+  text-wrap: balance;
+}
+
+.details {
+  max-width: 32rem;
+  color: var(--color-text-muted);
+  font-size: var(--font-size-lg);
+  line-height: 1.4;
+}
+
+.start > a {
+  display: inline-block;
+  padding: var(--space-3) var(--space-8);
+  border-radius: var(--radius-pill);
+  background-color: var(--color-primary);
+  color: var(--color-primary-contrast);
+  font-size: var(--font-size-lg);
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.start > a:hover {
+  background-color: var(--color-primary-hover);
+}
+
+.decks {
+  display: grid;
+  gap: var(--space-4);
+}
+
+.subtitle {
+  font-size: var(--font-size-xl);
+}
+
+.list {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(16rem, 100%), 1fr));
+  gap: var(--space-4);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.slot {
+  display: grid;
+  container-type: inline-size;
+}
+
+.deck {
+  display: grid;
+  grid-template-rows: auto auto 1fr auto;
+  gap: var(--space-4);
+  padding: var(--space-6);
+  border: var(--outline-width) solid var(--tone-ink);
+  border-radius: var(--radius-lg);
+  background-color: var(--tone-1);
+  color: var(--tone-ink);
+}
+
+.deck[data-tone='2'] {
+  background-color: var(--tone-2);
+}
+
+.deck[data-tone='3'] {
+  background-color: var(--tone-3);
+}
+
+.deck[data-tone='4'] {
+  background-color: var(--tone-4);
+}
+
+.heading {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-1) var(--space-3);
+}
+
+.name {
+  font-size: var(--font-size-xl);
+  overflow-wrap: anywhere;
+}
+
+.total {
+  font-weight: 600;
+}
+
+.counts {
+  display: flex;
+  gap: var(--space-8);
+  margin: 0;
+}
+
+.counts dt {
+  font-size: var(--font-size-xs);
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+}
+
+.counts dd {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: var(--font-size-2xl);
+  font-weight: 800;
+  line-height: 1;
+}
+
+.progress {
+  display: grid;
+  align-content: end;
+  gap: var(--space-2);
+  font-size: var(--font-size-sm);
+  font-weight: 600;
+}
+
+.meter {
+  height: var(--space-3);
+  overflow: hidden;
+  border: var(--outline-width) solid var(--tone-ink);
+  border-radius: var(--radius-pill);
+  background-color: var(--tone-paper);
+}
+
+.meter > i {
+  display: block;
+  height: 100%;
+  background-color: var(--tone-ink);
+}
+
+/* The theme's focus color is too pale on the tones in dark mode. */
+.deck a:focus-visible {
+  outline-color: var(--tone-ink);
+}
+
+/* Both endings of a deck are as tall as the action, so that decks in a row line up. */
+.action,
+.rest {
+  min-height: 2.75rem;
+}
+
+.deck .action > a {
+  display: inline-block;
+  padding: var(--space-2) var(--space-5);
+  border: var(--outline-width) solid var(--tone-ink);
+  border-radius: var(--radius-pill);
+  background-color: var(--tone-paper);
+  color: var(--tone-ink);
+  font-weight: 700;
+  text-decoration: none;
+}
+
+.deck .action > a:hover {
+  background-color: var(--tone-ink);
+  color: var(--tone-paper);
+}
+
+.rest {
+  font-size: var(--font-size-sm);
+}
+
+@container (width >= 40rem) {
+  .deck {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    grid-template-rows: auto auto;
+    column-gap: var(--space-10);
+  }
+
+  .progress {
+    grid-area: 1 / 2 / span 2;
+    align-content: center;
+  }
+
+  .action,
+  .rest {
+    grid-column: 1 / -1;
+  }
+}
+
+@media (width >= 60rem) {
+  .hero {
+    padding: var(--space-8) var(--space-10) var(--space-10);
+  }
+}

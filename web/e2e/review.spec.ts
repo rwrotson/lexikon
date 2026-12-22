@@ -20,7 +20,7 @@ const card = (page: Page, exercise: string) => page.getByRole('article', { name:
 
 test('reviews the queue with flashcards and the keyboard', async ({ page }) => {
   await logIn(page);
-  await expect(page.getByText('2 words to repeat and 2 new words to learn.')).toBeVisible();
+  await expect(page.getByText('4 words waiting')).toBeVisible();
   await page.getByRole('link', { name: 'Start review' }).click();
   await expect(page.getByText('4 words')).toBeVisible();
   await expect(page.getByText('2 due and 2 new.')).toBeVisible();
@@ -45,7 +45,8 @@ test('reviews the queue with flashcards and the keyboard', async ({ page }) => {
   await page.getByRole('button', { name: 'New session' }).click();
   await expect(page.getByText('All caught up')).toBeVisible();
   await page.getByRole('link', { name: 'Lexikon' }).click();
-  await expect(page.getByText(/All caught up/)).toBeVisible();
+  await expect(page.getByText('All caught up')).toBeVisible();
+  await expect(page.getByRole('link', { name: /Start review|^Review / })).toHaveCount(0);
 });
 
 test('presets the language and the exercise and keeps them in the URL', async ({ page }) => {

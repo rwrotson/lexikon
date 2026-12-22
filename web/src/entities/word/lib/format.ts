@@ -36,17 +36,18 @@ export function exerciseName(type: string): string {
   return type in EXERCISE_LABELS ? EXERCISE_LABELS[type as Exercise] : type;
 }
 
-const plural = (count: number, unit: string): string =>
-  `${String(count)} ${unit}${count === 1 ? '' : 's'}`;
+/** Number with its noun, such as "1 word" or "3 words". */
+export const formatCount = (value: number, noun: string): string =>
+  `${String(value)} ${noun}${value === 1 ? '' : 's'}`;
 
 /** Short length of a review interval, such as "6 days" or "3 months". */
 export function formatInterval(days: number): string {
   if (days < 31) {
-    return plural(days, 'day');
+    return formatCount(days, 'day');
   }
   return days < 365
-    ? plural(Math.round(days / 30.44), 'month')
-    : plural(Math.round(days / 36.5) / 10, 'year');
+    ? formatCount(Math.round(days / 30.44), 'month')
+    : formatCount(Math.round(days / 36.5) / 10, 'year');
 }
 
 /** Splits `context` around case-insensitive occurrences of `text`, with each part's offset. */
