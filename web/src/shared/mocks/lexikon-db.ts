@@ -12,7 +12,6 @@ import type {
   WordStatus,
 } from '@/shared/api';
 
-import { MOCK_CREDENTIALS } from './credentials';
 import { hausEntry } from './dictionary';
 import {
   isDifficult,
@@ -26,10 +25,10 @@ import {
 const DAY_MS = 86_400_000;
 const MAX_TAGS = 20;
 
-/** User signed in with `MOCK_CREDENTIALS`. */
+/** The only user of the mock API. */
 export const mockUser: UserResponse = {
   id: '6f1c2a4e-0000-4000-8000-000000000001',
-  email: MOCK_CREDENTIALS.email,
+  email: 'demo@example.com',
   native_language: 'ru',
   created_at: '2026-01-01T00:00:00Z',
   preferences: {
@@ -102,7 +101,7 @@ function optionalFields(input: CreateWord) {
 /** In-memory backend state behind the mock handlers. */
 export interface LexikonDb {
   readonly signedIn: boolean;
-  logIn(email: string, password: string): UserResponse | undefined;
+  logIn(): void;
   currentUser(): UserResponse | undefined;
   updatePreferences(changes: UpdatePreferences): UserResponse;
   logOut(): void;
@@ -326,13 +325,9 @@ export function createLexikonDb(
     get signedIn() {
       return signedIn;
     },
-    logIn: (email, password) => {
-      if (email !== MOCK_CREDENTIALS.email || password !== MOCK_CREDENTIALS.password) {
-        return undefined;
-      }
+    logIn: () => {
       signedIn = true;
       onSessionChange?.(true);
-      return profile;
     },
     currentUser: () => (signedIn ? profile : undefined),
     updatePreferences: (changes) => {

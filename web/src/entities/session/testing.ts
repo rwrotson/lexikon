@@ -1,15 +1,12 @@
 import { describe, expect, it } from 'vitest';
 
 import type { SessionRepository } from './model/repository';
-import { InvalidCredentialsError, type User } from './model/user';
+import type { User } from './model/user';
 
-/** Credentials accepted by the fake and by the mock API. */
-export const DEMO_CREDENTIALS = { email: 'demo@example.com', password: 'demo' } as const;
-
-/** User returned for `DEMO_CREDENTIALS`. */
+/** User of the fake and of the mock API. */
 export const demoUser: User = {
   id: '6f1c2a4e-0000-4000-8000-000000000001',
-  email: DEMO_CREDENTIALS.email,
+  email: 'demo@example.com',
   nativeLanguage: 'ru',
   preferences: {
     showDictionarySources: true,
@@ -20,24 +17,22 @@ export const demoUser: User = {
 };
 
 /** In-memory `SessionRepository` for tests; `signedIn` sets the initial state. */
-export function createFakeSessionRepository({ signedIn = true } = {}): SessionRepository {
-  let profile = demoUser;
-  let user: User | null = signedIn ? profile : null;
+export function createFakeSessionRepository({
+  signedIn = true,
+  startLogIn = (): void => undefined,
+}: {
+  readonly signedIn?: boolean;
+  readonly startLogIn?: SessionRepository['startLogIn'];
+} = {}): SessionRepository {
+  let user: User | null = signedIn ? demoUser : null;
   return {
     current: () => Promise.resolve(user),
-    logIn: (email, password) => {
-      if (email !== DEMO_CREDENTIALS.email || password !== DEMO_CREDENTIALS.password) {
-        return Promise.reject(new InvalidCredentialsError());
-      }
-      user = profile;
-      return Promise.resolve(user);
-    },
+    startLogIn,
     updatePreferences: (changes) => {
       if (user === null) {
         return Promise.reject(new Error('Session expired'));
       }
-      profile = { ...user, preferences: { ...user.preferences, ...changes } };
-      user = profile;
+      user = { ...user, preferences: { ...user.preferences, ...changes } };
       return Promise.resolve(user);
     },
     logOut: () => {
@@ -47,34 +42,21 @@ export function createFakeSessionRepository({ signedIn = true } = {}): SessionRe
   };
 }
 
-/** Behaviour every `SessionRepository` adapter must share; `create` returns a signed-out one. */
+/** Behaviour every `SessionRepository` adapter must share; `create` returns a signed-in one. */
 export function describeSessionRepositoryContract(
   name: string,
   create: () => SessionRepository,
 ): void {
   describe(`${name} satisfies the SessionRepository contract`, () => {
-    it('has no user before logging in', async () => {
-      await expect(create().current()).resolves.toBeNull();
-    });
-
-    it('logs in with valid credentials and keeps the session', async () => {
+    it('keeps the user between reads', async () => {
       const repository = create();
 
-      const user = await repository.logIn(DEMO_CREDENTIALS.email, DEMO_CREDENTIALS.password);
-
-      expect(user).toEqual(demoUser);
+      await expect(repository.current()).resolves.toEqual(demoUser);
       await expect(repository.current()).resolves.toEqual(demoUser);
     });
 
-    it('rejects a wrong password', async () => {
-      await expect(create().logIn(DEMO_CREDENTIALS.email, 'wrong')).rejects.toThrow(
-        InvalidCredentialsError,
-      );
-    });
-
-    it('updates individual preferences and keeps them after logging in again', async () => {
+    it('updates individual preferences and needs a session for it', async () => {
       const repository = create();
-      await repository.logIn(DEMO_CREDENTIALS.email, DEMO_CREDENTIALS.password);
       await repository.updatePreferences({
         defaultWordLanguage: 'fr',
         showDictionarySources: false,
@@ -88,16 +70,14 @@ export function describeSessionRepositoryContract(
         theme: 'dark',
         showReviewContextBeforeAnswer: false,
       });
+      await expect(repository.current()).resolves.toMatchObject({ preferences });
 
       await repository.logOut();
       await expect(repository.updatePreferences({ theme: 'light' })).rejects.toThrow();
-      const user = await repository.logIn(DEMO_CREDENTIALS.email, DEMO_CREDENTIALS.password);
-      expect(user.preferences).toEqual(preferences);
     });
 
     it('ends the session on log-out', async () => {
       const repository = create();
-      await repository.logIn(DEMO_CREDENTIALS.email, DEMO_CREDENTIALS.password);
 
       await repository.logOut();
 

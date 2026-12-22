@@ -1,8 +1,9 @@
 import { MutationCache, QueryCache, QueryClient } from '@tanstack/react-query';
 
 import {
+  AccessDeniedError,
   createHttpSessionRepository,
-  InvalidCredentialsError,
+  readAccessDenial,
   type SessionRepository,
   sessionKeys,
 } from '@/entities/session';
@@ -33,14 +34,16 @@ export interface AppDependencies {
 
 /** Failures the UI explains to the user; they are logged at `info` instead of `error`. */
 const isExpected = (error: unknown): boolean =>
-  error instanceof InvalidCredentialsError ||
+  error instanceof AccessDeniedError ||
   error instanceof DuplicateWordError ||
   error instanceof WordNotFoundError ||
+  readAccessDenial(error) !== undefined ||
   isApiError(error, 401);
 
 /**
  * Creates a query client that logs failed queries and mutations. A `401` from any request marks
- * the session as ended, so the authenticated layout sends the user to the log-in page.
+ * the session as ended, so the authenticated layout sends the user to the log-in page. When the
+ * account loses its access, the session is read again and the layout shows the reason.
  */
 export function createQueryClient(logger: Logger): QueryClient {
   const report = (message: string, error: unknown, context: Record<string, unknown>): void => {
@@ -53,6 +56,8 @@ export function createQueryClient(logger: Logger): QueryClient {
   const endSession = (error: unknown): void => {
     if (isApiError(error, 401)) {
       client.setQueryData(sessionKeys.current(), null);
+    } else if (readAccessDenial(error) !== undefined) {
+      void client.resetQueries({ queryKey: sessionKeys.current() });
     }
   };
   const client: QueryClient = new QueryClient({

@@ -32,6 +32,12 @@ export async function startMockWorker(baseUrl: string): Promise<void> {
     },
   );
   db.reset({ signedIn: sessionStorage.getItem(SESSION_KEY) === 'true' });
+  // Stands in for the log-in gateway: any log-in succeeds and returns to the requested page.
+  if (window.location.pathname === '/auth/login') {
+    db.logIn();
+    const next = new URLSearchParams(window.location.search).get('next') ?? '/';
+    window.history.replaceState(null, '', new URL(next, window.location.origin));
+  }
   const worker = setupWorker(...createHandlers(db, baseUrl));
   await worker.start({ onUnhandledFrame: 'bypass', quiet: true });
 }

@@ -15,7 +15,12 @@ import { NotFoundPage } from '@/pages/not-found';
 import { APP_NAME } from '@/shared/config';
 import { Spinner } from '@/shared/ui';
 
-import { loginSearchSchema, reviewSearchSchema, wordsSearchSchema } from './search';
+import {
+  loginErrorSearchSchema,
+  loginSearchSchema,
+  reviewSearchSchema,
+  wordsSearchSchema,
+} from './search';
 import { defaultViewTransition } from './view-transitions';
 import type { AppDependencies } from '../composition/dependencies';
 import { AuthenticatedLayout } from '../layouts/authenticated-layout';
@@ -57,6 +62,10 @@ const authenticatedRoute = createRoute({
   getParentRoute: () => rootRoute,
   id: '_authenticated',
   beforeLoad: async ({ context, location }) => {
+    const { login_error } = loginErrorSearchSchema.parse(location.search);
+    if (login_error !== undefined) {
+      redirect({ to: '/login', search: { login_error }, replace: true, throw: true });
+    }
     const user = await context.queryClient.query(sessionQueries.current(context.sessionRepository));
     if (user === null) {
       redirect({ to: '/login', search: { redirect: location.href }, throw: true });

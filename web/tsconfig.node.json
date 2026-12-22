@@ -11,7 +11,6 @@
     "types",
     "src/shared/config/schema.ts",
     "src/shared/config/app-name.ts",
-    "src/shared/mocks/credentials.ts",
     "*.config.ts",
     "plopfile.ts",
     "scripts",

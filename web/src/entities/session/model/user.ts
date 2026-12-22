@@ -22,11 +22,16 @@ export interface User {
   readonly preferences: Preferences;
 }
 
-/** Raised when the email or password is wrong. */
-export class InvalidCredentialsError extends Error {
-  override readonly name = 'InvalidCredentialsError';
+/** Why a person who is logged in cannot use Lexikon. */
+export type AccessDenial = 'access-not-granted' | 'email-not-verified' | 'email-taken';
 
-  constructor() {
-    super('Wrong email or password');
+/** Raised when the log-in succeeded but the account has no access. */
+export class AccessDeniedError extends Error {
+  override readonly name = 'AccessDeniedError';
+  readonly reason: AccessDenial;
+
+  constructor(reason: AccessDenial) {
+    super(`Access denied: ${reason}`);
+    this.reason = reason;
   }
 }

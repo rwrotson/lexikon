@@ -25,3 +25,7 @@
 .lead {
   color: var(--color-text-muted);
 }
+
+.error {
+  color: var(--color-danger);
+}

@@ -4,7 +4,7 @@ This file describes repository conventions for coding agents. Each layer in `src
 
 ## Project Overview
 
-The Lexikon web interface: log in, browse, search, add, edit, and delete saved words, and review them with flashcards, typing, cloze, and listening. It talks to `../backend` through the session cookie. Created from the React SPA template in `~/dev/templates`: Feature-Sliced Design with ports and adapters, TanStack Router, Query, and Form, an API client generated from the backend's OpenAPI schema, CSS Modules with design tokens on Base UI primitives, and runtime configuration delivered as one nginx image.
+The Lexikon web interface: log in, browse, search, add, edit, and delete saved words, and review them with flashcards, typing, cloze, and listening. It talks to `../backend` through the log-in gateway uye-gate, whose session cookie it uses. Created from the React SPA template in `~/dev/templates`: Feature-Sliced Design with ports and adapters, TanStack Router, Query, and Form, an API client generated from the backend's OpenAPI schema, CSS Modules with design tokens on Base UI primitives, and runtime configuration delivered as one nginx image.
 
 Package: `lexikon-web` | Entry point: `src/app/main.tsx` | Tooling: Node 24 LTS and pnpm 12 pinned in `mise.toml`
 
@@ -14,7 +14,7 @@ Tool versions come from `mise.toml` (`mise install`). Every task is a pnpm scrip
 
 ```bash
 pnpm install --frozen-lockfile   # install; also installs Git hooks
-pnpm dev                         # dev server, API mocked by MSW (demo@example.com / demo)
+pnpm dev                         # dev server, API mocked by MSW; any log-in succeeds
 APP_ENABLE_MOCKS=false pnpm dev  # dev server proxying /api to the backend on localhost:8000
 pnpm check                       # fmt:check, typecheck, lint, lint:css, lint:arch, api:check, test (coverage)
 
@@ -72,7 +72,8 @@ Versioning is CalVer (`YYYY.MM.N`, tag `vYYYY.MM.N`) at the repository root, sha
 ## Lexikon specifics
 
 - The backend accepts cookie-authenticated writes only when `Origin` matches `Host`, so the app must be served from the API's origin: a reverse proxy routes `/api` to the backend and `APP_API_BASE_URL` stays empty. The dev proxy keeps `changeOrigin: false` for the same reason.
-- `entities/session` reads `/auth/me` (`null` when signed out). The pathless `_authenticated` route checks it in `beforeLoad`; a `401` from any query or mutation sets it to `null` (`createQueryClient()`), and `AuthenticatedLayout` then redirects to `/login?redirect=…`.
+- Log-in and log-out belong to [uye-gate](https://github.com/uye-ltd/uye-gate): `startLogIn(path)` leaves the app for `/auth/login?next=<path>`, `logOut()` posts to `/auth/logout` and then to the backend, which ends sessions from password log-ins. Failures return as `/?login_error=<reason>` and are shown on `/login`. Only the button starts a log-in: an automatic one would loop. The mocks answer `/auth/login` in `shared/mock-worker`; with a real backend the dev server serves `dev/password-login.html` instead of the gateway.
+- `entities/session` reads `/auth/me` (`null` when signed out, `AccessDeniedError` for a `403` with a `urn:lexikon:` type, shown by `RouteError` as `AccessDeniedPage`). The pathless `_authenticated` route checks it in `beforeLoad`; a `401` from any query or mutation sets it to `null` (`createQueryClient()`), and `AuthenticatedLayout` then redirects to `/login?redirect=…`. A `403` with such a type makes it read the session again. `502`–`504` never sign the user out.
 - `entities/word` owns words and reviews (queue, grading, history). Grades map to SM-2 scores in the HTTP adapter (again 1, hard 3, good 4, easy 5). Grading and undoing mark word queries stale without refetching.
 - `widgets/word-details` edits a word in place: `features/edit-word` has `EditableField` (read as text; Enter, or ⌘/Ctrl+Enter in multi-line fields, or leaving it saves; Esc cancels) inside `EditScopeProvider`, which keeps one field open. The word page blocks leaving while the open field cannot be saved. Changing the headword keeps the dictionary entry.
 - Synonyms, antonyms, derived, and related terms of the entry link to saved words or add them (`features/add-related-word`: entry, translation, create, Undo toast). The review history is a memory curve of intervals (`ui/memory-curve.tsx`; not a recall probability) with the log in `details`. Page keys: E edits the translation, Delete opens the delete dialog, J and K step through words.
