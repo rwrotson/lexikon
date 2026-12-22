@@ -53,6 +53,7 @@ class FakeDatabase:
     password_hashes: dict[UUID, str] = field(default_factory=dict)
     sessions: dict[str, WebSession] = field(default_factory=dict)
     reviews: dict[UUID, Review] = field(default_factory=dict)
+    subjects: dict[UUID, str] = field(default_factory=dict)
 
     def copy(self) -> FakeDatabase:
         """Snapshot the tables for a transaction."""
@@ -63,20 +64,48 @@ class FakeDatabase:
             dict(self.password_hashes),
             dict(self.sessions),
             dict(self.reviews),
+            dict(self.subjects),
         )
 
 
 class FakeUsers:
-    """Mirror the PostgreSQL user repository, including the unique email."""
+    """Mirror the PostgreSQL user repository, including the unique email and subject."""
 
     def __init__(self, database: FakeDatabase) -> None:
         self._database = database
 
-    async def add(self, user: User) -> None:
-        """Stage a user unless the email is taken."""
-        if any(existing.email == user.email for existing in self._database.users.values()):
+    async def add(self, user: User, subject: str | None = None) -> None:
+        """Stage a user unless the email or subject is taken."""
+        if await self.get_by_email(user.email) is not None:
             raise UserAlreadyExistsError(user.email)
         self._database.users[user.id] = user
+        if subject is not None:
+            await self.link_subject(user.id, subject)
+
+    async def get_by_subject(self, subject: str) -> User | None:
+        """Find a user by the linked subject."""
+        linked = (key for key, value in self._database.subjects.items() if value == subject)
+        return self._database.users.get(next(linked, UUID(int=0)))
+
+    async def link_subject(self, user_id: UUID, subject: str) -> bool:
+        """Link a subject once."""
+        if user_id in self._database.subjects:
+            return False
+        if subject in self._database.subjects.values():
+            raise UserAlreadyExistsError(subject)
+        self._database.subjects[user_id] = subject
+        return True
+
+    async def update_email(self, user_id: UUID, email: str) -> User | None:
+        """Change the email unless it is taken."""
+        user = self._database.users.get(user_id)
+        if user is None:
+            return None
+        if await self.get_by_email(email) not in (None, user):
+            raise UserAlreadyExistsError(email)
+        updated = replace(user, email=email)
+        self._database.users[user_id] = updated
+        return updated
 
     async def get_by_email(self, email: str) -> User | None:
         """Find a user by email."""
@@ -394,6 +423,7 @@ class FakeUnitOfWork:
         self.database.password_hashes = dict(self._working.password_hashes)
         self.database.sessions = dict(self._working.sessions)
         self.database.reviews = dict(self._working.reviews)
+        self.database.subjects = dict(self._working.subjects)
         self.commits += 1
 
 

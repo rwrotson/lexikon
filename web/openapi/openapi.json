@@ -168,6 +168,13 @@
               "application/problem+json": { "schema": { "$ref": "#/components/schemas/Problem" } },
               "application/json": { "schema": { "$ref": "#/components/schemas/Problem" } }
             }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": { "schema": { "$ref": "#/components/schemas/Problem" } },
+              "application/json": { "schema": { "$ref": "#/components/schemas/Problem" } }
+            }
           }
         },
         "security": [{ "HTTPBearer": [] }, { "APIKeyCookie": [] }]
@@ -2183,7 +2190,7 @@
       },
       "HTTPBearer": {
         "type": "http",
-        "description": "API token issued by `lexikon-admin`",
+        "description": "API token issued by `lexikon-admin`, or an access token from Keycloak",
         "scheme": "bearer"
       }
     }

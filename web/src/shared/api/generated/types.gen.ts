@@ -961,6 +961,10 @@ export type AuthMeErrors = {
    */
   401: Problem;
   /**
+   * Forbidden
+   */
+  403: Problem;
+  /**
    * Unprocessable Content
    */
   422: Problem;

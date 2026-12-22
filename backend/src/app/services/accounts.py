@@ -10,6 +10,7 @@ from app.services.unit_of_work import UnitOfWork
 
 TOKEN_PREFIX = "lx_"  # noqa: S105 - public marker that identifies Lexikon tokens
 SESSION_PREFIX = "lxs_"
+DEFAULT_NATIVE_LANGUAGE = "ru"
 # Limits last_used_at writes to one per token or session per interval.
 TOKEN_TOUCH_INTERVAL = timedelta(minutes=1)
 SESSION_LIFETIME = timedelta(days=30)
@@ -130,12 +131,24 @@ class UserNotFoundError(NotFoundError):
 class UserRepository(Protocol):
     """Store and look up users within a unit of work."""
 
-    async def add(self, user: User) -> None:
-        """Stage a user; raise `UserAlreadyExistsError` when the email is taken."""
+    async def add(self, user: User, subject: str | None = None) -> None:
+        """Stage a user; raise `UserAlreadyExistsError` when the email or subject is taken."""
         ...
 
     async def get_by_email(self, email: str) -> User | None:
         """Find a user by normalized email."""
+        ...
+
+    async def get_by_subject(self, subject: str) -> User | None:
+        """Find the user linked to an identity provider's subject."""
+        ...
+
+    async def link_subject(self, user_id: UUID, subject: str) -> bool:
+        """Link a user to a subject unless the user has one; raise when the subject is taken."""
+        ...
+
+    async def update_email(self, user_id: UUID, email: str) -> User | None:
+        """Change a user's email; raise `UserAlreadyExistsError` when it is taken."""
         ...
 
     async def list_all(self) -> list[User]:
@@ -306,6 +319,11 @@ async def issue_token(
         await unit_of_work.tokens.add(token, hash_token(secret))
         await unit_of_work.commit()
     return IssuedToken(token=token, secret=secret)
+
+
+def is_api_token(secret: str) -> bool:
+    """Tell Lexikon's own API tokens from access tokens of the identity provider."""
+    return secret.startswith(TOKEN_PREFIX)
 
 
 def verify_api_token(secret: str, signer: TokenSigner) -> UUID | None:

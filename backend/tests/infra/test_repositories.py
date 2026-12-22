@@ -9,7 +9,6 @@ from sqlalchemy.exc import IntegrityError, OperationalError
 from sqlalchemy.ext.asyncio import AsyncSession, AsyncSessionTransaction
 
 from app.infra.storage.repositories import (
-    USER_EMAIL_UNIQUE_CONSTRAINT,
     PostgresApiTokenRepository,
     PostgresReviewRepository,
     PostgresSessionRepository,
@@ -92,11 +91,38 @@ async def test_user_add_flushes_new_row(session: MagicMock) -> None:
     session.flush.assert_awaited_once()
 
 
-async def test_user_add_translates_taken_email(session: MagicMock) -> None:
-    session.flush.side_effect = violation(USER_EMAIL_UNIQUE_CONSTRAINT)
+@pytest.mark.parametrize("constraint", ["users_email_key", "users_oidc_subject_key"])
+async def test_user_writes_translate_taken_email_and_subject(
+    session: MagicMock, constraint: str
+) -> None:
+    session.flush.side_effect = session.scalar.side_effect = violation(constraint)
+    users = PostgresUserRepository(session)
 
     with pytest.raises(UserAlreadyExistsError):
-        await PostgresUserRepository(session).add(make_user())
+        await users.add(make_user(), "subject")
+    with pytest.raises(UserAlreadyExistsError):
+        await users.link_subject(uuid4(), "subject")
+    with pytest.raises(UserAlreadyExistsError):
+        await users.update_email(uuid4(), "ada@example.test")
+
+
+async def test_user_subjects_are_read_and_linked(session: MagicMock) -> None:
+    users = PostgresUserRepository(session)
+    session.scalar.return_value = None
+    assert await users.get_by_subject("subject") is None
+    assert not await users.link_subject(uuid4(), "subject")
+    assert await users.update_email(uuid4(), "ada@example.test") is None
+
+    session.scalar.return_value = UserRow(
+        id=uuid4(), email="ada@example.test", native_language="ru", created_at=START
+    )
+    assert await users.link_subject(uuid4(), "subject")
+    for user in (
+        await users.get_by_subject("subject"),
+        await users.update_email(uuid4(), "ada@example.test"),
+    ):
+        assert user is not None
+        assert user.email == "ada@example.test"
 
 
 async def test_other_integrity_errors_propagate(session: MagicMock) -> None:
@@ -298,24 +324,28 @@ async def test_word_add_translates_duplicate(session: MagicMock) -> None:
 
 async def test_unit_of_work_commits_or_rolls_back(session: MagicMock) -> None:
     transaction = create_autospec(AsyncSessionTransaction, instance=True)
-    transaction.is_active = True
     # AsyncSession.begin() returns an awaitable transaction.
     session.begin = AsyncMock(return_value=transaction)
 
     with pytest.raises(RuntimeError, match="not active"):
         await PostgresUnitOfWork(session).commit()
 
+    session.in_transaction.return_value = False
     async with PostgresUnitOfWork(session) as unit_of_work:
         await unit_of_work.commit()
     transaction.commit.assert_awaited_once()
-    transaction.rollback.assert_awaited_once()
+    session.rollback.assert_not_awaited()
+
+    session.in_transaction.return_value = True
+    async with PostgresUnitOfWork(session):
+        pass
+    session.rollback.assert_awaited_once()
 
 
 async def test_unit_of_work_reports_an_unreachable_database(session: MagicMock) -> None:
     transaction = create_autospec(AsyncSessionTransaction, instance=True)
-    transaction.is_active = True
     lost = OperationalError("SELECT 1", {}, Exception("connection refused"))
-    transaction.rollback.side_effect = lost
+    session.rollback.side_effect = lost
     session.begin = AsyncMock(return_value=transaction)
 
     with pytest.raises(UnavailableError, match="Database is unavailable") as caught:
@@ -329,8 +359,7 @@ async def test_unit_of_work_keeps_statement_errors_when_rollback_fails(
     session: MagicMock,
 ) -> None:
     transaction = create_autospec(AsyncSessionTransaction, instance=True)
-    transaction.is_active = True
-    transaction.rollback.side_effect = OperationalError("ROLLBACK", {}, Exception("gone"))
+    session.rollback.side_effect = OperationalError("ROLLBACK", {}, Exception("gone"))
     session.begin = AsyncMock(return_value=transaction)
 
     with pytest.raises(OperationalError, match="ROLLBACK"):

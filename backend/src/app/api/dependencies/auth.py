@@ -4,7 +4,7 @@ from urllib.parse import urlsplit
 from fastapi import Depends, HTTPException, Request
 from fastapi.security import APIKeyCookie, HTTPAuthorizationCredentials, HTTPBearer
 
-from app.api.dependencies.lexikon import Signer, UnitOfWork, open_unit_of_work
+from app.api.dependencies.lexikon import Identities, Signer, UnitOfWork, open_unit_of_work
 from app.api.dependencies.storage import Storage
 from app.services.accounts import (
     AccountsUnitOfWork,
@@ -12,13 +12,18 @@ from app.services.accounts import (
     User,
     authenticate,
     authenticate_session,
+    is_api_token,
     verify_api_token,
 )
+from app.services.identity import Identity, authorize, sign_in
 
 SESSION_COOKIE = "lexikon_session"
 SAFE_METHODS = frozenset({"GET", "HEAD", "OPTIONS"})
 
-bearer = HTTPBearer(auto_error=False, description="API token issued by `lexikon-admin`")
+bearer = HTTPBearer(
+    auto_error=False,
+    description="API token issued by `lexikon-admin`, or an access token from Keycloak",
+)
 session_cookie = APIKeyCookie(
     name=SESSION_COOKIE,
     auto_error=False,
@@ -39,13 +44,26 @@ def require_same_origin(request: Request) -> None:
         raise HTTPException(status_code=403, detail="Cross-origin request rejected")
 
 
+async def get_identity(credentials: BearerCredentials, identities: Identities) -> Identity | None:
+    """Verify an access token from Keycloak; None for API tokens and without a bearer token."""
+    if identities is None or credentials is None or is_api_token(credentials.credentials):
+        return None
+    return await authorize(credentials.credentials, identities)
+
+
+AccessIdentity = Annotated[Identity | None, Depends(get_identity)]
+
+
 async def get_current_user(
     request: Request,
     credentials: BearerCredentials,
+    identity: AccessIdentity,
     session: SessionSecret,
     unit_of_work: UnitOfWork,
 ) -> User:
     """Authenticate the bearer token or the session cookie, or reject the request with 401."""
+    if identity is not None:
+        return await sign_in(identity, unit_of_work)
     if credentials is not None:
         user = await authenticate(credentials.credentials, unit_of_work)
         if user is None:
@@ -75,14 +93,18 @@ def _require_signed_token(token: str, signer: TokenSigner | None) -> None:
         raise HTTPException(status_code=401, detail=detail, headers=CHALLENGE)
 
 
-async def require_lookup_access(
+async def require_lookup_access(  # noqa: PLR0913 - every parameter is an injected dependency
+    *,
     request: Request,
     credentials: BearerCredentials,
+    identity: AccessIdentity,
     session: SessionSecret,
     signer: Signer,
     storage: Storage,
 ) -> None:
     """Verify a signed token or a same-origin browser session for provider lookups."""
+    if identity is not None:
+        return
     if credentials is not None:
         # A deleted token may still verify, so this dependency is only for provider lookups.
         _require_signed_token(credentials.credentials, signer)

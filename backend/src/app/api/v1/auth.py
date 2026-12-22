@@ -123,7 +123,7 @@ async def logout(
     set_session_cookie(response, "", 0, settings)
 
 
-@router.get("/me", responses=problem_responses(401))
+@router.get("/me", responses=problem_responses(401, 403))
 async def me(user: CurrentUser) -> UserResponse:
     """Return the user authenticated by the bearer token or the session cookie."""
     return to_response(user)

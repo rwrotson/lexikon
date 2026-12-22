@@ -37,6 +37,7 @@ class UserRow(Base):
     native_language: Mapped[str] = mapped_column(String(LANGUAGE_LENGTH))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
     password_hash: Mapped[str | None] = mapped_column(String(255))
+    oidc_subject: Mapped[str | None] = mapped_column(String(255), unique=True)
     show_dictionary_sources: Mapped[bool] = mapped_column(Boolean, server_default=true())
     theme: Mapped[Theme] = mapped_column(String(6), server_default="system")
     default_word_language: Mapped[str | None] = mapped_column(String(LANGUAGE_LENGTH))

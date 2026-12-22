@@ -16,6 +16,7 @@ from app.infra.storage.base import (
     StorageUnavailableError,
 )
 from app.services.accounts import (
+    DEFAULT_NATIVE_LANGUAGE,
     AccountsUnitOfWork,
     PasswordHasher,
     TokenSigner,
@@ -38,7 +39,9 @@ def build_parser() -> argparse.ArgumentParser:
 
     user = commands.add_parser("create-user", help="create a user")
     user.add_argument("email")
-    user.add_argument("--native-language", default="ru", help="language translations target")
+    user.add_argument(
+        "--native-language", default=DEFAULT_NATIVE_LANGUAGE, help="language translations target"
+    )
 
     token = commands.add_parser("create-token", help="issue an API token and print it once")
     token.add_argument("email")

@@ -23,6 +23,7 @@ from app.core.logging import configure_logging
 from app.core.middleware import RequestMiddleware
 from app.core.telemetry import configure_tracing
 from app.infra.dictionary.factory import create_dictionary
+from app.infra.security.keycloak import create_identity_verifier
 from app.infra.security.passwords import Argon2PasswordHasher
 from app.infra.security.tokens import create_token_signer
 from app.infra.storage.base import StorageManager
@@ -74,6 +75,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                     proxy_url=proxy_url,
                 )
                 cleanup.push_async_callback(dictionary.close)
+                identities = create_identity_verifier(config.keycloak)
+                if identities is not None:
+                    cleanup.push_async_callback(identities.close)
                 structlog.get_logger().info("application_started", environment=config.environment)
                 yield {
                     "container": AppContainer(
@@ -83,6 +87,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                         dictionary=dictionary,
                         passwords=Argon2PasswordHasher(),
                         token_signer=create_token_signer(config.token_secret),
+                        identities=identities,
                     )
                 }
         finally:

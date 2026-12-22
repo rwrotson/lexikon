@@ -11,6 +11,13 @@ from app.core.problems import PROBLEM_MEDIA_TYPE, Problem, problem_response
 from app.services.accounts import InvalidCredentialsError
 from app.services.dictionary import DictionaryUnavailableError
 from app.services.errors import ConflictError, InvalidInputError, NotFoundError, UnavailableError
+from app.services.identity import (
+    AccessNotGrantedError,
+    EmailNotVerifiedError,
+    EmailTakenError,
+    IdentityUnavailableError,
+    InvalidAccessTokenError,
+)
 from app.services.translation import TranslationUnavailableError
 
 
@@ -23,6 +30,11 @@ def problem_responses(*statuses: int) -> dict[int | str, dict[str, Any]]:
     }
 
 
+ACCOUNT_PROBLEMS: dict[type[Exception], str] = {
+    AccessNotGrantedError: "urn:lexikon:access-not-granted",
+    EmailNotVerifiedError: "urn:lexikon:email-not-verified",
+    EmailTakenError: "urn:lexikon:email-taken",
+}
 PROBLEM_RESPONSES = problem_responses(422, 500, 503)
 
 
@@ -50,6 +62,34 @@ async def validation_error(request: Request, exc: Exception) -> Response:
 async def unauthorized(request: Request, exc: Exception) -> Response:
     """Render rejected credentials as a problem response."""
     return problem_response(401, detail=str(exc), instance=request.url.path)
+
+
+async def invalid_access_token(request: Request, exc: Exception) -> Response:
+    """Render a rejected access token as a problem response with a bearer challenge."""
+    return problem_response(
+        401,
+        detail=str(exc),
+        instance=request.url.path,
+        headers={"WWW-Authenticate": 'Bearer error="invalid_token"'},
+    )
+
+
+async def account_refused(request: Request, exc: Exception) -> Response:
+    """Render a valid login that cannot use Lexikon; the type tells clients the reason."""
+    return problem_response(
+        403, detail=str(exc), instance=request.url.path, type=ACCOUNT_PROBLEMS[type(exc)]
+    )
+
+
+async def identity_unavailable(request: Request, exc: Exception) -> Response:
+    """Render missing signing keys as a temporary failure rather than a rejected login."""
+    return problem_response(
+        503,
+        detail=str(exc),
+        instance=request.url.path,
+        headers={"Retry-After": "5"},
+        type="urn:lexikon:identity-unavailable",
+    )
 
 
 async def not_found(request: Request, exc: Exception) -> Response:
@@ -82,6 +122,10 @@ def register_error_handlers(application: FastAPI) -> None:
     application.add_exception_handler(HTTPException, http_error)
     application.add_exception_handler(RequestValidationError, validation_error)
     application.add_exception_handler(InvalidCredentialsError, unauthorized)
+    application.add_exception_handler(InvalidAccessTokenError, invalid_access_token)
+    for error in ACCOUNT_PROBLEMS:
+        application.add_exception_handler(error, account_refused)
+    application.add_exception_handler(IdentityUnavailableError, identity_unavailable)
     application.add_exception_handler(NotFoundError, not_found)
     application.add_exception_handler(ConflictError, conflict)
     application.add_exception_handler(InvalidInputError, invalid_input)
