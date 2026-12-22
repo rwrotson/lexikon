@@ -164,5 +164,7 @@ test('keeps the schedule of words practised before they are due', async ({ page 
   await expect(page.getByText(/1 answer was practice/)).toBeVisible();
   await page.getByRole('link', { name: 'Fernweh' }).click();
   await expect(page.getByText('Not reviewed yet.')).toBeVisible();
-  await expect(page.getByText('due in 12 days')).toBeVisible();
+  await expect(
+    page.getByRole('region', { name: 'Word', exact: true }).getByText('due in 12 days'),
+  ).toBeVisible();
 });

@@ -66,6 +66,7 @@
 
   --shadow-popup: 0 12px 36px rgb(23 19 43 / 22%);
   --shadow-pop: 4px 4px 0 var(--color-outline);
+  --z-sticky: 1;
   --z-dialog: 100;
   --z-toast: 200;
   --content-width: 80rem;

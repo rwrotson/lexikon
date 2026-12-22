@@ -1,6 +1,12 @@
 import * as z from 'zod';
 
-import { EXERCISE_CHOICES, LANGUAGE_PATTERN, WORD_LIMITS, WORD_STATUSES } from '@/entities/word';
+import {
+  EXERCISE_CHOICES,
+  LANGUAGE_PATTERN,
+  WORD_LIMITS,
+  WORD_SORTS,
+  WORD_STATUSES,
+} from '@/entities/word';
 
 const language = z.string().regex(LANGUAGE_PATTERN).optional().catch(undefined);
 
@@ -13,11 +19,14 @@ export const loginSearchSchema = z.object({
     .catch(undefined),
 });
 
-/** Search params of `/words`: the list filters; invalid values are dropped. */
+/** Search params of `/words` and its word pages: the list filters; invalid values are dropped. */
 export const wordsSearchSchema = z.object({
   q: z.string().trim().min(1).max(WORD_LIMITS.query).optional().catch(undefined),
   language,
   status: z.enum(WORD_STATUSES).optional().catch(undefined),
+  tag: z.string().trim().min(1).max(50).optional().catch(undefined),
+  difficult: z.literal(true).optional().catch(undefined),
+  sort: z.enum(WORD_SORTS).optional().catch(undefined),
 });
 
 /**

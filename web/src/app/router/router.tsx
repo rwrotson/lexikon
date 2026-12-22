@@ -96,12 +96,20 @@ const wordsRoute = createRoute({
   loaderDeps: ({ search }) => search,
   // Starts the request in parallel with the page chunk. Errors are swallowed so that `WordList`
   // shows them with a retry instead of the route error page.
+  // Opening a word keeps the list, so the loader runs only for new filters or a retry.
+  shouldReload: false,
   loader: async ({ context, deps }) => {
     await context.queryClient
       .infiniteQuery(wordQueries.list(context.wordRepository, deps))
       .catch(() => undefined);
   },
   component: lazyRouteComponent(() => import('@/pages/words'), 'WordsPage'),
+});
+
+const wordsIndexRoute = createRoute({
+  getParentRoute: () => wordsRoute,
+  path: '/',
+  component: lazyRouteComponent(() => import('@/pages/words'), 'WordsEmpty'),
 });
 
 const newWordRoute = createRoute({
@@ -112,8 +120,8 @@ const newWordRoute = createRoute({
 });
 
 const wordRoute = createRoute({
-  getParentRoute: () => authenticatedRoute,
-  path: 'words/$wordId',
+  getParentRoute: () => wordsRoute,
+  path: '$wordId',
   head: title('Word'),
   loader: async ({ context, params }) => {
     await context.queryClient
@@ -142,9 +150,8 @@ const routeTree = rootRoute.addChildren([
   authenticatedRoute.addChildren([
     homeRoute,
     reviewRoute,
-    wordsRoute,
+    wordsRoute.addChildren([wordsIndexRoute, wordRoute]),
     newWordRoute,
-    wordRoute,
     settingsRoute,
     notFoundRoute,
   ]),

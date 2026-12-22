@@ -63,6 +63,29 @@ for (const colorScheme of ['light', 'dark'] as const) {
   });
 }
 
+for (const colorScheme of ['light', 'dark'] as const) {
+  test(`has no violations in the word list with two panes, ${colorScheme}`, async ({ page }) => {
+    await page.emulateMedia({ colorScheme });
+    await logIn(page, '/words');
+    await expect(page.getByRole('list', { name: 'Word list' })).toBeVisible();
+    await page.getByRole('button', { name: /^Filters/ }).click();
+    await expect(page.getByRole('button', { name: /^German/ })).toBeVisible();
+    expect((await scan(page)).violations).toEqual([]);
+
+    await page.getByRole('link', { name: 'Haus' }).click();
+    await expect(page.getByText('Not reviewed yet.')).toBeVisible();
+    expect((await scan(page)).violations).toEqual([]);
+
+    await page.getByRole('checkbox', { name: 'Select Haus' }).check();
+    await page.getByRole('button', { name: 'Tag' }).click();
+    await expect(page.getByRole('form', { name: 'Add tags' })).toBeVisible();
+    expect((await scan(page)).violations).toEqual([]);
+
+    await page.getByRole('switch', { name: /Self-check/ }).click();
+    expect((await scan(page)).violations).toEqual([]);
+  });
+}
+
 test('has no violations with the delete dialog open in dark mode', async ({ page }) => {
   await page.emulateMedia({ colorScheme: 'dark' });
   await logIn(page, '/words/0d9f1d2c-4d1b-4c55-9a43-0a2a5b0c0001');

@@ -1,28 +1,74 @@
+/* A flex column, so the selection bar can stick to the bottom of the scrolling area. */
 .root {
-  display: grid;
+  display: flex;
+  flex-direction: column;
   gap: var(--space-4);
 }
 
 .root > button {
-  justify-self: center;
+  align-self: center;
 }
 
-.filters {
+.controls,
+.panel {
   display: grid;
-  grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
-  align-items: end;
-  gap: var(--space-3) var(--space-4);
-}
-
-.chips {
-  display: flex;
-  flex-wrap: wrap;
-  grid-column: 1 / -1;
+  grid-template-columns: minmax(0, 1fr);
   gap: var(--space-2);
 }
 
+.chips,
+.actions,
+.toolbar,
+.line {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.chips {
+  flex-wrap: wrap;
+}
+
+/* One line that scrolls sideways; the padding leaves room for focus outlines. */
+.line {
+  position: relative;
+  padding: var(--space-1);
+  overflow-x: auto;
+  scrollbar-width: thin;
+}
+
+.line > * {
+  flex: none;
+  white-space: nowrap;
+}
+
+.toolbar {
+  justify-content: space-between;
+}
+
+.panel {
+  max-height: 40vh;
+  padding: var(--space-3);
+  overflow-y: auto;
+  border: var(--outline-width) solid var(--color-border);
+  border-radius: var(--radius-md);
+}
+
+.clear {
+  padding: var(--space-1) var(--space-2);
+  border: 0;
+  background: none;
+  color: var(--color-primary);
+  font: inherit;
+  font-size: var(--font-size-sm);
+  font-weight: 600;
+  text-decoration: underline;
+  cursor: pointer;
+}
+
 .chip {
-  padding: var(--space-1) var(--space-4);
+  max-width: 100%;
+  padding: var(--space-1) var(--space-3);
   border: var(--outline-width) solid var(--color-outline);
   border-radius: var(--radius-pill);
   background-color: var(--color-surface);
@@ -30,6 +76,7 @@
   font: inherit;
   font-size: var(--font-size-sm);
   font-weight: 600;
+  overflow-wrap: anywhere;
   cursor: pointer;
 }
 
@@ -37,23 +84,198 @@
   background-color: var(--color-primary-soft);
 }
 
+.chip[data-tone] {
+  border-color: var(--tone-1);
+  background-color: var(--tone-1);
+  color: var(--tone-ink);
+}
+
+.chip[data-tone='2'] {
+  border-color: var(--tone-2);
+  background-color: var(--tone-2);
+}
+
+.chip[data-tone='3'] {
+  border-color: var(--tone-3);
+  background-color: var(--tone-3);
+}
+
+.chip[data-tone='4'] {
+  border-color: var(--tone-4);
+  background-color: var(--tone-4);
+}
+
 .chip[aria-pressed='true'] {
+  border-color: var(--color-text);
   background-color: var(--color-text);
   color: var(--color-bg);
 }
 
+.count {
+  font-weight: 400;
+}
+
+.select {
+  max-width: 100%;
+  padding: var(--space-1) var(--space-2);
+  border: var(--outline-width) solid var(--color-outline);
+  border-radius: var(--radius-pill);
+  background-color: var(--color-surface);
+  color: var(--color-text);
+  font: inherit;
+  font-size: var(--font-size-sm);
+}
+
+.selectAll {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding-left: var(--space-3);
+  font-size: var(--font-size-sm);
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.checkbox {
+  flex: none;
+  width: var(--space-5);
+  height: var(--space-5);
+  margin: var(--space-1) 0 0;
+  accent-color: var(--color-primary);
+  cursor: pointer;
+}
+
+.selectAll .checkbox {
+  margin: 0;
+}
+
 .list {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: var(--space-2);
   margin: 0;
   padding: 0;
   list-style: none;
 }
 
+.root[data-selecting] .item,
+.root[data-selecting] .item * {
+  scroll-margin-bottom: 9rem;
+}
+
+.selfCheck {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.revealed {
+  flex: 1;
+  min-width: 0;
+  font-family: var(--font-serif);
+  overflow-wrap: anywhere;
+}
+
+.mask {
+  flex: 1;
+  height: var(--space-3);
+  border-radius: var(--radius-pill);
+  background-color: var(--color-surface-muted);
+}
+
+/* Positioned to stay above the link that covers the row. */
+.reveal {
+  position: relative;
+  flex: none;
+  min-width: var(--space-12);
+  padding: 0 var(--space-3);
+  border: var(--outline-width) solid var(--color-outline);
+  border-radius: var(--radius-pill);
+  background-color: var(--color-surface);
+  color: var(--color-text);
+  font: inherit;
+  font-size: var(--font-size-xs);
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.bar {
+  position: sticky;
+  bottom: var(--space-2);
+  display: grid;
+  gap: var(--space-2);
+  padding: var(--space-2) var(--space-3);
+  border: var(--outline-width) solid var(--color-outline);
+  border-radius: var(--radius-lg);
+  background-color: var(--color-surface);
+  box-shadow: var(--shadow-popup);
+}
+
+.barRow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  font-size: var(--font-size-sm);
+}
+
+.actions a {
+  border: var(--outline-width) solid transparent;
+  border-radius: var(--radius-pill);
+  background-color: var(--color-primary);
+  color: var(--color-primary-contrast);
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.actions a:hover {
+  background-color: var(--color-primary-hover);
+}
+
+.bar .actions button,
+.bar .actions a {
+  padding: var(--space-1) var(--space-3);
+  font-size: var(--font-size-sm);
+}
+
+.limit {
+  color: var(--color-text-muted);
+  font-size: var(--font-size-sm);
+}
+
+.visuallyHidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
 .empty {
+  display: grid;
+  justify-items: start;
+  gap: var(--space-3);
   color: var(--color-text-muted);
 }
 
 .error {
   color: var(--color-danger);
+}
+
+@media (width >= 64rem) {
+  .controls {
+    position: sticky;
+    top: 0;
+    z-index: var(--z-sticky);
+    padding-block: var(--space-1);
+    background-color: var(--color-bg);
+  }
+
+  .list .item,
+  .list .item * {
+    scroll-margin-top: 16rem;
+  }
 }

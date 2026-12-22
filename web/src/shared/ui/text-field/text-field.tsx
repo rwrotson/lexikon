@@ -6,6 +6,8 @@ import styles from './text-field.module.css';
 
 export interface TextFieldProps {
   readonly label: string;
+  /** Keeps the label for assistive technology only. */
+  readonly hideLabel?: boolean;
   readonly name: string;
   readonly value: string;
   readonly onChange: (value: string) => void;
@@ -23,6 +25,7 @@ export interface TextFieldProps {
 /** Labelled single-line text input with description and validation message. */
 export function TextField({
   label,
+  hideLabel = false,
   name,
   value,
   onChange,
@@ -43,7 +46,9 @@ export function TextField({
       className={styles.field}
     >
       {help === undefined ? (
-        <Field.Label className={styles.label}>{label}</Field.Label>
+        <Field.Label className={styles.label} data-hidden={hideLabel || undefined}>
+          {label}
+        </Field.Label>
       ) : (
         <FieldHelp label={label} description={help} labelClassName={styles.label} />
       )}

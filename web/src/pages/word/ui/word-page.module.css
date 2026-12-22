@@ -13,3 +13,10 @@
 .back:hover {
   color: var(--color-primary);
 }
+
+/* The list is next to the word. */
+@media (width >= 64rem) {
+  .back {
+    display: none;
+  }
+}

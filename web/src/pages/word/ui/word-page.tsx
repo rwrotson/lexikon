@@ -14,15 +14,17 @@ export function WordPage(): ReactNode {
   const navigate = route.useNavigate();
   const preferences = useCurrentUser()?.preferences;
   return (
-    <section className={styles.page}>
-      <Link to="/words" className={styles.back}>
+    <div className={styles.page}>
+      <Link to="/words" search resetScroll={false} className={styles.back}>
         ← All words
       </Link>
       <WordDetails
+        // A new word must not inherit the open edit form of the previous one.
+        key={wordId}
         showSources={preferences?.showDictionarySources}
         wordId={wordId}
-        onDeleted={() => void navigate({ to: '/words' })}
+        onDeleted={() => void navigate({ to: '/words', search: true, resetScroll: false })}
       />
-    </section>
+    </div>
   );
 }

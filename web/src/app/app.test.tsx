@@ -74,7 +74,7 @@ describe('App', () => {
 
     expect(await screen.findByRole('heading', { level: 1, name: 'Words' })).toBeVisible();
     expect(history.location.pathname).toBe('/words');
-    expect(screen.getByRole('button', { name: 'New', pressed: true })).toBeVisible();
+    expect(screen.getByRole('button', { name: 'Remove filter: New' })).toBeVisible();
     await userEvent.click(screen.getByRole('button', { name: 'Account menu' }));
     expect(await screen.findByRole('menu')).toHaveTextContent(DEMO_CREDENTIALS.email);
   });
@@ -316,5 +316,73 @@ describe('App', () => {
       expect(list.mock.calls.length).toBeGreaterThan(callsBeforeRetry);
     });
     expect(await screen.findByRole('alert')).toHaveTextContent('Something went wrong');
+  });
+
+  it('shows a word next to the list, keeping the filters and the list', async () => {
+    const repository = createFakeWordRepository([
+      haus,
+      makeWord({ id: '2', text: 'Baum', translation: 'дерево' }),
+    ]);
+    const list = vi.spyOn(repository, 'list');
+    const { history } = renderApp('/words?sort=text&tag=&difficult=no', {
+      wordRepository: repository,
+      queryClient: createQueryClient(createNoopLogger()),
+    });
+    expect(await screen.findByText('No word open')).toBeVisible();
+
+    await userEvent.click(screen.getByRole('link', { name: 'Haus' }));
+
+    expect(await screen.findByRole('heading', { level: 1, name: 'Haus' })).toBeVisible();
+    expect(screen.getAllByRole('heading', { level: 1 })).toHaveLength(1);
+    expect(history.location.pathname).toBe('/words/1');
+    expect(history.location.search).toContain('sort=text');
+    expect(screen.getByRole('link', { name: 'Haus' })).toHaveAttribute('aria-current', 'page');
+    await userEvent.keyboard('k');
+    expect(await screen.findByRole('heading', { level: 1, name: 'Baum' })).toBeVisible();
+    expect(history.location.search).toContain('sort=text');
+    expect(list).toHaveBeenCalledOnce();
+
+    await userEvent.click(screen.getByRole('checkbox', { name: 'Select Baum' }));
+    expect(screen.getByRole('link', { name: 'Train' })).toHaveAttribute(
+      'href',
+      `/review?ids=${encodeURIComponent('["2"]')}`,
+    );
+    await userEvent.click(screen.getByRole('button', { name: 'Delete' }));
+    const dialog = await screen.findByRole('alertdialog');
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Delete' }));
+
+    expect(await screen.findByText('No word open')).toBeVisible();
+    expect(history.location.pathname).toBe('/words');
+    expect(history.location.search).toContain('sort=text');
+  });
+
+  it('opens a linked word that is outside the loaded list', async () => {
+    const repository = createFakeWordRepository([haus]);
+    const { history } = renderApp('/words/1?language=fr', { wordRepository: repository });
+
+    expect(await screen.findByRole('heading', { level: 1, name: 'Haus' })).toBeVisible();
+    expect(await screen.findByText('No words match these filters.')).toBeVisible();
+    await userEvent.click(screen.getByRole('link', { name: /All words/ }));
+    await screen.findByText('No word open');
+    expect(history.location.search).toBe('?language=fr');
+  });
+
+  it('moves between the list and the word on a narrow screen', async () => {
+    const media = window.matchMedia.bind(window);
+    vi.spyOn(window, 'matchMedia').mockImplementation((query) =>
+      media(query === '(min-width: 64rem)' ? '(min-width: 10000px)' : query),
+    );
+    const scroll = vi.spyOn(window, 'scrollTo').mockImplementation(() => undefined);
+    renderApp('/words');
+
+    await userEvent.click(await screen.findByRole('link', { name: 'Haus' }));
+    await screen.findByRole('heading', { level: 1, name: 'Haus' });
+    expect(screen.getByRole('region', { name: 'Word' })).toHaveFocus();
+    await userEvent.click(screen.getByRole('link', { name: /All words/ }));
+
+    await waitFor(() => {
+      expect(screen.getByRole('link', { name: 'Haus' })).toHaveFocus();
+    });
+    expect(scroll).toHaveBeenCalledWith(0, 0);
   });
 });

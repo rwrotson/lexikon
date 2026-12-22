@@ -13,6 +13,7 @@ test.describe('editing words', () => {
     await page.getByRole('searchbox', { name: 'Search' }).fill('дом');
     await expect(page).toHaveURL(/q=/);
     await expect(list.getByRole('article')).toHaveCount(1);
+    await page.getByRole('button', { name: 'Filters' }).click();
     await page.getByRole('button', { name: 'Mature' }).click();
     await expect(page.getByText('No words match these filters.')).toBeVisible();
 
@@ -41,7 +42,7 @@ test.describe('editing words', () => {
     await page.getByRole('button', { name: 'Edit' }).click();
     await page.getByRole('textbox', { name: 'Translation' }).fill('дерево, ствол');
     await page.getByRole('button', { name: 'Save' }).click();
-    await expect(page.getByText('дерево, ствол')).toBeVisible();
+    await expect(page.getByRole('article', { name: 'Baum' }).last()).toContainText('дерево, ствол');
 
     await page.getByRole('button', { name: 'Delete word' }).click();
     await page.getByRole('alertdialog').getByRole('button', { name: 'Delete' }).click();
