@@ -1,1 +1,1 @@
-export { isInteractive, isTextEntry, useShortcuts } from './shortcuts';
+export { isInteractive, isShortcutTaken, isTextEntry, useShortcuts } from './shortcuts';

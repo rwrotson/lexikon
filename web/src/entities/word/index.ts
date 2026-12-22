@@ -4,6 +4,7 @@ export {
   EXERCISE_LABELS,
   exerciseName,
   formatCount,
+  formatDate,
   formatDateTime,
   formatDue,
   formatInterval,

@@ -33,14 +33,18 @@ for (const path of [
   });
 }
 
-for (const colorScheme of ['light', 'dark'] as const) {
-  test(`has no violations during a review, ${colorScheme}`, async ({ page }) => {
-    await page.emulateMedia({ colorScheme });
-    await installVoices(page, ['de-DE']);
-    await logIn(page, '/review?language=de');
+/** Opens the German review in the color scheme. */
+const openReview = async (page: Page, colorScheme: 'light' | 'dark') => {
+  await page.emulateMedia({ colorScheme });
+  await installVoices(page, ['de-DE']);
+  await logIn(page, '/review?language=de');
+};
 
-    for (const exercise of ['Typing', 'Cloze', 'Listening', 'Flashcard']) {
-      await page.reload();
+for (const colorScheme of ['light', 'dark'] as const) {
+  for (const exercise of ['Typing', 'Cloze', 'Listening', 'Flashcard']) {
+    test(`has no violations in the ${exercise} exercise, ${colorScheme}`, async ({ page }) => {
+      await openReview(page, colorScheme);
+
       await page.getByRole('radio', { name: exercise }).check();
       expect((await scan(page)).violations).toEqual([]);
       await page.getByRole('button', { name: 'Start review' }).click();
@@ -49,16 +53,60 @@ for (const colorScheme of ['light', 'dark'] as const) {
       await page.getByRole('button', { name: /I don’t know|Show answer/ }).click();
       await expect(page.getByRole('group', { name: 'How well did you recall it?' })).toBeVisible();
       expect((await scan(page)).violations).toEqual([]);
-    }
+    });
+  }
 
-    await page.keyboard.press('1');
-    for (const done of [0, 1]) {
+  test(`has no violations after a review, ${colorScheme}`, async ({ page }) => {
+    await openReview(page, colorScheme);
+    await page.getByRole('radio', { name: 'Flashcard' }).check();
+    await page.getByRole('button', { name: 'Start review' }).click();
+
+    // Each key waits for its card: a grade pressed before the buttons appear is lost.
+    const show = page.getByRole('button', { name: 'Show answer' });
+    const answers = page.getByRole('group', { name: 'How well did you recall it?' });
+    for (const [done, grade] of [
+      [0, '1'],
+      [0, '3'],
+      [1, '3'],
+    ] as const) {
       await expect(page.getByText(`${String(done)} of 2 done`)).toBeVisible();
+      await expect(show).toBeVisible();
       await page.keyboard.press('Space');
-      await page.keyboard.press('3');
+      await expect(answers).toBeVisible();
+      await page.keyboard.press(grade);
     }
     await expect(page.getByRole('link', { name: 'Haus' })).toBeVisible();
     await expect(page.getByText(/within 24 hours/)).toBeVisible();
+    expect((await scan(page)).violations).toEqual([]);
+  });
+}
+
+for (const colorScheme of ['light', 'dark'] as const) {
+  test(`has no violations on a word with an open field and a curve, ${colorScheme}`, async ({
+    page,
+  }) => {
+    await page.emulateMedia({ colorScheme });
+    await logIn(page, '/words');
+    // Recorded before the word is opened, so that its history includes the answer.
+    await page.evaluate(() =>
+      fetch('/api/v1/words/0d9f1d2c-4d1b-4c55-9a43-0a2a5b0c0001/reviews', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ grade: 4, exercise_type: 'flashcard' }),
+      }),
+    );
+    await page.getByRole('link', { name: 'Haus', exact: true }).click();
+    await expect(page.getByRole('img', { name: /Review intervals/ })).toBeVisible();
+    await page.getByText('Review log (1)').click();
+    expect((await scan(page)).violations).toEqual([]);
+
+    await page.getByRole('button', { name: 'Edit translation' }).click();
+    await expect(page.getByRole('textbox', { name: 'Translation' })).toBeFocused();
+    expect((await scan(page)).violations).toEqual([]);
+    await page.getByRole('textbox', { name: 'Translation' }).press('Escape');
+
+    await page.getByRole('button', { name: 'Add notes' }).click();
+    await expect(page.getByRole('textbox', { name: 'Notes' })).toBeFocused();
     expect((await scan(page)).violations).toEqual([]);
   });
 }
@@ -77,7 +125,7 @@ for (const colorScheme of ['light', 'dark'] as const) {
     expect((await scan(page)).violations).toEqual([]);
 
     await page.getByRole('checkbox', { name: 'Select Haus' }).check();
-    await page.getByRole('button', { name: 'Tag' }).click();
+    await page.getByRole('button', { name: 'Tag', exact: true }).click();
     await expect(page.getByRole('form', { name: 'Add tags' })).toBeVisible();
     expect((await scan(page)).violations).toEqual([]);
 

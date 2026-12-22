@@ -1,0 +1,103 @@
+.field {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: start;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+/* The edit button stays beside its value; only an open field takes a line of its own. */
+.field:not([data-editing]) {
+  flex-wrap: nowrap;
+}
+
+.value {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+/* A surface of its own, so that the field reads the same on a card tone. */
+.editor {
+  display: grid;
+  flex: 1 1 100%;
+  gap: var(--space-2);
+  min-width: 0;
+  padding: var(--space-3);
+  border-radius: var(--radius-lg);
+  background-color: var(--color-surface);
+  color: var(--color-text);
+  font-family: var(--font-sans);
+  font-size: var(--font-size-md);
+  font-weight: 400;
+  letter-spacing: normal;
+}
+
+.editor textarea {
+  resize: vertical;
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.keys {
+  color: var(--color-text-muted);
+  font-size: var(--font-size-xs);
+}
+
+.edit,
+.add {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-1);
+  min-width: 2rem;
+  min-height: 2rem;
+  padding: var(--space-1) var(--space-2);
+  border: var(--outline-width) solid transparent;
+  border-radius: var(--radius-pill);
+  background: transparent;
+  color: inherit;
+  font-family: var(--font-sans);
+  font-size: var(--font-size-sm);
+  font-weight: 600;
+  letter-spacing: normal;
+  cursor: pointer;
+}
+
+.add {
+  padding-inline: var(--space-3);
+  border-style: dashed;
+  border-color: currentcolor;
+}
+
+.edit:hover,
+.add:hover {
+  border-color: currentcolor;
+}
+
+.icon {
+  width: 1rem;
+  height: 1rem;
+  fill: none;
+  stroke: currentcolor;
+  stroke-linejoin: round;
+  stroke-width: 1.5;
+}
+
+.key {
+  font-family: var(--font-sans);
+  font-weight: 500;
+}
+
+/* Touch screens have no keys to press. */
+@media (hover: none) {
+  .key,
+  .keys {
+    display: none;
+  }
+}

@@ -39,9 +39,9 @@ test.describe('editing words', () => {
     await expect(page.getByRole('heading', { level: 1, name: 'Baum' })).toBeVisible();
     await expect(page.locator('mark')).toHaveText('Baum');
 
-    await page.getByRole('button', { name: 'Edit' }).click();
+    await page.getByRole('button', { name: 'Edit translation' }).click();
     await page.getByRole('textbox', { name: 'Translation' }).fill('дерево, ствол');
-    await page.getByRole('button', { name: 'Save' }).click();
+    await page.getByRole('textbox', { name: 'Translation' }).press('Enter');
     await expect(page.getByRole('article', { name: 'Baum' }).last()).toContainText('дерево, ствол');
 
     await page.getByRole('button', { name: 'Delete word' }).click();
@@ -92,4 +92,58 @@ test('adds a dictionary lemma with an automatic translation and saves its articl
   const dictionary = page.getByRole('region', { name: 'Dictionary' });
   await expect(dictionary).toContainText('plural of Baum');
   await expect(dictionary).toContainText('a tree');
+});
+
+const HAUS = '/words/0d9f1d2c-4d1b-4c55-9a43-0a2a5b0c0001';
+
+test('edits a word in place and keeps typed text when moving to another', async ({ page }) => {
+  await logIn(page, HAUS);
+  const word = page.getByRole('article', { name: 'Haus' }).last();
+
+  // A click elsewhere saves and still reaches its target.
+  await page.getByRole('button', { name: 'Add notes' }).click();
+  await page.getByRole('textbox', { name: 'Notes' }).fill('Plural with an umlaut');
+  await page.getByRole('button', { name: 'Edit translation' }).click();
+  await expect(page.getByRole('textbox', { name: 'Translation' })).toBeFocused();
+  await expect(word).toContainText('Plural with an umlaut');
+
+  // An invalid text blocks leaving the word.
+  await page.getByRole('textbox', { name: 'Translation' }).fill('');
+  await page.getByRole('link', { name: 'verschlafen' }).click();
+  await expect(page.getByText('Enter a translation')).toBeVisible();
+  await expect(page).toHaveURL(HAUS);
+
+  // A valid one is saved on the way.
+  await page.getByRole('textbox', { name: 'Translation' }).fill('дом, изба');
+  await page.getByRole('link', { name: 'verschlafen' }).click();
+  await expect(page.getByRole('heading', { level: 1, name: 'verschlafen' })).toBeVisible();
+  await page.getByRole('button', { name: 'Previous' }).click();
+  await expect(word).toContainText('дом, изба');
+
+  await page.keyboard.press('e');
+  await page.getByRole('textbox', { name: 'Translation' }).press('Escape');
+  await expect(page.getByRole('button', { name: 'Edit translation' })).toBeFocused();
+});
+
+test('adds a synonym from the entry, links it, and undoes', async ({ page }) => {
+  await logIn(page, HAUS);
+  const dictionary = page.getByRole('region', { name: 'Dictionary' });
+
+  await dictionary.getByRole('button', { name: 'Add “Gebäude”' }).first().click();
+  const link = dictionary.getByRole('link', { name: 'Gebäude' }).first();
+  await expect(link).toBeVisible();
+  await page.getByRole('button', { name: 'Undo' }).click();
+  await expect(dictionary.getByRole('button', { name: 'Add “Gebäude”' }).first()).toBeVisible();
+
+  await dictionary.getByRole('button', { name: 'Add “Gebäude”' }).first().click();
+  await link.click();
+  await expect(page.getByRole('heading', { level: 1, name: 'Gebäude' })).toBeVisible();
+});
+
+test('trains one word from its page', async ({ page }) => {
+  await logIn(page, HAUS);
+
+  await page.getByRole('link', { name: 'Train now' }).click();
+
+  await expect(page).toHaveURL(/\/review\?ids=/);
 });

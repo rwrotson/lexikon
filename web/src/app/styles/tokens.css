@@ -24,6 +24,12 @@
   --color-backdrop: light-dark(rgb(23 19 43 / 45%), rgb(0 0 0 / 65%));
   --color-highlight: light-dark(#ffe58a, #5a4a10);
 
+  /* Answer marks of the memory curve; shape tells them apart as well. */
+  --color-grade-again: light-dark(#d03b3b, #e66767);
+  --color-grade-hard: light-dark(#ad8300, #b59a00);
+  --color-grade-good: light-dark(#4a3aa7, #8f7dff);
+  --color-grade-easy: light-dark(#008f7a, #199e70);
+
   /* Card tones picked per language; the ink stays dark on every tone. */
   --tone-1: #ffd84d;
   --tone-2: #9fe3c1;

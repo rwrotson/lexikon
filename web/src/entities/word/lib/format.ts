@@ -10,6 +10,13 @@ export function formatDue(dueAt: string, now: number = Date.now()): string {
   return days <= 0 ? 'due now' : `due ${relative.format(days, 'day')}`;
 }
 
+const date = new Intl.DateTimeFormat('en', { dateStyle: 'medium' });
+
+/** Formats an API timestamp as a date. */
+export function formatDate(value: string | number): string {
+  return date.format(new Date(value));
+}
+
 /** Formats an API timestamp for display. */
 export function formatDateTime(value: string): string {
   return dateTime.format(new Date(value));

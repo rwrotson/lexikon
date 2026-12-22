@@ -1,0 +1,12 @@
+.key {
+  font-family: var(--font-sans);
+  font-size: var(--font-size-sm);
+  font-weight: 500;
+}
+
+/* Touch screens have no keys to press. */
+@media (hover: none) {
+  .key {
+    display: none;
+  }
+}

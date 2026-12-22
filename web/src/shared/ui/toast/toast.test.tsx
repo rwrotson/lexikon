@@ -1,6 +1,6 @@
 import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 
 import { ToastProvider, type ToastOptions, useToast } from './toast';
 
@@ -60,6 +60,19 @@ describe('ToastProvider', () => {
 
     await waitFor(() => {
       expect(screen.queryByRole('dialog', { name: 'Saved' })).not.toBeInTheDocument();
+    });
+  });
+
+  it('runs the action of a toast and closes it', async () => {
+    const onClick = vi.fn();
+    renderToast({ title: 'Added', type: 'success', action: { label: 'Undo', onClick } });
+
+    await userEvent.click(screen.getByRole('button', { name: 'Show' }));
+    await userEvent.click(await screen.findByRole('button', { name: 'Undo' }));
+
+    expect(onClick).toHaveBeenCalledOnce();
+    await waitFor(() => {
+      expect(screen.queryByRole('dialog', { name: 'Added' })).not.toBeInTheDocument();
     });
   });
 });

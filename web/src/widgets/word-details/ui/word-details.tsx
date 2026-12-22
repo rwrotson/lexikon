@@ -1,35 +1,46 @@
 import { useQuery } from '@tanstack/react-query';
-import { type ReactNode, useId, useState } from 'react';
+import { type ReactNode, type RefObject, useId } from 'react';
 
 import {
+  blankToNull,
   ContextSentence,
   type DictionaryEntry,
   DictionaryEntryView,
   EntryPronunciation,
-  exerciseName,
   formatFrequency,
   formatGrammar,
   formatDateTime,
   formatDue,
   languageName,
   languageTone,
+  splitLines,
+  splitTags,
   useWordRepository,
+  wordFieldSchemas,
+  wordNoteFieldSchemas,
   type Word,
   WordNotFoundError,
   wordQueries,
   WordStatusBadge,
 } from '@/entities/word';
+import { RelatedWord, useRelatedWords } from '@/features/add-related-word';
 import { DeleteWordButton } from '@/features/delete-word';
-import { EditWordForm, useRefreshDictionary } from '@/features/edit-word';
+import {
+  EditableField,
+  type EditGuard,
+  EditScopeProvider,
+  useEditScope,
+  useRefreshDictionary,
+} from '@/features/edit-word';
 import { getErrorMessage } from '@/shared/api';
+import { isShortcutTaken, useShortcuts } from '@/shared/lib/keyboard';
 import { Button, ErrorState, Spinner } from '@/shared/ui';
 
+import { MemoryCurve } from './memory-curve';
 import styles from './word-details.module.css';
 
-const SCORE_LABELS: Record<number, string> = { 1: 'Again', 3: 'Hard', 4: 'Good', 5: 'Easy' };
-
-function ReviewHistory({ wordId }: { readonly wordId: string }): ReactNode {
-  const history = useQuery(wordQueries.history(useWordRepository(), wordId));
+function ReviewHistory({ word }: { readonly word: Word }): ReactNode {
+  const history = useQuery(wordQueries.history(useWordRepository(), word.id));
   if (history.isPending) {
     return <Spinner label="Loading review history" />;
   }
@@ -42,22 +53,7 @@ function ReviewHistory({ wordId }: { readonly wordId: string }): ReactNode {
       />
     );
   }
-  if (history.data.length === 0) {
-    return <p className={styles.muted}>Not reviewed yet.</p>;
-  }
-  return (
-    <ol className={styles.history}>
-      {history.data.map((review) => (
-        <li key={review.id}>
-          <time dateTime={review.reviewedAt}>{formatDateTime(review.reviewedAt)}</time>{' '}
-          <span className={styles.muted}>
-            {exerciseName(review.exerciseType)}:{' '}
-            {SCORE_LABELS[review.score] ?? `grade ${String(review.score)}`}
-          </span>
-        </li>
-      ))}
-    </ol>
-  );
+  return <MemoryCurve word={word} reviews={history.data} />;
 }
 
 function EntryHeadline({
@@ -78,39 +74,70 @@ function EntryHeadline({
   );
 }
 
+/** A term and its editable value; an empty one shows only the button that adds it. */
+function Row({
+  term,
+  empty,
+  children,
+}: {
+  readonly term: string;
+  readonly empty: boolean;
+  readonly children: ReactNode;
+}): ReactNode {
+  return (
+    <div className={styles.row} data-empty={empty || undefined}>
+      <dt>{term}</dt>
+      <dd>{children}</dd>
+    </div>
+  );
+}
+
 function Details({ word }: { readonly word: Word }): ReactNode {
   return (
     <dl className={styles.fields}>
-      {word.context !== null && (
-        <>
-          <dt>Context</dt>
-          <dd lang={word.language}>
-            <ContextSentence context={word.context} text={word.text} />
-          </dd>
-        </>
-      )}
-      {(word.sourceApp !== null || word.sourceUrl !== null) && (
-        <>
-          <dt>Source</dt>
-          <dd className={styles.source}>
-            {word.sourceApp}
-            {word.sourceUrl !== null && (
-              <a href={word.sourceUrl} target="_blank" rel="noreferrer">
-                {word.sourceUrl}
-              </a>
-            )}
-          </dd>
-        </>
-      )}
-      <dt>Review</dt>
-      <dd className={styles.schedule}>
-        <WordStatusBadge status={word.status} />
-        <span>{formatDue(word.dueAt)}</span>
-      </dd>
-      <dt>Added</dt>
-      <dd>
+      <Row term="Context" empty={word.context === null}>
+        <EditableField
+          name="context"
+          label="Context"
+          multiline
+          value={word.context ?? ''}
+          schema={wordFieldSchemas.context}
+          toChanges={(text) => ({ context: blankToNull(text) })}
+        >
+          <div lang={word.language}>
+            <ContextSentence context={word.context ?? ''} text={word.text} />
+          </div>
+        </EditableField>
+      </Row>
+      <Row term="Source" empty={word.sourceApp === null && word.sourceUrl === null}>
+        {word.sourceApp !== null && <p>{word.sourceApp}</p>}
+        <EditableField
+          name="sourceUrl"
+          label="Source link"
+          type="url"
+          value={word.sourceUrl ?? ''}
+          schema={wordFieldSchemas.sourceUrl}
+          toChanges={(text) => ({ sourceUrl: blankToNull(text) })}
+        >
+          <a
+            className={styles.sourceLink}
+            href={word.sourceUrl ?? undefined}
+            target="_blank"
+            rel="noreferrer"
+          >
+            {word.sourceUrl}
+          </a>
+        </EditableField>
+      </Row>
+      <Row term="Review" empty={false}>
+        <span className={styles.schedule}>
+          <WordStatusBadge status={word.status} />
+          <span>{formatDue(word.dueAt)}</span>
+        </span>
+      </Row>
+      <Row term="Added" empty={false}>
         <time dateTime={word.createdAt}>{formatDateTime(word.createdAt)}</time>
-      </dd>
+      </Row>
     </dl>
   );
 }
@@ -122,15 +149,40 @@ function Hero({ word, titleId }: { readonly word: Word; readonly titleId: string
         <p className={styles.language}>
           {word.language.toUpperCase()} · {languageName(word.language)}
         </p>
-        <h1 id={titleId} className={styles.title} lang={word.language}>
-          {word.text}
-        </h1>
+        <EditableField
+          name="text"
+          label="Word"
+          keepValue
+          value={word.text}
+          schema={wordFieldSchemas.text}
+          toChanges={(text) => ({ text: text.trim() })}
+        >
+          <h1 id={titleId} className={styles.title} lang={word.language}>
+            {word.text}
+          </h1>
+        </EditableField>
         {word.entry !== null && <EntryHeadline entry={word.entry} language={word.language} />}
       </div>
       <div className={styles.translationPanel}>
         <p className={styles.label}>Translation</p>
-        <p className={styles.translation}>{word.translation}</p>
-        {word.tags.length > 0 && (
+        <EditableField
+          name="translation"
+          label="Translation"
+          shortcut="E"
+          value={word.translation}
+          schema={wordFieldSchemas.translation}
+          toChanges={(text) => ({ translation: text.trim() })}
+        >
+          <p className={styles.translation}>{word.translation}</p>
+        </EditableField>
+        <EditableField
+          name="tags"
+          label="Tags"
+          hint="Separate tags with commas."
+          value={word.tags.join(', ')}
+          schema={wordNoteFieldSchemas.tags}
+          toChanges={(text) => ({ tags: splitTags(text) })}
+        >
           <ul className={styles.tags} aria-label="Tags">
             {word.tags.map((tag) => (
               <li key={tag} className={styles.tag}>
@@ -138,43 +190,126 @@ function Hero({ word, titleId }: { readonly word: Word; readonly titleId: string
               </li>
             ))}
           </ul>
-        )}
+        </EditableField>
       </div>
     </header>
   );
 }
 
-function OwnExamples({ word, id }: { readonly word: Word; readonly id: string }): ReactNode {
-  if (word.ownExamples.length === 0) {
-    return null;
-  }
+/** A panel of a long text of the user's own; without one it is just the button that adds it. */
+function OwnPanel({
+  id,
+  title,
+  empty,
+  children,
+}: {
+  readonly id: string;
+  readonly title: string;
+  readonly empty: boolean;
+  readonly children: ReactNode;
+}): ReactNode {
   return (
-    <section className={styles.panel} aria-labelledby={`${id}-own`}>
-      <h2 id={`${id}-own`} className={styles.subtitle}>
-        Your examples
+    <section className={styles.panel} aria-labelledby={id} data-empty={empty || undefined}>
+      <h2 id={id} className={styles.subtitle}>
+        {title}
       </h2>
-      <ul className={styles.ownExamples}>
-        {word.ownExamples.map((example) => (
-          <li key={example} lang={word.language}>
-            {example}
-          </li>
-        ))}
-      </ul>
+      {children}
     </section>
   );
 }
 
-function Notes({ word, id }: { readonly word: Word; readonly id: string }): ReactNode {
-  if (word.notes === null) {
-    return null;
-  }
+function OwnExamples({ word, id }: { readonly word: Word; readonly id: string }): ReactNode {
   return (
-    <section className={styles.panel} aria-labelledby={`${id}-notes`}>
-      <h2 id={`${id}-notes`} className={styles.subtitle}>
-        Your notes
-      </h2>
-      <p className={styles.notes}>{word.notes}</p>
-    </section>
+    <OwnPanel id={`${id}-own`} title="Your examples" empty={word.ownExamples.length === 0}>
+      <EditableField
+        name="ownExamples"
+        label="Your examples"
+        addLabel="Add examples"
+        multiline
+        hint="One sentence per line."
+        value={word.ownExamples.join('\n')}
+        schema={wordNoteFieldSchemas.ownExamples}
+        toChanges={(text) => ({ ownExamples: splitLines(text) })}
+      >
+        <ul className={styles.ownExamples}>
+          {word.ownExamples.map((example, index) => (
+            // eslint-disable-next-line react-x/no-array-index-key -- lines may repeat
+            <li key={index} lang={word.language}>
+              {example}
+            </li>
+          ))}
+        </ul>
+      </EditableField>
+    </OwnPanel>
+  );
+}
+
+function Notes({ word, id }: { readonly word: Word; readonly id: string }): ReactNode {
+  return (
+    <OwnPanel id={`${id}-notes`} title="Your notes" empty={word.notes === null}>
+      <EditableField
+        name="notes"
+        label="Notes"
+        multiline
+        hint="A mnemonic or anything you want to remember."
+        value={word.notes ?? ''}
+        schema={wordNoteFieldSchemas.notes}
+        toChanges={(text) => ({ notes: blankToNull(text) })}
+      >
+        <p className={styles.notes}>{word.notes}</p>
+      </EditableField>
+    </OwnPanel>
+  );
+}
+
+/** Terms of an entry that can be saved as words of their own. */
+function relationTerms(entry: DictionaryEntry | null): string[] {
+  if (entry === null) {
+    return [];
+  }
+  const senses = [...entry.lexemes, ...entry.monolingualLexemes].flatMap((lexeme) => lexeme.senses);
+  return [
+    ...new Set([
+      ...senses.flatMap((sense) => [...sense.synonyms, ...sense.antonyms]),
+      ...entry.synonyms,
+      ...entry.antonyms,
+      ...entry.derived,
+      ...entry.related,
+    ]),
+  ];
+}
+
+export interface Relations {
+  /** Language the added words are translated into. */
+  readonly nativeLanguage: string;
+  /** Renders a link to a saved word. */
+  readonly renderLink: (id: string, text: string) => ReactNode;
+}
+
+function LiveEntry({
+  entry,
+  language,
+  relations,
+  showSources,
+}: {
+  readonly entry: DictionaryEntry;
+  readonly language: string;
+  readonly relations: Relations;
+  readonly showSources: boolean;
+}): ReactNode {
+  const words = useRelatedWords({
+    language,
+    nativeLanguage: relations.nativeLanguage,
+    texts: relationTerms(entry),
+  });
+  return (
+    <DictionaryEntryView
+      entry={entry}
+      showSources={showSources}
+      renderRelation={(text) => (
+        <RelatedWord text={text} words={words} renderLink={relations.renderLink} />
+      )}
+    />
   );
 }
 
@@ -182,10 +317,12 @@ function DictionaryPanel({
   word,
   id,
   showSources,
+  relations,
 }: {
   readonly word: Word;
   readonly id: string;
   readonly showSources: boolean;
+  readonly relations: Relations | undefined;
 }): ReactNode {
   const refresh = useRefreshDictionary(word.id);
   return (
@@ -209,9 +346,31 @@ function DictionaryPanel({
         )}
       </div>
       {refresh.isError && <p role="alert">{getErrorMessage(refresh.error)}</p>}
-      {word.entry !== null && <DictionaryEntryView entry={word.entry} showSources={showSources} />}
+      {word.entry !== null &&
+        (relations ? (
+          <LiveEntry
+            entry={word.entry}
+            language={word.language}
+            relations={relations}
+            showSources={showSources}
+          />
+        ) : (
+          <DictionaryEntryView entry={word.entry} showSources={showSources} />
+        ))}
     </section>
   );
+}
+
+/** E opens the translation. */
+function EditShortcut(): null {
+  const { open } = useEditScope();
+  useShortcuts((event) => {
+    if (event.key === 'e' && !isShortcutTaken(event)) {
+      event.preventDefault();
+      void open('translation');
+    }
+  });
+  return null;
 }
 
 export interface WordDetailsProps {
@@ -219,22 +378,30 @@ export interface WordDetailsProps {
   readonly showSources?: boolean | undefined;
   /** Runs after the word is deleted, for example to leave its page. */
   readonly onDeleted: () => void;
+  /** Makes the related terms of the entry links and buttons that add them. */
+  readonly relations?: Relations | undefined;
+  /** Renders the link that trains this word. */
+  readonly renderTrain?: (wordId: string) => ReactNode;
+  /** Receives the guard of the open field, for asking before the page is left. */
+  readonly editGuardRef?: RefObject<EditGuard | null> | undefined;
 }
 
-/** A word with its details, dictionary entry, review history, and edit and delete actions. */
+/** A word with its details, dictionary entry, memory curve, editing in place, and deletion. */
 export function WordDetails({
   wordId,
   onDeleted,
   showSources = true,
+  relations,
+  renderTrain,
+  editGuardRef,
 }: WordDetailsProps): ReactNode {
   const word = useQuery(wordQueries.detail(useWordRepository(), wordId));
-  const [editing, setEditing] = useState(false);
   const id = useId();
 
   if (word.isPending) {
     return <Spinner label="Loading word" />;
   }
-  if (word.isError) {
+  if (word.isError && word.data === undefined) {
     return word.error instanceof WordNotFoundError ? (
       <ErrorState title="Word not found" message="It may have been deleted." />
     ) : (
@@ -247,54 +414,41 @@ export function WordDetails({
   }
 
   return (
-    <article className={styles.root} aria-labelledby={`${id}-title`}>
-      <Hero word={word.data} titleId={`${id}-title`} />
-      <div className={styles.columns}>
-        <div className={styles.main}>
-          <DictionaryPanel word={word.data} id={id} showSources={showSources} />
-          <OwnExamples word={word.data} id={id} />
+    <EditScopeProvider wordId={wordId} guardRef={editGuardRef}>
+      <EditShortcut />
+      <article className={styles.root} aria-labelledby={`${id}-title`}>
+        <Hero word={word.data} titleId={`${id}-title`} />
+        <div className={styles.actions}>
+          {renderTrain && <span className={styles.train}>{renderTrain(wordId)}</span>}
+          <DeleteWordButton word={word.data} onDeleted={onDeleted} />
         </div>
-        <div className={styles.side}>
-          <section className={styles.panel} aria-labelledby={`${id}-details`}>
-            <h2 id={`${id}-details`} className={styles.subtitle}>
-              Details
-            </h2>
-            {editing ? (
-              <EditWordForm
-                word={word.data}
-                onSaved={() => {
-                  setEditing(false);
-                }}
-                onCancel={() => {
-                  setEditing(false);
-                }}
-              />
-            ) : (
-              <>
-                <Details word={word.data} />
-                <div className={styles.actions}>
-                  <Button
-                    variant="secondary"
-                    onClick={() => {
-                      setEditing(true);
-                    }}
-                  >
-                    Edit
-                  </Button>
-                  <DeleteWordButton word={word.data} onDeleted={onDeleted} />
-                </div>
-              </>
-            )}
-          </section>
-          <Notes word={word.data} id={id} />
-          <section className={styles.panel} aria-labelledby={`${id}-history`}>
-            <h2 id={`${id}-history`} className={styles.subtitle}>
-              Review history
-            </h2>
-            <ReviewHistory wordId={wordId} />
-          </section>
+        <div className={styles.columns}>
+          <div className={styles.main}>
+            <DictionaryPanel
+              word={word.data}
+              id={id}
+              showSources={showSources}
+              relations={relations}
+            />
+            <OwnExamples word={word.data} id={id} />
+          </div>
+          <div className={styles.side}>
+            <section className={styles.panel} aria-labelledby={`${id}-details`}>
+              <h2 id={`${id}-details`} className={styles.subtitle}>
+                Details
+              </h2>
+              <Details word={word.data} />
+            </section>
+            <Notes word={word.data} id={id} />
+            <section className={styles.panel} aria-labelledby={`${id}-history`}>
+              <h2 id={`${id}-history`} className={styles.subtitle}>
+                Review history
+              </h2>
+              <ReviewHistory word={word.data} />
+            </section>
+          </div>
         </div>
-      </div>
-    </article>
+      </article>
+    </EditScopeProvider>
   );
 }

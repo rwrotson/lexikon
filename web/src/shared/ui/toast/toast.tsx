@@ -8,7 +8,12 @@ export interface ToastOptions {
   readonly title: string;
   readonly description?: string;
   readonly type: 'success' | 'error';
+  /** A button in the toast, such as Undo; using it closes the toast, which also stays longer. */
+  readonly action?: { readonly label: string; readonly onClick: () => void };
 }
+
+/** Time to reach an action before the toast closes; hovering and focus pause it. */
+const ACTION_TIMEOUT_MS = 10_000;
 
 /** Shows toast notifications from the nearest `ToastProvider`. */
 export interface Toaster {
@@ -21,6 +26,7 @@ function ToastList(): ReactNode {
     <Toast.Root key={toast.id} toast={toast} className={styles.toast}>
       <Toast.Title className={styles.title} />
       <Toast.Description className={styles.description} />
+      <Toast.Action className={styles.action} />
       <Toast.Close className={styles.close} aria-label="Dismiss notification">
         ×
       </Toast.Close>
@@ -54,12 +60,22 @@ export function useToast(): Toaster {
   const manager = Toast.useToastManager();
   return useMemo(
     () => ({
-      show: ({ title, description, type }) => {
-        manager.add({
+      show: ({ title, description, type, action }) => {
+        const id: string = manager.add({
           title,
           description,
           type,
           priority: type === 'error' ? 'high' : 'low',
+          ...(action && {
+            timeout: ACTION_TIMEOUT_MS,
+            actionProps: {
+              children: action.label,
+              onClick: () => {
+                manager.close(id);
+                action.onClick();
+              },
+            },
+          }),
         });
       },
     }),

@@ -25,12 +25,65 @@ function ExampleLine({
   );
 }
 
-function Chips({
+type RenderRelation = (text: string) => ReactNode;
+
+function RelationList({
+  items,
+  renderRelation,
+}: {
+  readonly items: readonly string[];
+  readonly renderRelation: RenderRelation | undefined;
+}): ReactNode {
+  return (
+    <ul className={styles.chips}>
+      {items.map((item) =>
+        renderRelation ? (
+          <li key={item}>{renderRelation(item)}</li>
+        ) : (
+          <li key={item} className={styles.chip}>
+            {item}
+          </li>
+        ),
+      )}
+    </ul>
+  );
+}
+
+function SenseRelations({
   title,
   items,
+  renderRelation,
 }: {
   readonly title: string;
   readonly items: readonly string[];
+  readonly renderRelation: RenderRelation | undefined;
+}): ReactNode {
+  if (items.length === 0) {
+    return null;
+  }
+  if (!renderRelation) {
+    return (
+      <p className={styles.muted}>
+        {title}: {items.join(', ')}
+      </p>
+    );
+  }
+  return (
+    <div className={styles.senseRelations}>
+      <span className={styles.muted}>{title}:</span>
+      <RelationList items={items} renderRelation={renderRelation} />
+    </div>
+  );
+}
+
+function Chips({
+  title,
+  items,
+  renderRelation,
+}: {
+  readonly title: string;
+  readonly items: readonly string[];
+  readonly renderRelation?: RenderRelation | undefined;
 }): ReactNode {
   if (items.length === 0) {
     return null;
@@ -38,13 +91,7 @@ function Chips({
   return (
     <div className={styles.relations}>
       <p className={styles.label}>{title}</p>
-      <ul className={styles.chips}>
-        {items.map((item) => (
-          <li key={item} className={styles.chip}>
-            {item}
-          </li>
-        ))}
-      </ul>
+      <RelationList items={items} renderRelation={renderRelation} />
     </div>
   );
 }
@@ -52,9 +99,11 @@ function Chips({
 function Lexemes({
   lexemes,
   showSources,
+  renderRelation,
 }: {
   readonly lexemes: readonly Lexeme[];
   readonly showSources: boolean;
+  readonly renderRelation: RenderRelation | undefined;
 }): ReactNode {
   return lexemes.map((lexeme) => (
     <div key={lexeme.partOfSpeech} className={styles.lexeme}>
@@ -87,12 +136,16 @@ function Lexemes({
                   ))}
                 </ul>
               )}
-              {sense.synonyms.length > 0 && (
-                <p className={styles.muted}>Synonyms: {sense.synonyms.join(', ')}</p>
-              )}
-              {sense.antonyms.length > 0 && (
-                <p className={styles.muted}>Antonyms: {sense.antonyms.join(', ')}</p>
-              )}
+              <SenseRelations
+                title="Synonyms"
+                items={sense.synonyms}
+                renderRelation={renderRelation}
+              />
+              <SenseRelations
+                title="Antonyms"
+                items={sense.antonyms}
+                renderRelation={renderRelation}
+              />
             </div>
           </li>
         ))}
@@ -187,9 +240,12 @@ function EntryHeading({
 export function DictionaryEntryView({
   entry,
   showSources = true,
+  renderRelation,
 }: {
   readonly entry: DictionaryEntry;
   readonly showSources?: boolean | undefined;
+  /** Replaces the text of synonyms, antonyms, derived, and related terms, for example with links. */
+  readonly renderRelation?: RenderRelation | undefined;
 }): ReactNode {
   const headingId = useId();
   const [own, setOwn] = useState(true);
@@ -222,7 +278,7 @@ export function DictionaryEntryView({
           </button>
         </div>
       )}
-      <Lexemes lexemes={lexemes} showSources={showSources} />
+      <Lexemes lexemes={lexemes} showSources={showSources} renderRelation={renderRelation} />
       {entry.examples.length > 0 && (
         <div className={styles.section}>
           <h4 className={styles.sectionTitle}>Examples</h4>
@@ -235,10 +291,10 @@ export function DictionaryEntryView({
           </ul>
         </div>
       )}
-      <Chips title="Synonyms" items={entry.synonyms} />
-      <Chips title="Antonyms" items={entry.antonyms} />
-      <Chips title="Derived & compounds" items={entry.derived} />
-      <Chips title="Related terms" items={entry.related} />
+      <Chips title="Synonyms" items={entry.synonyms} renderRelation={renderRelation} />
+      <Chips title="Antonyms" items={entry.antonyms} renderRelation={renderRelation} />
+      <Chips title="Derived & compounds" items={entry.derived} renderRelation={renderRelation} />
+      <Chips title="Related terms" items={entry.related} renderRelation={renderRelation} />
       <Chips title="Collocations" items={entry.collocations} />
       {entry.etymology !== null && (
         <div className={styles.section}>

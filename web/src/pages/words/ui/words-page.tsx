@@ -71,8 +71,9 @@ export function WordsPage(): ReactNode {
     }
   }, [wide, wordId]);
 
+  // Only for a deleted word, so its open field has nothing left to save.
   const showList = (): void => {
-    void navigate({ to: '/words', search: true, resetScroll: false });
+    void navigate({ to: '/words', search: true, resetScroll: false, ignoreBlocker: true });
   };
 
   return (

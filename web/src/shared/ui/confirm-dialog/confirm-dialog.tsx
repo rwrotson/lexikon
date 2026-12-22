@@ -14,6 +14,9 @@ export interface ConfirmDialogProps {
   readonly description: ReactNode;
   readonly confirmLabel: string;
   readonly cancelLabel?: string;
+  /** Opens the dialog from outside, for example by a shortcut; pair with `onOpenChange`. */
+  readonly open?: boolean;
+  readonly onOpenChange?: (open: boolean) => void;
   /** Runs on confirmation; the dialog closes when the promise settles. The caller reports failures. */
   readonly onConfirm: () => Promise<unknown>;
 }
@@ -28,8 +31,15 @@ export function ConfirmDialog({
   confirmLabel,
   cancelLabel = 'Cancel',
   onConfirm,
+  open: controlled,
+  onOpenChange,
 }: ConfirmDialogProps): ReactNode {
-  const [open, setOpen] = useState(false);
+  const [own, setOwn] = useState(false);
+  const open = controlled ?? own;
+  const setOpen = (next: boolean): void => {
+    setOwn(next);
+    onOpenChange?.(next);
+  };
   const [pending, setPending] = useState(false);
   const descriptionId = useId();
 

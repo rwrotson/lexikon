@@ -7,6 +7,8 @@ export interface WordNeighbors {
   readonly previousId: string | undefined;
   /** Next loaded word; `undefined` at the end of the loaded pages. */
   readonly nextId: string | undefined;
+  /** Whether a next word exists, loaded or not. */
+  readonly hasNext: boolean;
   /** Next word, loading the following page at the end of the loaded ones. */
   readonly loadNextId: () => Promise<string | undefined>;
 }
@@ -28,6 +30,7 @@ export function neighborsOf(list: LoadedList, wordId: string | undefined): WordN
   return {
     previousId: index > 0 ? ids[index - 1] : undefined,
     nextId,
+    hasNext: nextId !== undefined || (index !== -1 && list.hasNextPage),
     loadNextId: async () => {
       if (nextId !== undefined || index === -1 || !list.hasNextPage) {
         return nextId;

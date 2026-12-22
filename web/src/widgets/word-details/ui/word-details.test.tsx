@@ -67,15 +67,24 @@ describe('WordDetails', () => {
     expect(screen.getByText('Learning')).toBeVisible();
     expect(screen.getByRole('region', { name: 'Dictionary' })).toHaveTextContent('house');
     const history = screen.getByRole('region', { name: 'Review history' });
-    expect(await within(history).findByText('Flashcard: Good')).toBeVisible();
+    await userEvent.click(await within(history).findByText('Review log (1)'));
+    expect(within(history).getByText('Flashcard: Good, next in 1 day')).toBeVisible();
   });
 
-  it('leaves out missing optional details', async () => {
+  it('offers to fill missing optional details', async () => {
     renderDetails(createFakeWordRepository([makeWord({ id: '1' })]));
 
     expect(await screen.findByText('Not reviewed yet.')).toBeVisible();
-    expect(screen.queryByText('Context')).not.toBeInTheDocument();
-    expect(screen.queryByText('Source')).not.toBeInTheDocument();
+    for (const name of [
+      'Add context',
+      'Add source link',
+      'Add tags',
+      'Add notes',
+      'Add examples',
+    ]) {
+      expect(screen.getByRole('button', { name })).toBeVisible();
+    }
+    expect(screen.queryByRole('textbox')).not.toBeInTheDocument();
     const dictionary = screen.getByRole('region', { name: 'Dictionary' });
     expect(
       within(dictionary).getByRole('button', { name: 'Refresh from dictionary' }),
@@ -119,28 +128,6 @@ describe('WordDetails', () => {
 
     expect(await screen.findByText('hausen')).toBeVisible();
     expect(screen.getByText('Related terms')).toBeVisible();
-  });
-
-  it('edits the word in place', async () => {
-    renderDetails(createFakeWordRepository([haus]));
-
-    await userEvent.click(await screen.findByRole('button', { name: 'Edit' }));
-    const translation = screen.getByRole('textbox', { name: 'Translation' });
-    await userEvent.clear(translation);
-    await userEvent.type(translation, 'здание');
-    await userEvent.click(screen.getByRole('button', { name: 'Save' }));
-
-    expect(await screen.findByText('здание')).toBeVisible();
-    expect(screen.queryByRole('form')).not.toBeInTheDocument();
-  });
-
-  it('cancels editing', async () => {
-    renderDetails(createFakeWordRepository([haus]));
-
-    await userEvent.click(await screen.findByRole('button', { name: 'Edit' }));
-    await userEvent.click(screen.getByRole('button', { name: 'Cancel' }));
-
-    expect(screen.getByRole('button', { name: 'Edit' })).toBeVisible();
   });
 
   it('deletes the word', async () => {

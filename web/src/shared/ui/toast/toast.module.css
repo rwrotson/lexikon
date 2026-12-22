@@ -24,6 +24,7 @@
 }
 
 .title {
+  font-size: var(--font-size-md);
   font-weight: 600;
 }
 
@@ -43,4 +44,21 @@
   color: var(--color-text-muted);
   font: inherit;
   cursor: pointer;
+}
+
+.action {
+  justify-self: start;
+  padding: var(--space-1) var(--space-4);
+  border: var(--outline-width) solid var(--color-outline);
+  border-radius: var(--radius-pill);
+  background-color: var(--color-surface);
+  color: var(--color-text);
+  font: inherit;
+  font-size: var(--font-size-sm);
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.action:hover {
+  background-color: var(--color-primary-soft);
 }

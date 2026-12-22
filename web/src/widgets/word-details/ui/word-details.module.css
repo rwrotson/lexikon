@@ -97,28 +97,72 @@
 
 .fields {
   display: grid;
-  grid-template-columns: max-content 1fr;
-  gap: var(--space-2) var(--space-6);
+  gap: var(--space-3);
   margin: 0;
 }
 
-.fields dt {
+.row {
+  display: grid;
+  grid-template-columns: 4.5rem minmax(0, 1fr);
+  align-items: baseline;
+  gap: var(--space-4);
+}
+
+.row dt {
   color: var(--color-text-muted);
   font-weight: 600;
 }
 
-.fields dd {
+.row dd {
+  display: grid;
+  gap: var(--space-1);
+  min-width: 0;
   margin: 0;
   overflow-wrap: anywhere;
 }
 
-.source {
-  display: grid;
-  gap: var(--space-1);
+.subtitle {
+  font-size: var(--font-size-lg);
 }
 
-.source a {
+/* An empty value is only its "Add" button, which names it. */
+.row[data-empty] {
+  grid-template-columns: minmax(0, 1fr);
+  justify-items: start;
+}
+
+.row[data-empty] dt,
+.panel[data-empty] .subtitle {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.panel[data-empty] {
+  position: relative;
+  padding-block: var(--space-4);
+}
+
+.sourceLink {
   color: var(--color-primary);
+}
+
+.train a {
+  display: inline-block;
+  padding: var(--space-2) var(--space-5);
+  border: var(--outline-width) solid transparent;
+  border-radius: var(--radius-pill);
+  background-color: var(--color-primary);
+  color: var(--color-primary-contrast);
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.train a:hover {
+  background-color: var(--color-primary-hover);
 }
 
 .schedule {
@@ -132,17 +176,6 @@
   display: flex;
   flex-wrap: wrap;
   gap: var(--space-2);
-}
-
-.subtitle {
-  font-size: var(--font-size-lg);
-}
-
-.history {
-  display: grid;
-  gap: var(--space-1);
-  margin: 0;
-  padding-left: var(--space-6);
 }
 
 .muted {
