@@ -1,21 +1,16 @@
 import hashlib
-import secrets
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from typing import Literal, Protocol, TypedDict
 from uuid import UUID, uuid4
 
-from app.services.errors import ConflictError, InvalidInputError, NotFoundError, ServiceError
+from app.services.errors import ConflictError, InvalidInputError, NotFoundError
 from app.services.unit_of_work import UnitOfWork
 
 TOKEN_PREFIX = "lx_"  # noqa: S105 - public marker that identifies Lexikon tokens
-SESSION_PREFIX = "lxs_"
 DEFAULT_NATIVE_LANGUAGE = "ru"
-# Limits last_used_at writes to one per token or session per interval.
+# Limits last_used_at writes to one per token per interval.
 TOKEN_TOUCH_INTERVAL = timedelta(minutes=1)
-SESSION_LIFETIME = timedelta(days=30)
-MIN_PASSWORD_LENGTH = 10
-MAX_PASSWORD_LENGTH = 1024
 
 type Theme = Literal["system", "light", "dark"]
 
@@ -77,41 +72,6 @@ class TokenOwner:
     user: User
 
 
-@dataclass(frozen=True, slots=True)
-class WebSession:
-    """Describe a browser session without its secret."""
-
-    id: UUID
-    user_id: UUID
-    created_at: datetime
-    expires_at: datetime
-    last_used_at: datetime | None = None
-
-
-@dataclass(frozen=True, slots=True)
-class IssuedSession:
-    """Return a new session, its user, and the secret stored in the browser cookie."""
-
-    session: WebSession
-    user: User
-    secret: str
-
-
-@dataclass(frozen=True, slots=True)
-class SessionOwner:
-    """Pair a stored session with the user it authenticates."""
-
-    session: WebSession
-    user: User
-
-
-class InvalidCredentialsError(ServiceError):
-    """Reject a login without revealing whether the email or the password was wrong."""
-
-    def __init__(self) -> None:
-        super().__init__("Invalid email or password")
-
-
 class UserAlreadyExistsError(ConflictError):
     """Identify an email address that already belongs to a user."""
 
@@ -159,14 +119,6 @@ class UserRepository(Protocol):
         """Update selected preferences and return the user, if found."""
         ...
 
-    async def get_password_hash(self, user_id: UUID) -> str | None:
-        """Return the user's password hash, or None when no password is set."""
-        ...
-
-    async def set_password_hash(self, user_id: UUID, password_hash: str) -> None:
-        """Replace the user's password hash."""
-        ...
-
 
 class ApiTokenRepository(Protocol):
     """Store API token hashes within a unit of work."""
@@ -184,38 +136,6 @@ class ApiTokenRepository(Protocol):
         ...
 
 
-class SessionRepository(Protocol):
-    """Store browser session hashes within a unit of work."""
-
-    async def add(self, session: WebSession, token_hash: str) -> None:
-        """Stage a session under its secret's hash."""
-        ...
-
-    async def find_owner(self, token_hash: str) -> SessionOwner | None:
-        """Find the session with this hash and its user."""
-        ...
-
-    async def mark_used(self, session_id: UUID, used_at: datetime) -> None:
-        """Record when a session last authenticated a request."""
-        ...
-
-    async def delete(self, token_hash: str) -> None:
-        """Remove the session with this hash, if any."""
-        ...
-
-
-class PasswordHasher(Protocol):
-    """Hash and verify passwords with a slow, salted algorithm."""
-
-    def hash(self, password: str) -> str:
-        """Return a self-describing hash of the password."""
-        ...
-
-    def verify(self, password_hash: str, password: str) -> bool:
-        """Return whether the password matches the hash."""
-        ...
-
-
 class TokenSigner(Protocol):
     """Sign API token identifiers so that tokens can be verified without storage."""
 
@@ -229,7 +149,7 @@ class TokenSigner(Protocol):
 
 
 class AccountsUnitOfWork(UnitOfWork, Protocol):
-    """Expose user, token and session repositories bound to one transaction."""
+    """Expose user and token repositories bound to one transaction."""
 
     @property
     def users(self) -> UserRepository:
@@ -239,11 +159,6 @@ class AccountsUnitOfWork(UnitOfWork, Protocol):
     @property
     def tokens(self) -> ApiTokenRepository:
         """API tokens in this transaction."""
-        ...
-
-    @property
-    def sessions(self) -> SessionRepository:
-        """Browser sessions in this transaction."""
         ...
 
 
@@ -357,81 +272,3 @@ async def authenticate(
             await unit_of_work.tokens.mark_used(owner.token.id, now)
             await unit_of_work.commit()
     return owner.user
-
-
-def validate_password(password: str) -> None:
-    """Reject passwords that are too short to resist guessing or too long to hash cheaply."""
-    if not MIN_PASSWORD_LENGTH <= len(password) <= MAX_PASSWORD_LENGTH:
-        raise InvalidInputError(
-            f"Password must be {MIN_PASSWORD_LENGTH} to {MAX_PASSWORD_LENGTH} characters long"
-        )
-
-
-async def set_password(
-    email: str, password: str, hasher: PasswordHasher, unit_of_work: AccountsUnitOfWork
-) -> None:
-    """Set or replace the password a user signs in to the web interface with."""
-    validate_password(password)
-    normalized = normalize_email(email)
-    async with unit_of_work:
-        user = await unit_of_work.users.get_by_email(normalized)
-        if user is None:
-            raise UserNotFoundError(normalized)
-        await unit_of_work.users.set_password_hash(user.id, hasher.hash(password))
-        await unit_of_work.commit()
-
-
-async def log_in(
-    email: str,
-    password: str,
-    hasher: PasswordHasher,
-    unit_of_work: AccountsUnitOfWork,
-    now: datetime | None = None,
-) -> IssuedSession:
-    """Check a user's password and start a browser session."""
-    now = now or datetime.now(UTC)
-    try:
-        normalized = normalize_email(email)
-    except InvalidInputError as exc:
-        raise InvalidCredentialsError from exc
-    async with unit_of_work:
-        user = await unit_of_work.users.get_by_email(normalized)
-        password_hash = await unit_of_work.users.get_password_hash(user.id) if user else None
-        if user is None or password_hash is None:
-            # Hash anyway so that a missing user takes as long as a wrong password.
-            hasher.hash(password)
-            raise InvalidCredentialsError
-        if not hasher.verify(password_hash, password):
-            raise InvalidCredentialsError
-        secret = SESSION_PREFIX + secrets.token_urlsafe(32)
-        session = WebSession(
-            id=uuid4(), user_id=user.id, created_at=now, expires_at=now + SESSION_LIFETIME
-        )
-        await unit_of_work.sessions.add(session, hash_token(secret))
-        await unit_of_work.commit()
-    return IssuedSession(session=session, user=user, secret=secret)
-
-
-async def authenticate_session(
-    secret: str, unit_of_work: AccountsUnitOfWork, now: datetime | None = None
-) -> User | None:
-    """Return the user an unexpired session secret belongs to, recording its use."""
-    if not secret.startswith(SESSION_PREFIX):
-        return None
-    now = now or datetime.now(UTC)
-    async with unit_of_work:
-        owner = await unit_of_work.sessions.find_owner(hash_token(secret))
-        if owner is None or owner.session.expires_at <= now:
-            return None
-        last_used = owner.session.last_used_at
-        if last_used is None or now - last_used >= TOKEN_TOUCH_INTERVAL:
-            await unit_of_work.sessions.mark_used(owner.session.id, now)
-            await unit_of_work.commit()
-    return owner.user
-
-
-async def log_out(secret: str, unit_of_work: AccountsUnitOfWork) -> None:
-    """End the browser session with this secret; unknown secrets are ignored."""
-    async with unit_of_work:
-        await unit_of_work.sessions.delete(hash_token(secret))
-        await unit_of_work.commit()

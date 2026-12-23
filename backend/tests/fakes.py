@@ -13,11 +13,9 @@ from app.infra.storage.base import StorageHandle
 from app.services.accounts import (
     ApiToken,
     PreferenceChanges,
-    SessionOwner,
     TokenOwner,
     User,
     UserAlreadyExistsError,
-    WebSession,
 )
 from app.services.dictionary import DictionaryEntry, DictionaryUnavailableError, Lexeme, Sense
 from app.services.errors import UnavailableError
@@ -50,8 +48,6 @@ class FakeDatabase:
     users: dict[UUID, User] = field(default_factory=dict)
     tokens: dict[str, ApiToken] = field(default_factory=dict)
     words: dict[UUID, Word] = field(default_factory=dict)
-    password_hashes: dict[UUID, str] = field(default_factory=dict)
-    sessions: dict[str, WebSession] = field(default_factory=dict)
     reviews: dict[UUID, Review] = field(default_factory=dict)
     subjects: dict[UUID, str] = field(default_factory=dict)
 
@@ -61,8 +57,6 @@ class FakeDatabase:
             dict(self.users),
             dict(self.tokens),
             dict(self.words),
-            dict(self.password_hashes),
-            dict(self.sessions),
             dict(self.reviews),
             dict(self.subjects),
         )
@@ -124,14 +118,6 @@ class FakeUsers:
         self._database.users[user_id] = updated
         return updated
 
-    async def get_password_hash(self, user_id: UUID) -> str | None:
-        """Return the user's password hash."""
-        return self._database.password_hashes.get(user_id)
-
-    async def set_password_hash(self, user_id: UUID, password_hash: str) -> None:
-        """Replace the user's password hash."""
-        self._database.password_hashes[user_id] = password_hash
-
 
 class FakeTokens:
     """Mirror the PostgreSQL token repository keyed by hash."""
@@ -155,34 +141,6 @@ class FakeTokens:
         for token_hash, token in self._database.tokens.items():
             if token.id == token_id:
                 self._database.tokens[token_hash] = replace(token, last_used_at=used_at)
-
-
-class FakeSessions:
-    """Mirror the PostgreSQL session repository keyed by hash."""
-
-    def __init__(self, database: FakeDatabase) -> None:
-        self._database = database
-
-    async def add(self, session: WebSession, token_hash: str) -> None:
-        """Stage a session under its hash."""
-        self._database.sessions[token_hash] = session
-
-    async def find_owner(self, token_hash: str) -> SessionOwner | None:
-        """Find a session and its user."""
-        session = self._database.sessions.get(token_hash)
-        if session is None:
-            return None
-        return SessionOwner(session=session, user=self._database.users[session.user_id])
-
-    async def mark_used(self, session_id: UUID, used_at: datetime) -> None:
-        """Update the session's last use."""
-        for token_hash, session in self._database.sessions.items():
-            if session.id == session_id:
-                self._database.sessions[token_hash] = replace(session, last_used_at=used_at)
-
-    async def delete(self, token_hash: str) -> None:
-        """Remove the session with this hash."""
-        self._database.sessions.pop(token_hash, None)
 
 
 def comparable(value: datetime | str | float) -> object:
@@ -389,11 +347,6 @@ class FakeUnitOfWork:
         return FakeTokens(self._working)
 
     @property
-    def sessions(self) -> FakeSessions:
-        """Sessions in the current transaction."""
-        return FakeSessions(self._working)
-
-    @property
     def words(self) -> FakeWords:
         """Words in the current transaction."""
         return FakeWords(self._working)
@@ -420,27 +373,9 @@ class FakeUnitOfWork:
         self.database.users = dict(self._working.users)
         self.database.tokens = dict(self._working.tokens)
         self.database.words = dict(self._working.words)
-        self.database.password_hashes = dict(self._working.password_hashes)
-        self.database.sessions = dict(self._working.sessions)
         self.database.reviews = dict(self._working.reviews)
         self.database.subjects = dict(self._working.subjects)
         self.commits += 1
-
-
-class FakePasswordHasher:
-    """Hash passwords reversibly and count calls, so tests stay fast and inspectable."""
-
-    def __init__(self) -> None:
-        self.hashed: list[str] = []
-
-    def hash(self, password: str) -> str:
-        """Return a recognizable fake hash."""
-        self.hashed.append(password)
-        return f"fake${password}"
-
-    def verify(self, password_hash: str, password: str) -> bool:
-        """Compare against the fake hash."""
-        return password_hash == f"fake${password}"
 
 
 class FakeTranslator:

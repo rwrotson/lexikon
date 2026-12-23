@@ -179,10 +179,6 @@ class Settings(BaseSettings):
         default_factory=lambda: ["Authorization", "Content-Type", "X-Request-ID"],
         description="Request headers allowed by CORS",
     )
-    session_cookie_secure: bool | None = Field(
-        default=None,
-        description="Send the web session cookie only over HTTPS; default is on in production",
-    )
     token_secret: SecretStr | None = Field(
         default=None,
         min_length=32,
@@ -235,13 +231,6 @@ class Settings(BaseSettings):
         if self.log_format is not None:
             return self.log_format
         return "console" if self.environment == "development" else "json"
-
-    @property
-    def resolved_session_cookie_secure(self) -> bool:
-        """Select the explicit cookie setting or the environment default."""
-        if self.session_cookie_secure is not None:
-            return self.session_cookie_secure
-        return self.environment == "production"
 
     @property
     def resolved_docs_enabled(self) -> bool:

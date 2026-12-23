@@ -8,7 +8,7 @@ from app.api.dependencies.container import get_container
 from app.api.dependencies.storage import Storage, acquire
 from app.container import AppContainer
 from app.infra.storage.base import POSTGRES_ORM
-from app.services.accounts import AccountsUnitOfWork, PasswordHasher, TokenSigner
+from app.services.accounts import AccountsUnitOfWork, TokenSigner
 from app.services.dictionary import DictionaryProvider
 from app.services.identity import IdentityVerifier
 from app.services.reviews import ReviewsUnitOfWork
@@ -49,13 +49,6 @@ def get_dictionary(
     return container.dictionary
 
 
-def get_password_hasher(
-    container: Annotated[AppContainer, Depends(get_container)],
-) -> PasswordHasher:
-    """Return the password hasher created during lifespan."""
-    return container.passwords
-
-
 def get_token_signer(
     container: Annotated[AppContainer, Depends(get_container)],
 ) -> TokenSigner | None:
@@ -75,6 +68,5 @@ def get_identity_verifier(
 UnitOfWork = Annotated[LexikonUnitOfWork, Depends(get_unit_of_work, scope="function")]
 Translator = Annotated[TranslationProvider, Depends(get_translator)]
 Dictionary = Annotated[DictionaryProvider, Depends(get_dictionary)]
-Passwords = Annotated[PasswordHasher, Depends(get_password_hasher)]
 Signer = Annotated[TokenSigner | None, Depends(get_token_signer)]
 Identities = Annotated[IdentityVerifier | None, Depends(get_identity_verifier)]

@@ -6,7 +6,7 @@ import { msw } from 'msw/vite';
 import { defineConfig, loadEnv } from 'vite';
 
 import { escapeHtml } from './scripts/html.ts';
-import { localLoginPlugin } from './scripts/local-login.ts';
+import { localAuthorization, localLoginPlugin } from './scripts/local-login.ts';
 import { runtimeConfigPlugin } from './scripts/runtime-config.ts';
 import { readSecurityHeaders } from './scripts/security-headers.ts';
 import { APP_NAME } from './src/shared/config/app-name.ts';
@@ -38,8 +38,21 @@ export default defineConfig(({ mode }) => {
     server: {
       port: 5173,
       strictPort: true,
-      // Keep the page's Host: the backend rejects cookie-authenticated writes whose Origin differs.
-      proxy: { '/api': { target: apiProxyTarget, changeOrigin: false } },
+      proxy: {
+        '/api': {
+          target: apiProxyTarget,
+          // Keep the page's Host, as the edge does.
+          changeOrigin: false,
+          configure: (proxy) => {
+            proxy.on('proxyReq', (proxyRequest, request) => {
+              const authorization = localAuthorization(request);
+              if (authorization !== undefined) {
+                proxyRequest.setHeader('Authorization', authorization);
+              }
+            });
+          },
+        },
+      },
     },
     // The production CSP and headers from the nginx snippet, so E2E sees CSP violations.
     preview: { port: 4173, strictPort: true, headers: readSecurityHeaders() },

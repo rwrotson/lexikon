@@ -36,7 +36,8 @@ class UserRow(Base):
     email: Mapped[str] = mapped_column(String(320), unique=True)
     native_language: Mapped[str] = mapped_column(String(LANGUAGE_LENGTH))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
-    password_hash: Mapped[str | None] = mapped_column(String(255))
+    # Unused since the password login was removed; never loaded. A later migration drops it.
+    password_hash: Mapped[str | None] = mapped_column(String(255), deferred=True)
     oidc_subject: Mapped[str | None] = mapped_column(String(255), unique=True)
     show_dictionary_sources: Mapped[bool] = mapped_column(Boolean, server_default=true())
     theme: Mapped[Theme] = mapped_column(String(6), server_default="system")
@@ -58,7 +59,7 @@ class ApiTokenRow(Base):
 
 
 class WebSessionRow(Base):
-    """Map browser sessions stored as SHA-256 hashes of their cookie secrets."""
+    """Unused since the password login was removed; a later migration drops the table."""
 
     __tablename__ = "web_sessions"
 

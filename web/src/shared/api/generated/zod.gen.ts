@@ -32,16 +32,6 @@ export const zCreateReview = z.object({
 });
 
 /**
- * Credentials
- *
- * Validate a web interface login.
- */
-export const zCredentials = z.object({
-  email: z.string().min(1).max(320),
-  password: z.string().min(1).max(1024),
-});
-
-/**
  * Example
  *
  * A sentence using the word, with its translation and source when known.
@@ -431,18 +421,6 @@ export const zQueueResponse = z.object({
  * Successful Response
  */
 export const zHealthLiveResponse = z.record(z.string(), z.string());
-
-export const zAuthLoginBody = zCredentials;
-
-/**
- * Successful Response
- */
-export const zAuthLoginResponse = zUserResponse;
-
-/**
- * Successful Response
- */
-export const zAuthLogoutResponse = z.void();
 
 /**
  * Successful Response

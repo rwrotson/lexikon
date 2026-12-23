@@ -21,7 +21,6 @@ uv run poe db-up                     # PostgreSQL in Docker on 127.0.0.1:5433
 uv run poe migrate
 uv run lexikon-admin create-user you@example.com --native-language ru
 uv run lexikon-admin create-token you@example.com --name macbook
-uv run lexikon-admin set-password you@example.com   # web interface login
 uv run poe serve
 ```
 
@@ -54,7 +53,7 @@ The main-branch deployment workflow signs and publishes `ghcr.io/rwrotson/lexiko
 
 `app.config.Settings` defines defaults in code and reads `APP_*` environment variables and `.env`. Storage settings are nested with `__`, for example `APP_POSTGRES_ORM__DSN`; a backend is enabled when its DSN (or ClickHouse host) is set. Secrets are `SecretStr` values and are masked in logs and reprs. CORS defaults to no browser origins and trusted hosts default to localhost; add your external hostname to `APP_ALLOWED_HOSTS`. OpenAPI docs are disabled when `APP_ENVIRONMENT=production` unless `APP_DOCS_ENABLED=true`. See [.env.example](.env.example) and the generated configuration page in the documentation site.
 
-Set `APP_POSTGRES_ORM__MIGRATION_DSN` to apply Alembic migrations during startup through a separate role. The service uses `APP_POSTGRES_ORM__DSN` for its queries and readiness checks. Set `APP_KEYCLOAK__ISSUER` and `APP_KEYCLOAK__INTERNAL_URL` to accept logins through Keycloak and uye-gate beside passwords and API tokens; see [deployment](docs/deployment.md#login-through-keycloak). Set `APP_EXTERNAL_API_PROXY_URL` to route DeepL, Wiktionary, and Datamuse requests through an HTTP forward proxy. Provider requests fail through their normal error handling if the configured proxy is unavailable.
+Set `APP_POSTGRES_ORM__MIGRATION_DSN` to apply Alembic migrations during startup through a separate role. The service uses `APP_POSTGRES_ORM__DSN` for its queries and readiness checks. Set `APP_KEYCLOAK__ISSUER` and `APP_KEYCLOAK__INTERNAL_URL` to accept logins through Keycloak and uye-gate beside API tokens; see [deployment](docs/deployment.md#login-through-keycloak). Set `APP_EXTERNAL_API_PROXY_URL` to route DeepL, Wiktionary, and Datamuse requests through an HTTP forward proxy. Provider requests fail through their normal error handling if the configured proxy is unavailable.
 
 ## Use as a template
 
@@ -70,8 +69,8 @@ src/app/services/       use cases, service types, errors, and ports for external
 src/app/api/            HTTP routes, schemas, error handlers, auth and dependency wiring
 src/app/infra/storage/  optional clients, tables, and PostgreSQL repositories
 src/app/infra/translation/  stub and DeepL translation providers
-src/app/infra/security/ Argon2id password hashing, API token signatures, Keycloak access tokens
-src/app/cli.py          lexikon-admin: users, API tokens and web passwords
+src/app/infra/security/ API token signatures, Keycloak access tokens
+src/app/cli.py          lexikon-admin: users and API tokens
 src/app/config/         Pydantic Settings with environment overrides and code defaults
 src/app/core/           logs, middleware, problem details, metrics, tracing
 migrations/             optional PostgreSQL ORM Alembic environment

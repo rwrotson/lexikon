@@ -79,17 +79,16 @@ describe('createHttpSessionRepository', () => {
     expect(navigate).toHaveBeenCalledWith('/auth/login?next=%2Fwords%3Fq%3Da%26sort%3Dtext');
   });
 
-  it('logs out of the gateway even when the backend is down', async () => {
-    const loggedOut = vi.fn();
+  it('logs out of the gateway and not of the backend', async () => {
+    const backend = vi.fn();
     server.use(
-      http.post('/auth/logout', () => {
-        loggedOut();
-        return new HttpResponse(null, { status: 204 });
+      http.all('/api/*', () => {
+        backend();
+        return new HttpResponse(null, { status: 502 });
       }),
-      http.post('/api/v1/auth/logout', () => new HttpResponse(null, { status: 502 })),
     );
 
-    await expect(createRepository().logOut()).rejects.toMatchObject({ status: 502 });
-    expect(loggedOut).toHaveBeenCalledOnce();
+    await expect(createRepository().logOut()).resolves.toBeUndefined();
+    expect(backend).not.toHaveBeenCalled();
   });
 });

@@ -342,8 +342,6 @@ def test_openapi_documents_routes_and_bearer_auth(client: TestClient) -> None:
     }
 
     assert {
-        "auth-login",
-        "auth-logout",
         "auth-me",
         "words-create",
         "words-list_words",

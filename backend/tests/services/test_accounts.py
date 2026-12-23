@@ -4,30 +4,20 @@ from uuid import UUID
 import pytest
 
 from app.services.accounts import (
-    MAX_PASSWORD_LENGTH,
-    SESSION_LIFETIME,
-    SESSION_PREFIX,
     TOKEN_PREFIX,
-    InvalidCredentialsError,
-    User,
     UserAlreadyExistsError,
     UserNotFoundError,
     authenticate,
-    authenticate_session,
     create_user,
     hash_token,
     issue_token,
     list_users,
-    log_in,
-    log_out,
-    set_password,
     verify_api_token,
 )
 from app.services.errors import InvalidInputError
-from tests.fakes import TOKEN_SIGNER, FakeDatabase, FakePasswordHasher, FakeUnitOfWork
+from tests.fakes import TOKEN_SIGNER, FakeDatabase, FakeUnitOfWork
 
 NOW = datetime(2026, 1, 1, tzinfo=UTC)
-PASSWORD = "correct horse battery"
 
 
 @pytest.fixture
@@ -130,105 +120,3 @@ def test_verify_api_token_accepts_the_issued_form() -> None:
 @pytest.mark.parametrize("secret", ["", "not-a-lexikon-token", f"{TOKEN_PREFIX}unknown"])
 async def test_authenticate_rejects_unknown_secrets(secret: str) -> None:
     assert await authenticate(secret, FakeUnitOfWork()) is None
-
-
-async def test_set_password_stores_only_a_hash(database: FakeDatabase) -> None:
-    user = await create_user("ada@example.test", "ru", FakeUnitOfWork(database))
-    passwords = FakePasswordHasher()
-
-    await set_password("ADA@example.test", PASSWORD, passwords, FakeUnitOfWork(database))
-
-    assert database.password_hashes == {user.id: passwords.hash(PASSWORD)}
-
-
-@pytest.mark.parametrize("password", ["short", "x" * (MAX_PASSWORD_LENGTH + 1)])
-async def test_set_password_rejects_bad_length(database: FakeDatabase, password: str) -> None:
-    await create_user("ada@example.test", "ru", FakeUnitOfWork(database))
-
-    with pytest.raises(InvalidInputError, match="Password must be"):
-        await set_password("ada@example.test", password, FakePasswordHasher(), FakeUnitOfWork())
-
-
-async def test_set_password_requires_existing_user() -> None:
-    with pytest.raises(UserNotFoundError):
-        await set_password("nobody@example.test", PASSWORD, FakePasswordHasher(), FakeUnitOfWork())
-
-
-async def with_password(database: FakeDatabase) -> User:
-    user = await create_user("ada@example.test", "ru", FakeUnitOfWork(database))
-    await set_password(user.email, PASSWORD, FakePasswordHasher(), FakeUnitOfWork(database))
-    return user
-
-
-async def test_log_in_starts_a_session(database: FakeDatabase) -> None:
-    user = await with_password(database)
-
-    issued = await log_in(
-        " Ada@example.test", PASSWORD, FakePasswordHasher(), FakeUnitOfWork(database), now=NOW
-    )
-
-    assert issued.secret.startswith(SESSION_PREFIX)
-    assert issued.user == user
-    assert database.sessions == {hash_token(issued.secret): issued.session}
-    assert (issued.session.user_id, issued.session.created_at) == (user.id, NOW)
-    assert issued.session.expires_at == NOW + SESSION_LIFETIME
-
-
-@pytest.mark.parametrize(
-    ("email", "password"),
-    [
-        ("ada@example.test", "wrong password"),
-        ("nobody@example.test", PASSWORD),
-        ("not an email", PASSWORD),
-    ],
-)
-async def test_log_in_rejects_bad_credentials_alike(
-    database: FakeDatabase, email: str, password: str
-) -> None:
-    await with_password(database)
-
-    with pytest.raises(InvalidCredentialsError, match="Invalid email or password"):
-        await log_in(email, password, FakePasswordHasher(), FakeUnitOfWork(database))
-    assert database.sessions == {}
-
-
-async def test_log_in_without_password_hashes_anyway(database: FakeDatabase) -> None:
-    await create_user("ada@example.test", "ru", FakeUnitOfWork(database))
-    passwords = FakePasswordHasher()
-
-    with pytest.raises(InvalidCredentialsError):
-        await log_in("ada@example.test", PASSWORD, passwords, FakeUnitOfWork(database))
-    assert passwords.hashed == [PASSWORD]
-
-
-async def test_session_authenticates_until_it_expires(database: FakeDatabase) -> None:
-    user = await with_password(database)
-    issued = await log_in(
-        user.email, PASSWORD, FakePasswordHasher(), FakeUnitOfWork(database), now=NOW
-    )
-
-    first = FakeUnitOfWork(database)
-    assert await authenticate_session(issued.secret, first, now=NOW) == user
-    soon = FakeUnitOfWork(database)
-    assert await authenticate_session(issued.secret, soon, now=NOW + timedelta(seconds=30)) == user
-    assert (first.commits, soon.commits) == (1, 0)
-    assert database.sessions[hash_token(issued.secret)].last_used_at == NOW
-
-    expired = NOW + SESSION_LIFETIME
-    assert await authenticate_session(issued.secret, FakeUnitOfWork(database), now=expired) is None
-
-
-@pytest.mark.parametrize("secret", ["", f"{TOKEN_PREFIX}token", f"{SESSION_PREFIX}unknown"])
-async def test_authenticate_session_rejects_unknown_secrets(secret: str) -> None:
-    assert await authenticate_session(secret, FakeUnitOfWork()) is None
-
-
-async def test_log_out_ends_the_session(database: FakeDatabase) -> None:
-    user = await with_password(database)
-    issued = await log_in(user.email, PASSWORD, FakePasswordHasher(), FakeUnitOfWork(database))
-
-    await log_out(issued.secret, FakeUnitOfWork(database))
-    await log_out(issued.secret, FakeUnitOfWork(database))
-
-    assert database.sessions == {}
-    assert await authenticate_session(issued.secret, FakeUnitOfWork(database)) is None

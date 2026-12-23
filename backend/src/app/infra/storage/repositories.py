@@ -32,18 +32,15 @@ from app.infra.storage.tables import (
     ApiTokenRow,
     ReviewRow,
     UserRow,
-    WebSessionRow,
     WordRow,
 )
 from app.services.accounts import (
     ApiToken,
     InterfacePreferences,
     PreferenceChanges,
-    SessionOwner,
     TokenOwner,
     User,
     UserAlreadyExistsError,
-    WebSession,
 )
 from app.services.dictionary import DictionaryEntry, entry_from_data
 from app.services.errors import UnavailableError
@@ -114,17 +111,6 @@ def to_token(row: ApiTokenRow) -> ApiToken:
         user_id=row.user_id,
         name=row.name,
         created_at=row.created_at,
-        last_used_at=row.last_used_at,
-    )
-
-
-def to_session(row: WebSessionRow) -> WebSession:
-    """Map a session row to the service type."""
-    return WebSession(
-        id=row.id,
-        user_id=row.user_id,
-        created_at=row.created_at,
-        expires_at=row.expires_at,
         last_used_at=row.last_used_at,
     )
 
@@ -342,18 +328,6 @@ class PostgresUserRepository:
             row = await self._session.scalar(statement)
         return to_user(row) if row is not None else None
 
-    async def get_password_hash(self, user_id: UUID) -> str | None:
-        """Read a user's password hash."""
-        query = select(UserRow.password_hash).where(UserRow.id == user_id)
-        async with observe_database_operation(BACKEND, "users.get_password_hash"):
-            return await self._session.scalar(query)
-
-    async def set_password_hash(self, user_id: UUID, password_hash: str) -> None:
-        """Replace a user's password hash."""
-        statement = update(UserRow).where(UserRow.id == user_id).values(password_hash=password_hash)
-        async with observe_database_operation(BACKEND, "users.set_password_hash"):
-            await self._session.execute(statement)
-
 
 class PostgresApiTokenRepository:
     """Persist API token hashes through a request-scoped session."""
@@ -394,54 +368,6 @@ class PostgresApiTokenRepository:
             update(ApiTokenRow).where(ApiTokenRow.id == token_id).values(last_used_at=used_at)
         )
         async with observe_database_operation(BACKEND, "api_tokens.mark_used"):
-            await self._session.execute(statement)
-
-
-class PostgresSessionRepository:
-    """Persist browser session hashes through a request-scoped session."""
-
-    def __init__(self, session: AsyncSession) -> None:
-        self._session = session
-
-    async def add(self, session: WebSession, token_hash: str) -> None:
-        """Flush a new session."""
-        row = WebSessionRow(
-            id=session.id,
-            user_id=session.user_id,
-            token_hash=token_hash,
-            created_at=session.created_at,
-            expires_at=session.expires_at,
-            last_used_at=session.last_used_at,
-        )
-        async with observe_database_operation(BACKEND, "web_sessions.insert"):
-            self._session.add(row)
-            await self._session.flush()
-
-    async def find_owner(self, token_hash: str) -> SessionOwner | None:
-        """Read a session and its user in one query."""
-        query = (
-            select(WebSessionRow, UserRow)
-            .join(UserRow, UserRow.id == WebSessionRow.user_id)
-            .where(WebSessionRow.token_hash == token_hash)
-        )
-        async with observe_database_operation(BACKEND, "web_sessions.find_owner"):
-            result = (await self._session.execute(query)).one_or_none()
-        if result is None:
-            return None
-        return SessionOwner(session=to_session(result.WebSessionRow), user=to_user(result.UserRow))
-
-    async def mark_used(self, session_id: UUID, used_at: datetime) -> None:
-        """Update a session's last use."""
-        statement = (
-            update(WebSessionRow).where(WebSessionRow.id == session_id).values(last_used_at=used_at)
-        )
-        async with observe_database_operation(BACKEND, "web_sessions.mark_used"):
-            await self._session.execute(statement)
-
-    async def delete(self, token_hash: str) -> None:
-        """Delete the session with this hash."""
-        statement = delete(WebSessionRow).where(WebSessionRow.token_hash == token_hash)
-        async with observe_database_operation(BACKEND, "web_sessions.delete"):
             await self._session.execute(statement)
 
 
@@ -738,7 +664,6 @@ class PostgresUnitOfWork:
         self._transaction: AsyncSessionTransaction | None = None
         self.users = PostgresUserRepository(session)
         self.tokens = PostgresApiTokenRepository(session)
-        self.sessions = PostgresSessionRepository(session)
         self.words = PostgresWordRepository(session)
         self.reviews = PostgresReviewRepository(session)
 

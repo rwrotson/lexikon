@@ -1,6 +1,5 @@
 import {
   type ApiClient,
-  authLogout,
   authMe,
   authUpdatePreferences,
   isApiError,
@@ -81,10 +80,7 @@ export function createHttpSessionRepository(
       return toUser(data);
     },
     logOut: async () => {
-      // The gateway first: it answers even when the backend or Keycloak is down.
       await client.post({ url: '/auth/logout', throwOnError: true });
-      // Ends a session from the time of password log-ins, which the gateway does not know.
-      await authLogout({ client, throwOnError: true });
     },
   };
 }

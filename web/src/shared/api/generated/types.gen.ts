@@ -96,22 +96,6 @@ export type CreateWord = {
 };
 
 /**
- * Credentials
- *
- * Validate a web interface login.
- */
-export type Credentials = {
-  /**
-   * Email
-   */
-  email: string;
-  /**
-   * Password
-   */
-  password: string;
-};
-
-/**
  * DictionaryEntry
  *
  * Dictionary form, parts of speech, meanings, pronunciation and related words.
@@ -873,80 +857,6 @@ export type HealthReadyResponses = {
    */
   200: unknown;
 };
-
-export type AuthLoginData = {
-  body: Credentials;
-  path?: never;
-  query?: never;
-  url: '/api/v1/auth/login';
-};
-
-export type AuthLoginErrors = {
-  /**
-   * Unauthorized
-   */
-  401: Problem;
-  /**
-   * Unprocessable Content
-   */
-  422: Problem;
-  /**
-   * Internal Server Error
-   */
-  500: Problem;
-  /**
-   * Service Unavailable
-   */
-  503: Problem;
-};
-
-export type AuthLoginError = AuthLoginErrors[keyof AuthLoginErrors];
-
-export type AuthLoginResponses = {
-  /**
-   * Successful Response
-   */
-  200: UserResponse;
-};
-
-export type AuthLoginResponse = AuthLoginResponses[keyof AuthLoginResponses];
-
-export type AuthLogoutData = {
-  body?: never;
-  path?: never;
-  query?: never;
-  url: '/api/v1/auth/logout';
-};
-
-export type AuthLogoutErrors = {
-  /**
-   * Forbidden
-   */
-  403: Problem;
-  /**
-   * Unprocessable Content
-   */
-  422: Problem;
-  /**
-   * Internal Server Error
-   */
-  500: Problem;
-  /**
-   * Service Unavailable
-   */
-  503: Problem;
-};
-
-export type AuthLogoutError = AuthLogoutErrors[keyof AuthLogoutErrors];
-
-export type AuthLogoutResponses = {
-  /**
-   * Successful Response
-   */
-  204: void;
-};
-
-export type AuthLogoutResponse = AuthLogoutResponses[keyof AuthLogoutResponses];
 
 export type AuthMeData = {
   body?: never;

@@ -11,7 +11,6 @@ from app.services.accounts import (
     ApiToken,
     User,
     UserAlreadyExistsError,
-    WebSession,
 )
 from app.services.dictionary import DictionaryEntry, Lexeme, Sense
 from app.services.reviews import LanguageOverview, QueueCounts, Review, ReviewsUnitOfWork, TagCount
@@ -233,51 +232,6 @@ class LexikonUnitOfWorkContract:
             owner = await unit_of_work.tokens.find_owner(token_hash)
             assert owner is not None
             assert owner.token.last_used_at == used_at
-
-    async def test_password_hash_is_stored_per_user(
-        self, unit_of_work_factory: UnitOfWorkFactory
-    ) -> None:
-        user = await save_user(unit_of_work_factory)
-        other = await save_user(unit_of_work_factory)
-        async with unit_of_work_factory() as unit_of_work:
-            assert await unit_of_work.users.get_password_hash(user.id) is None
-            await unit_of_work.users.set_password_hash(user.id, "$argon2id$hash")
-            await unit_of_work.commit()
-
-        async with unit_of_work_factory() as unit_of_work:
-            assert await unit_of_work.users.get_password_hash(user.id) == "$argon2id$hash"
-            assert await unit_of_work.users.get_password_hash(other.id) is None
-
-    async def test_session_hash_finds_owner_records_use_and_deletes(
-        self, unit_of_work_factory: UnitOfWorkFactory
-    ) -> None:
-        user = await save_user(unit_of_work_factory)
-        session = WebSession(
-            id=uuid4(), user_id=user.id, created_at=START, expires_at=START + timedelta(days=30)
-        )
-        token_hash = uuid4().hex * 2
-        async with unit_of_work_factory() as unit_of_work:
-            await unit_of_work.sessions.add(session, token_hash)
-            await unit_of_work.commit()
-
-        used_at = START + timedelta(hours=1)
-        async with unit_of_work_factory() as unit_of_work:
-            owner = await unit_of_work.sessions.find_owner(token_hash)
-            assert owner is not None
-            assert (owner.session, owner.user) == (session, user)
-            assert await unit_of_work.sessions.find_owner(uuid4().hex * 2) is None
-            await unit_of_work.sessions.mark_used(session.id, used_at)
-            await unit_of_work.commit()
-
-        async with unit_of_work_factory() as unit_of_work:
-            owner = await unit_of_work.sessions.find_owner(token_hash)
-            assert owner is not None
-            assert owner.session.last_used_at == used_at
-            await unit_of_work.sessions.delete(token_hash)
-            await unit_of_work.commit()
-
-        async with unit_of_work_factory() as unit_of_work:
-            assert await unit_of_work.sessions.find_owner(token_hash) is None
 
     async def test_word_round_trips(self, unit_of_work_factory: UnitOfWorkFactory) -> None:
         user = await save_user(unit_of_work_factory)

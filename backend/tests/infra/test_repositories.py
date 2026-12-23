@@ -11,7 +11,6 @@ from sqlalchemy.ext.asyncio import AsyncSession, AsyncSessionTransaction
 from app.infra.storage.repositories import (
     PostgresApiTokenRepository,
     PostgresReviewRepository,
-    PostgresSessionRepository,
     PostgresUnitOfWork,
     PostgresUserRepository,
     PostgresWordRepository,
@@ -25,10 +24,9 @@ from app.infra.storage.tables import (
     ApiTokenRow,
     ReviewRow,
     UserRow,
-    WebSessionRow,
     WordRow,
 )
-from app.services.accounts import ApiToken, UserAlreadyExistsError, WebSession
+from app.services.accounts import ApiToken, UserAlreadyExistsError
 from app.services.errors import UnavailableError
 from app.services.reviews import (
     DictionaryOverview,
@@ -150,15 +148,6 @@ async def test_user_queries_map_rows(session: MagicMock) -> None:
     assert await users.get_by_email("missing@example.test") is None
 
 
-async def test_user_password_hash_is_read_and_written(session: MagicMock) -> None:
-    users = PostgresUserRepository(session)
-    session.scalar.return_value = "hash"
-
-    assert await users.get_password_hash(make_user().id) == "hash"
-    await users.set_password_hash(make_user().id, "new hash")
-    session.execute.assert_awaited_once()
-
-
 async def test_preference_update_returns_the_updated_user_or_none(session: MagicMock) -> None:
     row = user_row()
     row.theme = "dark"
@@ -170,33 +159,6 @@ async def test_preference_update_returns_the_updated_user_or_none(session: Magic
     assert updated is not None
     assert updated.preferences.theme == "dark"
     assert await users.update_preferences(row.id, {"theme": "light"}) is None
-
-
-async def test_session_repository_maps_owner_updates_and_deletes(session: MagicMock) -> None:
-    owner = user_row()
-    web_session = WebSession(
-        id=make_user().id, user_id=owner.id, created_at=START, expires_at=START
-    )
-    sessions = PostgresSessionRepository(session)
-
-    await sessions.add(web_session, "hash")
-    stored = session.add.call_args.args[0]
-    assert isinstance(stored, WebSessionRow)
-    assert stored.token_hash == "hash"
-
-    result = MagicMock()
-    result.one_or_none.return_value = SimpleNamespace(WebSessionRow=stored, UserRow=owner)
-    session.execute.return_value = result
-    found = await sessions.find_owner("hash")
-    assert found is not None
-    assert (found.session, found.user.id) == (web_session, owner.id)
-
-    result.one_or_none.return_value = None
-    assert await sessions.find_owner("unknown") is None
-
-    await sessions.mark_used(web_session.id, START)
-    await sessions.delete("hash")
-    assert session.execute.await_count == 4
 
 
 async def test_token_repository_maps_owner_and_updates_last_use(session: MagicMock) -> None:
