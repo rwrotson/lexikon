@@ -22,11 +22,11 @@ The add-word form suggests a translation into the language from your profile and
 ```bash
 mise install          # Node, pnpm, actionlint, gitleaks from mise.toml
 pnpm install          # dependencies and Git hooks
-pnpm dev              # http://localhost:5173, API mocked by MSW; log in as demo@example.com / demo
+pnpm dev              # http://localhost:5173, API mocked by MSW; any log-in succeeds
 pnpm check            # everything CI checks except E2E, build, and scans
 ```
 
-The MSW mocks implement the whole of `openapi/openapi.json` with demo words in German, French, and English. To use the real backend, start it (`uv run poe serve` in `../backend`), give a user a password with `uv run lexikon-admin set-password EMAIL`, and run `APP_ENABLE_MOCKS=false pnpm dev`. After backend API changes, run `pnpm api:sync`. To run everything in Docker behind nginx, use `docker compose --profile dev up --build` in the repository root. The production image serves no API; see [deployment](docs/deployment.md#api).
+The MSW mocks implement the whole of `openapi/openapi.json` with demo words in German, French, and English. To use the real backend, start it (`uv run poe serve` in `../backend`), give a user a password with `uv run lexikon-admin set-password EMAIL`, and run `APP_ENABLE_MOCKS=false pnpm dev`. The dev server then answers `/auth/login` with a page that takes the password, in place of the log-in gateway of production. After backend API changes, run `pnpm api:sync`. To run everything in Docker behind nginx, use `docker compose --profile dev up --build` in the repository root. The production image serves no API; see [deployment](docs/deployment.md#api).
 
 ## Layout
 

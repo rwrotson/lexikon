@@ -8,12 +8,12 @@
 ```bash
 mise install
 pnpm install       # also installs the Git hooks (lefthook)
-pnpm dev           # http://localhost:5173 with the API mocked by MSW (demo@example.com / demo)
+pnpm dev           # http://localhost:5173 with the API mocked by MSW; any log-in succeeds
 ```
 
 Activate mise in your shell (`eval "$(mise activate zsh)"` in `~/.zshrc`) so `pnpm` and `node` are on `PATH`. Git hooks don't need this: `scripts/hooks-env.sh` loads the mise tools for them. The hooks are configured in the repository-root `lefthook.yml`; web jobs see only staged files under `web/`.
 
-To use a real backend, set `APP_ENABLE_MOCKS=false` in `.env`. The dev server proxies `/api` to `DEV_API_PROXY_TARGET`, which defaults to `http://localhost:8000` (`uv run poe serve` in `../backend`), and keeps the page's `Host` header, because the backend rejects cookie-authenticated writes whose `Origin` differs. Log in with a user that has a password (`uv run lexikon-admin set-password EMAIL`).
+To use a real backend, set `APP_ENABLE_MOCKS=false` in `.env`. The dev server proxies `/api` to `DEV_API_PROXY_TARGET`, which defaults to `http://localhost:8000` (`uv run poe serve` in `../backend`), and keeps the page's `Host` header, because the backend rejects cookie-authenticated writes whose `Origin` differs. Log in with a user that has a password (`uv run lexikon-admin set-password EMAIL`): in place of the gateway, the dev server answers `/auth/login` with `dev/password-login.html`.
 
 ## Commands
 

@@ -2,7 +2,6 @@ import { beforeEach, describe, expect, it } from 'vitest';
 
 import { server } from '@/shared/testing';
 
-import { MOCK_CREDENTIALS } from './credentials';
 import { createHandlers } from './handlers';
 import { createLexikonDb, seedWords } from './lexikon-db';
 
@@ -52,7 +51,6 @@ describe('mock Lexikon handlers', () => {
       title: 'Unprocessable Content',
     });
     expect(query.status).toBe(422);
-    expect((await post('/api/v1/auth/login', {})).status).toBe(422);
     expect((await fetch('/api/v1/reviews/queue?limit=500')).status).toBe(422);
     expect((await fetch('/api/v1/words/x', { method: 'PATCH', body: '[' })).status).toBe(422);
     expect((await post('/api/v1/words/x/reviews', { grade: 9 })).status).toBe(422);
@@ -100,21 +98,11 @@ describe('mock Lexikon handlers', () => {
     expect(db.find(id)?.entry?.related).toEqual([]);
   });
 
-  it('logs in with the demo credentials and reports wrong ones', async () => {
-    db.reset({ signedIn: false });
-
-    expect((await post('/api/v1/auth/login', { email: 'x@y.z', password: 'no' })).status).toBe(401);
-    const response = await post('/api/v1/auth/login', MOCK_CREDENTIALS);
-
-    expect(response.status).toBe(200);
-    expect(db.signedIn).toBe(true);
-  });
-
   it('notifies about session changes', () => {
     const changes: boolean[] = [];
     const tracked = createLexikonDb([], (signedIn) => changes.push(signedIn));
 
-    tracked.logIn(MOCK_CREDENTIALS.email, MOCK_CREDENTIALS.password);
+    tracked.logIn();
     tracked.logOut();
 
     expect(changes).toEqual([true, false]);

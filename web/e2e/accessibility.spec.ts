@@ -9,7 +9,7 @@ const scan = (page: Page) =>
   new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag22aa']).analyze();
 
 test('has no detectable accessibility violations on the log-in page', async ({ page }) => {
-  await page.goto('/login');
+  await page.goto('/login?login_error=failed');
   await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
 
   expect((await scan(page)).violations).toEqual([]);

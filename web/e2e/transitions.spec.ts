@@ -81,7 +81,9 @@ for (const width of [400, 1440]) {
     page,
   }) => {
     await page.setViewportSize({ width, height: 800 });
-    await logIn(page, '/words');
+    // Quick steps back can skip an entry; it must be a page of the app, not the log-in before it.
+    await logIn(page);
+    await nav(page, 'Words').click();
     await page.getByRole('link', { name: 'Haus', exact: true }).click();
     await expect(page.getByRole('heading', { level: 1, name: 'Haus' })).toBeVisible();
 

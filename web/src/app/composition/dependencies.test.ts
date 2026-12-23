@@ -93,6 +93,27 @@ describe('createQueryClient', () => {
   });
 });
 
+describe('createQueryClient without access', () => {
+  it('reads the session again and logs the refusal as expected', async () => {
+    const logger: Logger = { ...createNoopLogger(), info: vi.fn(), error: vi.fn() };
+    const client = createQueryClient(logger);
+    client.setQueryData(sessionKeys.current(), mockUser);
+    const problem = { type: 'urn:lexikon:access-not-granted', title: 'Forbidden', status: 403 };
+
+    await client
+      .query({
+        queryKey: ['x'],
+        queryFn: () => Promise.reject(new ApiError(403, problem, undefined)),
+        retry: false,
+      })
+      .catch(() => undefined);
+
+    expect(client.getQueryData(sessionKeys.current())).toBeUndefined();
+    expect(logger.info).toHaveBeenCalledOnce();
+    expect(logger.error).not.toHaveBeenCalled();
+  });
+});
+
 describe('createQueryClient retries', () => {
   const retry = createQueryClient(createNoopLogger()).getDefaultOptions().queries?.retry;
   const shouldRetry = (failureCount: number, error: Error): unknown =>

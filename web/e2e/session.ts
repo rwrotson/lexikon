@@ -1,12 +1,8 @@
 import type { Page } from '@playwright/test';
 
-import { MOCK_CREDENTIALS } from '../src/shared/mocks/credentials.ts';
-
-/** Logs in through the log-in page with the mock API's demo account. */
+/** Logs in from the log-in page; the mocks answer the gateway's page and return to `path`. */
 export async function logIn(page: Page, path = '/'): Promise<void> {
   await page.goto(path);
-  await page.getByRole('textbox', { name: 'Email' }).fill(MOCK_CREDENTIALS.email);
-  await page.getByLabel('Password').fill(MOCK_CREDENTIALS.password);
   await page.getByRole('button', { name: 'Log in' }).click();
   await page.getByRole('button', { name: 'Account menu' }).waitFor();
 }

@@ -100,15 +100,10 @@ export function createHandlers(db: LexikonDb, baseUrl = '') {
   const signedIn = () => db.signedIn;
 
   return [
-    http.post(`${api}/auth/login`, async ({ request }) => {
-      const body = apiSchemas.zCredentials.safeParse(await readJson(request));
-      if (!body.success) {
-        return invalid();
-      }
-      const user = db.logIn(body.data.email, body.data.password);
-      return user === undefined
-        ? problem(401, 'Unauthorized', 'Wrong email or password')
-        : HttpResponse.json(user);
+    // The log-in gateway in front of the backend; `mock-worker` answers its log-in page.
+    http.post(`${baseUrl}/auth/logout`, () => {
+      db.logOut();
+      return new HttpResponse(null, { status: 204 });
     }),
 
     http.post(`${api}/auth/logout`, () => {

@@ -21,6 +21,10 @@ export function AuthenticatedLayout(): ReactNode {
       <Navigate to="/login" search={{ redirect: location.href }} replace />
     );
   }
+  // The session was read again after a request lost access; `RouteError` explains the failure.
+  if (session.data === undefined && session.isError) {
+    throw session.error;
+  }
   return (
     <div className={styles.shell}>
       <header className={styles.header}>

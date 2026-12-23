@@ -6,6 +6,7 @@ import { msw } from 'msw/vite';
 import { defineConfig, loadEnv } from 'vite';
 
 import { escapeHtml } from './scripts/html.ts';
+import { localLoginPlugin } from './scripts/local-login.ts';
 import { runtimeConfigPlugin } from './scripts/runtime-config.ts';
 import { readSecurityHeaders } from './scripts/security-headers.ts';
 import { APP_NAME } from './src/shared/config/app-name.ts';
@@ -21,6 +22,7 @@ export default defineConfig(({ mode }) => {
       // React Compiler memoization adds branches that distort test coverage; tests run uncompiled.
       mode === 'test' ? null : babel({ presets: [reactCompilerPreset()] }),
       runtimeConfigPlugin(),
+      localLoginPlugin(),
       {
         name: 'app-name',
         transformIndexHtml: (html) => html.replaceAll('%APP_NAME%', escapeHtml(APP_NAME)),

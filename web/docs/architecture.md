@@ -57,7 +57,7 @@ entities/word/
   index.ts                      public API
 ```
 
-`entities/session` follows the same layout for `/auth/login`, `/auth/logout`, and `/auth/me`.
+`entities/session` follows the same layout for `/auth/me` and for the log-in gateway's `/auth/login` and `/auth/logout`.
 
 - Features and widgets read the port with `useWordRepository()` and never see HTTP types.
 - The adapter is the only code that calls the generated SDK. It maps `404` to `WordNotFoundError`, `409` to `DuplicateWordError`, and DTOs to camelCase domain types.
@@ -89,7 +89,7 @@ The contract is exported from `../backend` by `pnpm api:sync`; see the contract 
 
 - Invalid or missing runtime configuration (`/config.js`) stops startup and shows the message on the page.
 - Route render errors show `RouteError` and are logged. Uncaught render errors go to the logger through `createRoot` options.
-- Queries retry once, and only after transient failures (`isTransientError()`: no response, `408`, `429`, or `5xx`). Failed queries and mutations are logged by the query client caches; failures the UI explains (wrong password, duplicate or missing word, `401`) at `info`, others at `error`. Forms show mutation failures inline. Other actions report them with `useToast()` from `shared/ui`, whose `ToastProvider` is mounted in `AppProviders`.
+- Queries retry once, and only after transient failures (`isTransientError()`: no response, `408`, `429`, or `5xx`). Failed queries and mutations are logged by the query client caches; failures the UI explains (an account without access, duplicate or missing word, `401`) at `info`, others at `error`. Forms show mutation failures inline. Other actions report them with `useToast()` from `shared/ui`, whose `ToastProvider` is mounted in `AppProviders`.
 - `shared/lib/logger` defines the `Logger` port, with console, JSON, and no-op implementations. To send logs to an error-tracking service, implement the port and wire it in `app/main.tsx`.
 - Web Vitals are reported through the logger at `debug` level (`APP_LOG_LEVEL=debug` shows them).
 

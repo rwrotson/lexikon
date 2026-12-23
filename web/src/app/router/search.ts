@@ -7,14 +7,23 @@ import {
   WORD_SORTS,
   WORD_STATUSES,
 } from '@/entities/word';
+import { LOGIN_ERRORS } from '@/pages/login';
 
 const language = z.string().regex(LANGUAGE_PATTERN).optional().catch(undefined);
 
-/** Search params of `/login`: a same-site path to return to; anything else is dropped. */
-export const loginSearchSchema = z.object({
+/** Why the gateway could not log the user in; it returns to `/?login_error=<reason>`. */
+export const loginErrorSearchSchema = z.object({
+  login_error: z.enum(LOGIN_ERRORS).optional().catch(undefined),
+});
+
+/**
+ * Search params of `/login`: a same-site path to return to, and why the last log-in failed.
+ * Anything else is dropped.
+ */
+export const loginSearchSchema = loginErrorSearchSchema.extend({
   redirect: z
     .string()
-    .refine((path) => path.startsWith('/') && !path.startsWith('//'))
+    .refine((path) => /^\/(?!\/|auth\/)/.test(path))
     .optional()
     .catch(undefined),
 });

@@ -3,7 +3,8 @@ import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 
-import { createFakeSessionRepository, DEMO_CREDENTIALS } from '@/entities/session/testing';
+import { AccessDeniedError } from '@/entities/session';
+import { createFakeSessionRepository } from '@/entities/session/testing';
 import { createFakeWordRepository, makeWord } from '@/entities/word/testing';
 import { ApiError } from '@/shared/api';
 import { APP_NAME } from '@/shared/config';
@@ -27,6 +28,12 @@ function renderApp(path: string, overrides: Partial<AppDependencies> = {}) {
   const history = createMemoryHistory({ initialEntries: [path] });
   render(<App dependencies={dependencies} history={history} />);
   return { dependencies, history };
+}
+
+/** React reports an error to the console before the error component takes over. */
+function allowRouteErrors(): void {
+  vi.mocked(console.error).mockImplementation(() => undefined);
+  vi.mocked(console.warn).mockImplementation(() => undefined);
 }
 
 describe('App', () => {
@@ -62,21 +69,125 @@ describe('App', () => {
   });
 
   it('sends a signed-out user to log in and back to the requested page', async () => {
+    const startLogIn = vi.fn();
     const { history } = renderApp('/words?status=new', {
-      sessionRepository: createFakeSessionRepository({ signedIn: false }),
+      sessionRepository: createFakeSessionRepository({ signedIn: false, startLogIn }),
     });
 
-    expect(await screen.findByRole('form', { name: 'Log in' })).toBeVisible();
-    expect(history.location.search).toContain('redirect=');
-    await userEvent.type(screen.getByRole('textbox', { name: 'Email' }), DEMO_CREDENTIALS.email);
-    await userEvent.type(screen.getByLabelText('Password'), DEMO_CREDENTIALS.password);
+    const logIn = await screen.findByRole('button', { name: 'Log in' });
+    expect(history.location.pathname).toBe('/login');
+    // Only the button leaves the app; an automatic log-in could loop.
+    expect(startLogIn).not.toHaveBeenCalled();
+    await userEvent.click(logIn);
+
+    expect(startLogIn).toHaveBeenCalledExactlyOnceWith('/words?status=new');
+  });
+
+  it.each([
+    ['denied', 'The login was cancelled.'],
+    ['expired', 'The login page was open for too long. Log in again.'],
+    ['failed', 'The login did not work. Try again.'],
+    ['unavailable', 'Logging in is not possible right now. Try again in a few minutes.'],
+  ])('explains a failed log-in and waits: %s', async (reason, message) => {
+    const startLogIn = vi.fn();
+    renderApp(`/?login_error=${reason}`, {
+      sessionRepository: createFakeSessionRepository({ signedIn: false, startLogIn }),
+    });
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(message);
+    expect(startLogIn).not.toHaveBeenCalled();
     await userEvent.click(screen.getByRole('button', { name: 'Log in' }));
+    expect(startLogIn).toHaveBeenCalledExactlyOnceWith('/');
+  });
+
+  it('ignores an unknown log-in error', async () => {
+    renderApp('/?login_error=%3Cb%3E', {
+      sessionRepository: createFakeSessionRepository({ signedIn: false }),
+    });
+    expect(await screen.findByRole('button', { name: 'Log in' })).toBeVisible();
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+  });
+
+  it('drops the log-in error for a signed-in user', async () => {
+    const { history } = renderApp('/?login_error=failed');
+
+    expect(await screen.findByRole('heading', { level: 1, name: 'Today' })).toBeVisible();
+    expect(history.location.search).toBe('');
+  });
+
+  it.each([
+    ['access-not-granted', 'No access yet'],
+    ['email-not-verified', 'Confirm your email'],
+    ['email-taken', 'This email is in use'],
+  ] as const)('explains a login without access: %s', async (reason, title) => {
+    allowRouteErrors();
+    const sessionRepository = createFakeSessionRepository();
+    const current = vi
+      .spyOn(sessionRepository, 'current')
+      .mockRejectedValue(new AccessDeniedError(reason));
+    renderApp('/words', { sessionRepository });
+
+    expect(await screen.findByRole('heading', { level: 1, name: title })).toBeVisible();
+    current.mockRestore();
+    await userEvent.click(screen.getByRole('button', { name: 'Check again' }));
 
     expect(await screen.findByRole('heading', { level: 1, name: 'Words' })).toBeVisible();
+  });
+
+  it('logs out an account without access', async () => {
+    allowRouteErrors();
+    const sessionRepository = createFakeSessionRepository();
+    vi.spyOn(sessionRepository, 'current').mockRejectedValue(
+      new AccessDeniedError('access-not-granted'),
+    );
+    renderApp('/', { sessionRepository });
+
+    await userEvent.click(await screen.findByRole('button', { name: 'Log out' }));
+
+    expect(await screen.findByRole('button', { name: 'Log in' })).toBeVisible();
+  });
+
+  it('shows the reason when the access ends during the session', async () => {
+    allowRouteErrors();
+    const sessionRepository = createFakeSessionRepository();
+    const wordRepository = createFakeWordRepository([haus]);
+    renderApp('/', {
+      sessionRepository,
+      wordRepository,
+      queryClient: createQueryClient(createNoopLogger()),
+    });
+    await screen.findByRole('heading', { level: 1, name: 'Today' });
+    const current = vi
+      .spyOn(sessionRepository, 'current')
+      .mockRejectedValue(new AccessDeniedError('access-not-granted'));
+    vi.spyOn(wordRepository, 'list').mockRejectedValue(
+      new ApiError(
+        403,
+        { type: 'urn:lexikon:access-not-granted', title: 'Forbidden', status: 403 },
+        undefined,
+      ),
+    );
+
+    await userEvent.click(screen.getByRole('link', { name: 'Words' }));
+
+    expect(await screen.findByRole('heading', { level: 1, name: 'No access yet' })).toBeVisible();
+    expect(current.mock.calls.length).toBeLessThan(4);
+  });
+
+  it('offers a retry instead of a log-in while the service is unavailable', async () => {
+    allowRouteErrors();
+    const sessionRepository = createFakeSessionRepository();
+    const current = vi
+      .spyOn(sessionRepository, 'current')
+      .mockRejectedValue(new ApiError(503, undefined, undefined));
+    const { history } = renderApp('/words', { sessionRepository });
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('Lexikon is unavailable');
     expect(history.location.pathname).toBe('/words');
-    expect(screen.getByRole('button', { name: 'Remove filter: New' })).toBeVisible();
-    await userEvent.click(screen.getByRole('button', { name: 'Account menu' }));
-    expect(await screen.findByRole('menu')).toHaveTextContent(DEMO_CREDENTIALS.email);
+    current.mockRestore();
+    await userEvent.click(screen.getByRole('button', { name: 'Try again' }));
+
+    expect(await screen.findByRole('heading', { level: 1, name: 'Words' })).toBeVisible();
   });
 
   it('leaves the log-in page for a signed-in user', async () => {
@@ -86,12 +197,15 @@ describe('App', () => {
     expect(history.location.pathname).toBe('/words');
   });
 
-  it('ignores redirects to other sites', async () => {
-    const { history } = renderApp('/login?redirect=%2F%2Fevil.example');
+  it.each(['//evil.example', 'https://evil.example', '/auth/login'])(
+    'ignores a redirect to %s',
+    async (target) => {
+      const { history } = renderApp(`/login?redirect=${encodeURIComponent(target)}`);
 
-    expect(await screen.findByRole('heading', { level: 1, name: 'Today' })).toBeVisible();
-    expect(history.location.pathname).toBe('/');
-  });
+      expect(await screen.findByRole('heading', { level: 1, name: 'Today' })).toBeVisible();
+      expect(history.location.pathname).toBe('/');
+    },
+  );
 
   it('logs out', async () => {
     renderApp('/');
@@ -99,7 +213,7 @@ describe('App', () => {
     await userEvent.click(await screen.findByRole('button', { name: 'Account menu' }));
     await userEvent.click(await screen.findByRole('menuitem', { name: 'Log out' }));
 
-    expect(await screen.findByRole('form', { name: 'Log in' })).toBeVisible();
+    expect(await screen.findByRole('button', { name: 'Log in' })).toBeVisible();
   });
 
   it('returns to log-in when the session expires', async () => {
@@ -110,7 +224,7 @@ describe('App', () => {
       queryClient: createQueryClient(createNoopLogger()),
     });
 
-    expect(await screen.findByRole('form', { name: 'Log in' })).toBeVisible();
+    expect(await screen.findByRole('button', { name: 'Log in' })).toBeVisible();
   });
 
   it('searches words, opens one, and deletes it', async () => {
@@ -299,9 +413,7 @@ describe('App', () => {
     const repository = createFakeWordRepository();
     // A repository that breaks its contract makes the word list throw during render.
     const list = vi.spyOn(repository, 'list').mockResolvedValue({} as never);
-    // React reports the render error to the console before the error component takes over.
-    vi.mocked(console.error).mockImplementation(() => undefined);
-    vi.mocked(console.warn).mockImplementation(() => undefined);
+    allowRouteErrors();
     renderApp('/words', { logger, wordRepository: repository });
 
     expect(await screen.findByRole('alert')).toHaveTextContent('Something went wrong');

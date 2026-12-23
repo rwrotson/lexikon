@@ -33,4 +33,6 @@ The SPA and the API must share one origin: the backend rejects cookie-authentica
 
    Then reload nginx after every renewal (`nginx -s reload`).
 
+These files route `/api/` straight to the backend and have no login gateway. The web interface logs in through [uye-gate](https://github.com/uye-ltd/uye-gate): a public site must route `/auth/` and the browser's `/api/` to it, as its README describes under "Edge", and only `Authorization: Bearer lx_…` to the backend. Locally, `web/dev/password-login.html` stands in for it and takes the password set with `lexikon-admin set-password`.
+
 Check a change with `nginx -t` in the nginx container. The root `compose.yml` runs the same `lexikon-locations.conf` locally: `docker compose --profile prod up --build` serves the production images on `http://localhost:8080`.
