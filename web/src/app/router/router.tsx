@@ -57,6 +57,14 @@ const loginRoute = createRoute({
   component: LoginPage,
 });
 
+// Public: the sign-up page and Google link here, so it must not need a session.
+const privacyRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: '/privacy',
+  head: title('Privacy policy'),
+  component: lazyRouteComponent(() => import('@/pages/privacy'), 'PrivacyPage'),
+});
+
 // Pathless layout: every child requires a session and gets the main navigation.
 const authenticatedRoute = createRoute({
   getParentRoute: () => rootRoute,
@@ -157,6 +165,7 @@ const notFoundRoute = createRoute({
 
 const routeTree = rootRoute.addChildren([
   loginRoute,
+  privacyRoute,
   authenticatedRoute.addChildren([
     homeRoute,
     reviewRoute,

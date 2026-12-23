@@ -43,6 +43,21 @@ describe('App', () => {
     expect(await screen.findByRole('contentinfo')).toHaveTextContent('2026.12.1 · 0123456');
   });
 
+  it('shows the privacy policy to a visitor without a session', async () => {
+    const { history } = renderApp('/login', {
+      sessionRepository: createFakeSessionRepository({ signedIn: false }),
+    });
+    await userEvent.click(await screen.findByRole('link', { name: 'Privacy policy' }));
+
+    expect(await screen.findByRole('heading', { level: 1, name: 'Privacy policy' })).toBeVisible();
+    expect(history.location.pathname).toBe('/privacy');
+    expect(document.title).toBe(`Privacy policy · ${APP_NAME}`);
+    expect(screen.getAllByRole('link', { name: 'privacy@uye.rocks' })[0]).toHaveAttribute(
+      'href',
+      'mailto:privacy@uye.rocks',
+    );
+  });
+
   it('renders the home page with the decks and navigates to the review', async () => {
     renderApp('/');
 

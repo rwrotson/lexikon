@@ -1,4 +1,4 @@
-import { HeadContent, Outlet, useRouter } from '@tanstack/react-router';
+import { HeadContent, Link, Outlet, useRouter } from '@tanstack/react-router';
 import { lazy, type ReactNode, Suspense } from 'react';
 
 import { useCurrentUser } from '@/entities/session';
@@ -21,7 +21,7 @@ export function RootLayout(): ReactNode {
       <HeadContent />
       <Outlet />
       <footer className={styles.footer}>
-        {version} · {gitSha.slice(0, SHORT_SHA_LENGTH)}
+        <Link to="/privacy">Privacy policy</Link> · {version} · {gitSha.slice(0, SHORT_SHA_LENGTH)}
       </footer>
       <Suspense>
         <Devtools />

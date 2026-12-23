@@ -15,6 +15,15 @@ test('has no detectable accessibility violations on the log-in page', async ({ p
   expect((await scan(page)).violations).toEqual([]);
 });
 
+test('has no detectable accessibility violations on the privacy policy, open to everybody', async ({
+  page,
+}) => {
+  await page.goto('/privacy');
+  await expect(page.getByRole('heading', { level: 1, name: 'Privacy policy' })).toBeVisible();
+
+  expect((await scan(page)).violations).toEqual([]);
+});
+
 for (const path of [
   '/',
   '/words',
