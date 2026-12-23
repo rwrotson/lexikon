@@ -8,7 +8,6 @@ from starlette.exceptions import HTTPException
 from starlette.responses import Response
 
 from app.core.problems import PROBLEM_MEDIA_TYPE, Problem, problem_response
-from app.services.accounts import InvalidCredentialsError
 from app.services.dictionary import DictionaryUnavailableError
 from app.services.errors import ConflictError, InvalidInputError, NotFoundError, UnavailableError
 from app.services.identity import (
@@ -57,11 +56,6 @@ async def validation_error(request: Request, exc: Exception) -> Response:
         instance=request.url.path,
         errors=jsonable_encoder(exc.errors()),
     )
-
-
-async def unauthorized(request: Request, exc: Exception) -> Response:
-    """Render rejected credentials as a problem response."""
-    return problem_response(401, detail=str(exc), instance=request.url.path)
 
 
 async def invalid_access_token(request: Request, exc: Exception) -> Response:
@@ -121,7 +115,6 @@ def register_error_handlers(application: FastAPI) -> None:
     """Render HTTP, validation and use-case errors as RFC 9457 problem details."""
     application.add_exception_handler(HTTPException, http_error)
     application.add_exception_handler(RequestValidationError, validation_error)
-    application.add_exception_handler(InvalidCredentialsError, unauthorized)
     application.add_exception_handler(InvalidAccessTokenError, invalid_access_token)
     for error in ACCOUNT_PROBLEMS:
         application.add_exception_handler(error, account_refused)

@@ -6,16 +6,14 @@ from fastapi.testclient import TestClient
 
 from app.api.dependencies.lexikon import (
     get_identity_verifier,
-    get_password_hasher,
     get_unit_of_work,
 )
 from app.config import Settings
 from app.main import create_app
-from app.services.accounts import create_user, issue_token, set_password
-from tests.fakes import TOKEN_SIGNER, FakeDatabase, FakePasswordHasher, FakeUnitOfWork
+from app.services.accounts import create_user, issue_token
+from tests.fakes import TOKEN_SIGNER, FakeDatabase, FakeUnitOfWork
 from tests.realm import SETTINGS, FakeRealm
 
-PASSWORD = "correct horse battery"
 WORD = {"text": "Haus", "language": "de", "translation": "дом"}
 LOOKUP = {"text": "Haus", "language": "de"}
 ME = "/api/v1/auth/me"
@@ -34,7 +32,6 @@ def realm() -> FakeRealm:
 async def database() -> FakeDatabase:
     database = FakeDatabase()
     await create_user("ada@example.test", "ru", FakeUnitOfWork(database))
-    await set_password("ada@example.test", PASSWORD, FakePasswordHasher(), FakeUnitOfWork(database))
     return database
 
 
@@ -48,7 +45,6 @@ async def api_token(database: FakeDatabase) -> str:
 def api(app: FastAPI, database: FakeDatabase, realm: FakeRealm) -> Iterator[TestClient]:
     verifier = realm.verifier()
     app.dependency_overrides[get_unit_of_work] = lambda: FakeUnitOfWork(database)
-    app.dependency_overrides[get_password_hasher] = FakePasswordHasher
     app.dependency_overrides[get_identity_verifier] = lambda: verifier
     with TestClient(app, base_url="http://localhost") as client:
         yield client
@@ -78,15 +74,6 @@ def test_login_without_the_role_is_refused_everywhere(
         assert response.headers["content-type"] == "application/problem+json"
         assert response.json()["type"] == "urn:lexikon:access-not-granted"
     assert (len(database.users), database.subjects) == (1, {})
-
-
-def test_token_without_the_role_is_not_rescued_by_an_old_session(
-    api: TestClient, realm: FakeRealm
-) -> None:
-    api.post("/api/v1/auth/login", json={"email": "ada@example.test", "password": PASSWORD})
-    assert api.get(ME).status_code == 200
-
-    assert api.get(ME, headers=bearer(realm.token(roles=None))).status_code == 403
 
 
 def test_account_problems_have_their_own_types(
@@ -121,7 +108,7 @@ def test_lookups_accept_a_token_without_the_database(api: TestClient, realm: Fak
     assert response.status_code == 200
 
 
-def test_keycloak_outage_leaves_other_logins_alone(
+def test_keycloak_outage_leaves_api_tokens_alone(
     api: TestClient, realm: FakeRealm, api_token: str
 ) -> None:
     realm.down = True
@@ -134,9 +121,6 @@ def test_keycloak_outage_leaves_other_logins_alone(
     assert api.post("/api/v1/words", json=WORD, headers=bearer(api_token)).status_code == 201
     lookup = api.post("/api/v1/dictionary/lookup", json=LOOKUP, headers=bearer(api_token))
     assert lookup.status_code == 200
-    login = {"email": "ada@example.test", "password": PASSWORD}
-    assert api.post("/api/v1/auth/login", json=login).status_code == 200
-    assert api.get(ME).status_code == 200
     assert api.get("/live").status_code == 200
     assert len(realm.requests) == asked
 

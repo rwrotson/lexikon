@@ -3,25 +3,19 @@ from typing import Any
 from uuid import uuid4
 
 import pytest
-from argon2 import PasswordHasher
 from fastapi.testclient import TestClient
 from pydantic import SecretStr
 from sqlalchemy.ext.asyncio import AsyncSession, create_async_engine
 
-from app import main
 from app.api.dependencies.lexikon import get_identity_verifier
 from app.config import PostgresOrmSettings, Settings
-from app.infra.security.passwords import Argon2PasswordHasher
 from app.infra.storage.repositories import PostgresUnitOfWork
 from app.main import create_app
-from app.services.accounts import create_user, issue_token, set_password
+from app.services.accounts import create_user, issue_token
 from tests.fakes import TOKEN_SIGNER
 from tests.realm import FakeRealm
 
 pytestmark = pytest.mark.integration
-
-PASSWORD = "correct horse battery"
-FAST_HASHER = Argon2PasswordHasher(PasswordHasher(time_cost=1, memory_cost=8, parallelism=1))
 
 
 @pytest.fixture
@@ -112,31 +106,31 @@ async def email(postgres_dsn: str) -> str:
     engine = create_async_engine(postgres_dsn)
     async with AsyncSession(engine) as session:
         user = await create_user(f"{uuid4()}@example.test", "ru", PostgresUnitOfWork(session))
-        await set_password(user.email, PASSWORD, FAST_HASHER, PostgresUnitOfWork(session))
     await engine.dispose()
     return user.email
 
 
-def test_browser_session_edits_and_deletes_words(
-    postgres_dsn: str, email: str, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    monkeypatch.setattr(main, "Argon2PasswordHasher", lambda: FAST_HASHER)
+def test_web_login_edits_and_deletes_words(postgres_dsn: str, email: str) -> None:
+    realm = FakeRealm()
     settings = Settings(
         environment="test", postgres_orm=PostgresOrmSettings(dsn=SecretStr(postgres_dsn))
     )
+    app = create_app(settings)
+    verifier = realm.verifier()
+    app.dependency_overrides[get_identity_verifier] = lambda: verifier
+    access_token = realm.token(sub=str(uuid4()), email=email)
     with TestClient(
-        create_app(settings), base_url="http://localhost", headers={"Origin": "http://localhost"}
+        app, base_url="http://localhost", headers={"Authorization": f"Bearer {access_token}"}
     ) as client:
-        login = client.post("/api/v1/auth/login", json={"email": email, "password": PASSWORD})
-        assert login.status_code == 200
-        assert client.get("/api/v1/auth/me").json()["email"] == email
+        me = client.get("/api/v1/auth/me")
+        assert (me.status_code, me.json()["email"]) == (200, email)
 
         translation = client.post(
             "/api/v1/translations/suggest",
             json={
                 "text": "Haus",
                 "source_language": "de",
-                "target_language": login.json()["native_language"],
+                "target_language": me.json()["native_language"],
                 "context": "Das Haus ist alt.",
             },
         )
@@ -178,9 +172,6 @@ def test_browser_session_edits_and_deletes_words(
         assert client.patch(url, json={"text": "BAUM"}).status_code == 409
         assert client.delete(url).status_code == 204
         assert client.get(url).status_code == 404
-
-        assert client.post("/api/v1/auth/logout").status_code == 204
-        assert client.get("/api/v1/auth/me").status_code == 401
 
 
 def test_undo_sorting_and_bulk_routes(postgres_dsn: str, token: str) -> None:

@@ -1,6 +1,7 @@
 <!doctype html>
-<!-- Local stand-in for uye-gate, which logs users in on the server: a password from
-     `lexikon-admin set-password`. Served at /auth/login by the dev server and by deploy/nginx/local.conf. -->
+<!-- Local stand-in for uye-gate, which logs users in on the server: an API token from
+     `lexikon-admin create-token`, kept in a cookie. The dev server and deploy/nginx/local*.conf send
+     it to the backend as a bearer token, as uye-gate does with an access token. -->
 <html lang="en">
   <head>
     <meta charset="utf-8" />
@@ -10,11 +11,14 @@
   <body>
     <form>
       <p>
-        <label>Email <input name="email" type="email" autocomplete="username" required /></label>
-      </p>
-      <p>
         <label
-          >Password <input name="password" type="password" autocomplete="current-password" required
+          >API token
+          <input
+            name="token"
+            type="password"
+            autocomplete="off"
+            pattern="lx_[A-Za-z0-9_\-]+"
+            required
         /></label>
       </p>
       <button>Log in</button>
@@ -23,11 +27,9 @@
     <script>
       document.querySelector('form').addEventListener('submit', async (event) => {
         event.preventDefault();
-        const response = await fetch('/api/v1/auth/login', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify(Object.fromEntries(new FormData(event.target))),
-        });
+        const token = new FormData(event.target).get('token');
+        document.cookie = `lexikon_local_token=${token}; Path=/api; SameSite=Strict`;
+        const response = await fetch('/api/v1/auth/me');
         if (response.ok) {
           const next = new URLSearchParams(location.search).get('next') ?? '/';
           location.replace(/^\/(?!\/)/.test(next) ? next : '/');

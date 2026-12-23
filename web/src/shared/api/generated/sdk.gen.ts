@@ -5,12 +5,6 @@ import * as z from 'zod';
 import type { Client, ClientMeta, Options as Options2, RequestResult, TDataShape } from './client';
 import { client } from './client.gen';
 import type {
-  AuthLoginData,
-  AuthLoginErrors,
-  AuthLoginResponses,
-  AuthLogoutData,
-  AuthLogoutErrors,
-  AuthLogoutResponses,
   AuthMeData,
   AuthMeErrors,
   AuthMeResponses,
@@ -71,9 +65,6 @@ import type {
   WordsRemoveResponses,
 } from './types.gen';
 import {
-  zAuthLoginBody,
-  zAuthLoginResponse,
-  zAuthLogoutResponse,
   zAuthMeResponse,
   zAuthUpdatePreferencesBody,
   zAuthUpdatePreferencesResponse,
@@ -175,64 +166,9 @@ export const healthReady = <ThrowOnError extends boolean = false>(
   });
 
 /**
- * Login
- *
- * Check the password and set the session cookie; 401 for an unknown email or wrong password.
- */
-export const authLogin = <ThrowOnError extends boolean = false>(
-  options: Options<AuthLoginData, ThrowOnError>,
-): RequestResult<AuthLoginResponses, AuthLoginErrors, ThrowOnError> =>
-  (options.client ?? client).post<AuthLoginResponses, AuthLoginErrors, ThrowOnError>({
-    requestValidator: async (data) =>
-      await z
-        .object({
-          body: zAuthLoginBody,
-          path: z.never().optional(),
-          query: z.never().optional(),
-        })
-        .parseAsync(data),
-    responseValidator: async (data) => await zAuthLoginResponse.parseAsync(data),
-    url: '/api/v1/auth/login',
-    ...options,
-    headers: {
-      'Content-Type': 'application/json',
-      ...options.headers,
-    },
-  });
-
-/**
- * Logout
- *
- * End the current session and clear its cookie.
- */
-export const authLogout = <ThrowOnError extends boolean = false>(
-  options?: Options<AuthLogoutData, ThrowOnError>,
-): RequestResult<AuthLogoutResponses, AuthLogoutErrors, ThrowOnError> =>
-  (options?.client ?? client).post<AuthLogoutResponses, AuthLogoutErrors, ThrowOnError>({
-    requestValidator: async (data) =>
-      await z
-        .object({
-          body: z.never().optional(),
-          path: z.never().optional(),
-          query: z.never().optional(),
-        })
-        .parseAsync(data),
-    responseValidator: async (data) => await zAuthLogoutResponse.parseAsync(data),
-    security: [
-      {
-        in: 'cookie',
-        name: 'lexikon_session',
-        type: 'apiKey',
-      },
-    ],
-    url: '/api/v1/auth/logout',
-    ...options,
-  });
-
-/**
  * Me
  *
- * Return the user authenticated by the bearer token or the session cookie.
+ * Return the user authenticated by the bearer token.
  */
 export const authMe = <ThrowOnError extends boolean = false>(
   options?: Options<AuthMeData, ThrowOnError>,
@@ -247,14 +183,7 @@ export const authMe = <ThrowOnError extends boolean = false>(
         })
         .parseAsync(data),
     responseValidator: async (data) => await zAuthMeResponse.parseAsync(data),
-    security: [
-      { scheme: 'bearer', type: 'http' },
-      {
-        in: 'cookie',
-        name: 'lexikon_session',
-        type: 'apiKey',
-      },
-    ],
+    security: [{ scheme: 'bearer', type: 'http' }],
     url: '/api/v1/auth/me',
     ...options,
   });
@@ -281,14 +210,7 @@ export const authUpdatePreferences = <ThrowOnError extends boolean = false>(
         })
         .parseAsync(data),
     responseValidator: async (data) => await zAuthUpdatePreferencesResponse.parseAsync(data),
-    security: [
-      { scheme: 'bearer', type: 'http' },
-      {
-        in: 'cookie',
-        name: 'lexikon_session',
-        type: 'apiKey',
-      },
-    ],
+    security: [{ scheme: 'bearer', type: 'http' }],
     url: '/api/v1/auth/me/preferences',
     ...options,
     headers: {
@@ -317,14 +239,7 @@ export const wordsListWords = <ThrowOnError extends boolean = false>(
         })
         .parseAsync(data),
     responseValidator: async (data) => await zWordsListWordsResponse.parseAsync(data),
-    security: [
-      { scheme: 'bearer', type: 'http' },
-      {
-        in: 'cookie',
-        name: 'lexikon_session',
-        type: 'apiKey',
-      },
-    ],
+    security: [{ scheme: 'bearer', type: 'http' }],
     url: '/api/v1/words',
     ...options,
   });
@@ -347,14 +262,7 @@ export const wordsCreate = <ThrowOnError extends boolean = false>(
         })
         .parseAsync(data),
     responseValidator: async (data) => await zWordsCreateResponse.parseAsync(data),
-    security: [
-      { scheme: 'bearer', type: 'http' },
-      {
-        in: 'cookie',
-        name: 'lexikon_session',
-        type: 'apiKey',
-      },
-    ],
+    security: [{ scheme: 'bearer', type: 'http' }],
     url: '/api/v1/words',
     ...options,
     headers: {
@@ -381,14 +289,7 @@ export const wordsAddTags = <ThrowOnError extends boolean = false>(
         })
         .parseAsync(data),
     responseValidator: async (data) => await zWordsAddTagsResponse.parseAsync(data),
-    security: [
-      { scheme: 'bearer', type: 'http' },
-      {
-        in: 'cookie',
-        name: 'lexikon_session',
-        type: 'apiKey',
-      },
-    ],
+    security: [{ scheme: 'bearer', type: 'http' }],
     url: '/api/v1/words/bulk/tags',
     ...options,
     headers: {
@@ -415,14 +316,7 @@ export const wordsRemoveMany = <ThrowOnError extends boolean = false>(
         })
         .parseAsync(data),
     responseValidator: async (data) => await zWordsRemoveManyResponse.parseAsync(data),
-    security: [
-      { scheme: 'bearer', type: 'http' },
-      {
-        in: 'cookie',
-        name: 'lexikon_session',
-        type: 'apiKey',
-      },
-    ],
+    security: [{ scheme: 'bearer', type: 'http' }],
     url: '/api/v1/words/bulk/delete',
     ...options,
     headers: {
@@ -449,14 +343,7 @@ export const wordsMatchTexts = <ThrowOnError extends boolean = false>(
         })
         .parseAsync(data),
     responseValidator: async (data) => await zWordsMatchTextsResponse.parseAsync(data),
-    security: [
-      { scheme: 'bearer', type: 'http' },
-      {
-        in: 'cookie',
-        name: 'lexikon_session',
-        type: 'apiKey',
-      },
-    ],
+    security: [{ scheme: 'bearer', type: 'http' }],
     url: '/api/v1/words/match',
     ...options,
     headers: {
@@ -483,14 +370,7 @@ export const wordsRemove = <ThrowOnError extends boolean = false>(
         })
         .parseAsync(data),
     responseValidator: async (data) => await zWordsRemoveResponse.parseAsync(data),
-    security: [
-      { scheme: 'bearer', type: 'http' },
-      {
-        in: 'cookie',
-        name: 'lexikon_session',
-        type: 'apiKey',
-      },
-    ],
+    security: [{ scheme: 'bearer', type: 'http' }],
     url: '/api/v1/words/{word_id}',
     ...options,
   });
@@ -513,14 +393,7 @@ export const wordsRead = <ThrowOnError extends boolean = false>(
         })
         .parseAsync(data),
     responseValidator: async (data) => await zWordsReadResponse.parseAsync(data),
-    security: [
-      { scheme: 'bearer', type: 'http' },
-      {
-        in: 'cookie',
-        name: 'lexikon_session',
-        type: 'apiKey',
-      },
-    ],
+    security: [{ scheme: 'bearer', type: 'http' }],
     url: '/api/v1/words/{word_id}',
     ...options,
   });
@@ -543,14 +416,7 @@ export const wordsEdit = <ThrowOnError extends boolean = false>(
         })
         .parseAsync(data),
     responseValidator: async (data) => await zWordsEditResponse.parseAsync(data),
-    security: [
-      { scheme: 'bearer', type: 'http' },
-      {
-        in: 'cookie',
-        name: 'lexikon_session',
-        type: 'apiKey',
-      },
-    ],
+    security: [{ scheme: 'bearer', type: 'http' }],
     url: '/api/v1/words/{word_id}',
     ...options,
     headers: {
@@ -581,14 +447,7 @@ export const wordsRefreshDictionary = <ThrowOnError extends boolean = false>(
         })
         .parseAsync(data),
     responseValidator: async (data) => await zWordsRefreshDictionaryResponse.parseAsync(data),
-    security: [
-      { scheme: 'bearer', type: 'http' },
-      {
-        in: 'cookie',
-        name: 'lexikon_session',
-        type: 'apiKey',
-      },
-    ],
+    security: [{ scheme: 'bearer', type: 'http' }],
     url: '/api/v1/words/{word_id}/dictionary/refresh',
     ...options,
   });
@@ -611,14 +470,7 @@ export const reviewsQueue = <ThrowOnError extends boolean = false>(
         })
         .parseAsync(data),
     responseValidator: async (data) => await zReviewsQueueResponse.parseAsync(data),
-    security: [
-      { scheme: 'bearer', type: 'http' },
-      {
-        in: 'cookie',
-        name: 'lexikon_session',
-        type: 'apiKey',
-      },
-    ],
+    security: [{ scheme: 'bearer', type: 'http' }],
     url: '/api/v1/reviews/queue',
     ...options,
   });
@@ -641,14 +493,7 @@ export const reviewsHistory = <ThrowOnError extends boolean = false>(
         })
         .parseAsync(data),
     responseValidator: async (data) => await zReviewsHistoryResponse.parseAsync(data),
-    security: [
-      { scheme: 'bearer', type: 'http' },
-      {
-        in: 'cookie',
-        name: 'lexikon_session',
-        type: 'apiKey',
-      },
-    ],
+    security: [{ scheme: 'bearer', type: 'http' }],
     url: '/api/v1/words/{word_id}/reviews',
     ...options,
   });
@@ -673,14 +518,7 @@ export const reviewsCreate = <ThrowOnError extends boolean = false>(
         })
         .parseAsync(data),
     responseValidator: async (data) => await zReviewsCreateResponse.parseAsync(data),
-    security: [
-      { scheme: 'bearer', type: 'http' },
-      {
-        in: 'cookie',
-        name: 'lexikon_session',
-        type: 'apiKey',
-      },
-    ],
+    security: [{ scheme: 'bearer', type: 'http' }],
     url: '/api/v1/words/{word_id}/reviews',
     ...options,
     headers: {
@@ -707,14 +545,7 @@ export const reviewsUndo = <ThrowOnError extends boolean = false>(
         })
         .parseAsync(data),
     responseValidator: async (data) => await zReviewsUndoResponse.parseAsync(data),
-    security: [
-      { scheme: 'bearer', type: 'http' },
-      {
-        in: 'cookie',
-        name: 'lexikon_session',
-        type: 'apiKey',
-      },
-    ],
+    security: [{ scheme: 'bearer', type: 'http' }],
     url: '/api/v1/words/{word_id}/reviews/{review_id}',
     ...options,
   });
@@ -737,14 +568,7 @@ export const overviewRead = <ThrowOnError extends boolean = false>(
         })
         .parseAsync(data),
     responseValidator: async (data) => await zOverviewReadResponse.parseAsync(data),
-    security: [
-      { scheme: 'bearer', type: 'http' },
-      {
-        in: 'cookie',
-        name: 'lexikon_session',
-        type: 'apiKey',
-      },
-    ],
+    security: [{ scheme: 'bearer', type: 'http' }],
     url: '/api/v1/overview',
     ...options,
   });
@@ -771,14 +595,7 @@ export const translationsSuggest = <ThrowOnError extends boolean = false>(
         })
         .parseAsync(data),
     responseValidator: async (data) => await zTranslationsSuggestResponse.parseAsync(data),
-    security: [
-      { scheme: 'bearer', type: 'http' },
-      {
-        in: 'cookie',
-        name: 'lexikon_session',
-        type: 'apiKey',
-      },
-    ],
+    security: [{ scheme: 'bearer', type: 'http' }],
     url: '/api/v1/translations/suggest',
     ...options,
     headers: {
@@ -805,14 +622,7 @@ export const dictionaryLookup = <ThrowOnError extends boolean = false>(
         })
         .parseAsync(data),
     responseValidator: async (data) => await zDictionaryLookupResponse.parseAsync(data),
-    security: [
-      { scheme: 'bearer', type: 'http' },
-      {
-        in: 'cookie',
-        name: 'lexikon_session',
-        type: 'apiKey',
-      },
-    ],
+    security: [{ scheme: 'bearer', type: 'http' }],
     url: '/api/v1/dictionary/lookup',
     ...options,
     headers: {

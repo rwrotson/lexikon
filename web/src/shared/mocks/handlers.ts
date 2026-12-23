@@ -106,11 +106,6 @@ export function createHandlers(db: LexikonDb, baseUrl = '') {
       return new HttpResponse(null, { status: 204 });
     }),
 
-    http.post(`${api}/auth/logout`, () => {
-      db.logOut();
-      return new HttpResponse(null, { status: 204 });
-    }),
-
     http.get(`${api}/auth/me`, () => {
       const user = db.currentUser();
       return user === undefined ? unauthorized() : HttpResponse.json(user);

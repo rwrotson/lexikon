@@ -38,101 +38,11 @@
         }
       }
     },
-    "/api/v1/auth/login": {
-      "post": {
-        "tags": ["auth"],
-        "summary": "Login",
-        "description": "Check the password and set the session cookie; 401 for an unknown email or wrong password.",
-        "operationId": "auth-login",
-        "requestBody": {
-          "content": {
-            "application/json": { "schema": { "$ref": "#/components/schemas/Credentials" } }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "description": "Successful Response",
-            "content": {
-              "application/json": { "schema": { "$ref": "#/components/schemas/UserResponse" } }
-            }
-          },
-          "422": {
-            "description": "Unprocessable Content",
-            "content": {
-              "application/problem+json": { "schema": { "$ref": "#/components/schemas/Problem" } },
-              "application/json": { "schema": { "$ref": "#/components/schemas/Problem" } }
-            }
-          },
-          "500": {
-            "description": "Internal Server Error",
-            "content": {
-              "application/problem+json": { "schema": { "$ref": "#/components/schemas/Problem" } },
-              "application/json": { "schema": { "$ref": "#/components/schemas/Problem" } }
-            }
-          },
-          "503": {
-            "description": "Service Unavailable",
-            "content": {
-              "application/problem+json": { "schema": { "$ref": "#/components/schemas/Problem" } },
-              "application/json": { "schema": { "$ref": "#/components/schemas/Problem" } }
-            }
-          },
-          "401": {
-            "description": "Unauthorized",
-            "content": {
-              "application/problem+json": { "schema": { "$ref": "#/components/schemas/Problem" } },
-              "application/json": { "schema": { "$ref": "#/components/schemas/Problem" } }
-            }
-          }
-        }
-      }
-    },
-    "/api/v1/auth/logout": {
-      "post": {
-        "tags": ["auth"],
-        "summary": "Logout",
-        "description": "End the current session and clear its cookie.",
-        "operationId": "auth-logout",
-        "responses": {
-          "204": { "description": "Successful Response" },
-          "422": {
-            "description": "Unprocessable Content",
-            "content": {
-              "application/problem+json": { "schema": { "$ref": "#/components/schemas/Problem" } },
-              "application/json": { "schema": { "$ref": "#/components/schemas/Problem" } }
-            }
-          },
-          "500": {
-            "description": "Internal Server Error",
-            "content": {
-              "application/problem+json": { "schema": { "$ref": "#/components/schemas/Problem" } },
-              "application/json": { "schema": { "$ref": "#/components/schemas/Problem" } }
-            }
-          },
-          "503": {
-            "description": "Service Unavailable",
-            "content": {
-              "application/problem+json": { "schema": { "$ref": "#/components/schemas/Problem" } },
-              "application/json": { "schema": { "$ref": "#/components/schemas/Problem" } }
-            }
-          },
-          "403": {
-            "description": "Forbidden",
-            "content": {
-              "application/problem+json": { "schema": { "$ref": "#/components/schemas/Problem" } },
-              "application/json": { "schema": { "$ref": "#/components/schemas/Problem" } }
-            }
-          }
-        },
-        "security": [{ "APIKeyCookie": [] }]
-      }
-    },
     "/api/v1/auth/me": {
       "get": {
         "tags": ["auth"],
         "summary": "Me",
-        "description": "Return the user authenticated by the bearer token or the session cookie.",
+        "description": "Return the user authenticated by the bearer token.",
         "operationId": "auth-me",
         "responses": {
           "200": {
@@ -177,7 +87,7 @@
             }
           }
         },
-        "security": [{ "HTTPBearer": [] }, { "APIKeyCookie": [] }]
+        "security": [{ "HTTPBearer": [] }]
       }
     },
     "/api/v1/auth/me/preferences": {
@@ -242,7 +152,7 @@
             }
           }
         },
-        "security": [{ "HTTPBearer": [] }, { "APIKeyCookie": [] }]
+        "security": [{ "HTTPBearer": [] }]
       }
     },
     "/api/v1/words": {
@@ -251,7 +161,7 @@
         "summary": "Create",
         "description": "Save a word; 409 when it is already in the dictionary for that language.",
         "operationId": "words-create",
-        "security": [{ "HTTPBearer": [] }, { "APIKeyCookie": [] }],
+        "security": [{ "HTTPBearer": [] }],
         "requestBody": {
           "required": true,
           "content": {
@@ -307,7 +217,7 @@
         "summary": "List Words",
         "description": "Return words in the `sort` order; `X-Next-Cursor` holds the next page's `cursor`, if any.\n\nA cursor works only with the sort it was issued for.",
         "operationId": "words-list_words",
-        "security": [{ "HTTPBearer": [] }, { "APIKeyCookie": [] }],
+        "security": [{ "HTTPBearer": [] }],
         "parameters": [
           {
             "name": "limit",
@@ -513,7 +423,7 @@
             }
           }
         },
-        "security": [{ "HTTPBearer": [] }, { "APIKeyCookie": [] }]
+        "security": [{ "HTTPBearer": [] }]
       }
     },
     "/api/v1/words/bulk/delete": {
@@ -566,7 +476,7 @@
             }
           }
         },
-        "security": [{ "HTTPBearer": [] }, { "APIKeyCookie": [] }]
+        "security": [{ "HTTPBearer": [] }]
       }
     },
     "/api/v1/words/match": {
@@ -623,7 +533,7 @@
             }
           }
         },
-        "security": [{ "HTTPBearer": [] }, { "APIKeyCookie": [] }]
+        "security": [{ "HTTPBearer": [] }]
       }
     },
     "/api/v1/words/{word_id}": {
@@ -632,7 +542,7 @@
         "summary": "Read",
         "description": "Return one of the user's words; 404 for another user's word.",
         "operationId": "words-read",
-        "security": [{ "HTTPBearer": [] }, { "APIKeyCookie": [] }],
+        "security": [{ "HTTPBearer": [] }],
         "parameters": [
           {
             "name": "word_id",
@@ -690,7 +600,7 @@
         "summary": "Edit",
         "description": "Change the fields sent; 409 when the new text duplicates another word.",
         "operationId": "words-edit",
-        "security": [{ "HTTPBearer": [] }, { "APIKeyCookie": [] }],
+        "security": [{ "HTTPBearer": [] }],
         "parameters": [
           {
             "name": "word_id",
@@ -761,7 +671,7 @@
         "summary": "Remove",
         "description": "Delete a word and its review history.",
         "operationId": "words-remove",
-        "security": [{ "HTTPBearer": [] }, { "APIKeyCookie": [] }],
+        "security": [{ "HTTPBearer": [] }],
         "parameters": [
           {
             "name": "word_id",
@@ -816,7 +726,7 @@
         "summary": "Refresh Dictionary",
         "description": "Refresh the dictionary entry of one of the user's saved words.",
         "operationId": "words-refresh_dictionary",
-        "security": [{ "HTTPBearer": [] }, { "APIKeyCookie": [] }],
+        "security": [{ "HTTPBearer": [] }],
         "parameters": [
           {
             "name": "word_id",
@@ -897,7 +807,7 @@
         "summary": "Queue",
         "description": "Return words to review now: due words first, then new ones up to `new_limit`.",
         "operationId": "reviews-queue",
-        "security": [{ "HTTPBearer": [] }, { "APIKeyCookie": [] }],
+        "security": [{ "HTTPBearer": [] }],
         "parameters": [
           {
             "name": "language",
@@ -990,7 +900,7 @@
         "summary": "Create",
         "description": "Record a graded answer and return the word with its next review date.\n\n`X-Review-Id` holds the id to undo the answer with.",
         "operationId": "reviews-create",
-        "security": [{ "HTTPBearer": [] }, { "APIKeyCookie": [] }],
+        "security": [{ "HTTPBearer": [] }],
         "parameters": [
           {
             "name": "word_id",
@@ -1054,7 +964,7 @@
         "summary": "History",
         "description": "Return a word's graded answers, newest first.",
         "operationId": "reviews-history",
-        "security": [{ "HTTPBearer": [] }, { "APIKeyCookie": [] }],
+        "security": [{ "HTTPBearer": [] }],
         "parameters": [
           {
             "name": "word_id",
@@ -1120,7 +1030,7 @@
         "summary": "Undo",
         "description": "Delete the word's latest answer and restore its schedule; 409 when it cannot be undone.",
         "operationId": "reviews-undo",
-        "security": [{ "HTTPBearer": [] }, { "APIKeyCookie": [] }],
+        "security": [{ "HTTPBearer": [] }],
         "parameters": [
           {
             "name": "word_id",
@@ -1229,7 +1139,7 @@
             }
           }
         },
-        "security": [{ "HTTPBearer": [] }, { "APIKeyCookie": [] }]
+        "security": [{ "HTTPBearer": [] }]
       }
     },
     "/api/v1/translations/suggest": {
@@ -1296,7 +1206,7 @@
             }
           }
         },
-        "security": [{ "HTTPBearer": [] }, { "APIKeyCookie": [] }]
+        "security": [{ "HTTPBearer": [] }]
       }
     },
     "/api/v1/dictionary/lookup": {
@@ -1368,7 +1278,7 @@
             }
           }
         },
-        "security": [{ "HTTPBearer": [] }, { "APIKeyCookie": [] }]
+        "security": [{ "HTTPBearer": [] }]
       }
     }
   },
@@ -1481,16 +1391,6 @@
         "required": ["text", "language", "translation"],
         "title": "CreateWord",
         "description": "Validate a word captured by a client."
-      },
-      "Credentials": {
-        "properties": {
-          "email": { "type": "string", "maxLength": 320, "minLength": 1, "title": "Email" },
-          "password": { "type": "string", "maxLength": 1024, "minLength": 1, "title": "Password" }
-        },
-        "type": "object",
-        "required": ["email", "password"],
-        "title": "Credentials",
-        "description": "Validate a web interface login."
       },
       "DictionaryEntry": {
         "properties": {
@@ -2182,12 +2082,6 @@
       "WordStatus": { "type": "string", "enum": ["new", "learning", "mature"] }
     },
     "securitySchemes": {
-      "APIKeyCookie": {
-        "type": "apiKey",
-        "description": "Web session set by `POST /api/v1/auth/login`",
-        "in": "cookie",
-        "name": "lexikon_session"
-      },
       "HTTPBearer": {
         "type": "http",
         "description": "API token issued by `lexikon-admin`, or an access token from Keycloak",

@@ -66,9 +66,6 @@ def test_environment_derived_defaults() -> None:
     assert production.resolved_log_format == "json"
     assert production.resolved_docs_enabled is False
     assert Settings(environment="production", docs_enabled=True).resolved_docs_enabled is True
-    assert development.resolved_session_cookie_secure is False
-    assert production.resolved_session_cookie_secure is True
-    assert Settings(session_cookie_secure=True).resolved_session_cookie_secure is True
 
 
 def test_settings_and_storage_are_bound_per_application() -> None:

@@ -151,10 +151,7 @@ def test_openapi_documents_lookup(client: TestClient) -> None:
 
     assert operation["operationId"] == "dictionary-lookup"
     assert {"401", "403", "404", "502"} <= set(operation["responses"])
-    assert {next(iter(requirement)) for requirement in operation["security"]} == {
-        "APIKeyCookie",
-        "HTTPBearer",
-    }
+    assert operation["security"] == [{"HTTPBearer": []}]
 
 
 def test_lookup_works_without_the_database(app: FastAPI, api: TestClient) -> None:

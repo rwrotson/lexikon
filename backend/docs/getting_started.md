@@ -12,7 +12,6 @@ uv run poe db-up                   # PostgreSQL in Docker; also creates lexikon_
 uv run poe migrate
 uv run lexikon-admin create-user you@example.com --native-language ru
 uv run lexikon-admin create-token you@example.com --name macbook   # prints the token once
-uv run lexikon-admin set-password you@example.com                  # web interface login
 uv run poe serve
 ```
 
@@ -29,17 +28,11 @@ curl -H "Authorization: Bearer $TOKEN" 'http://127.0.0.1:8000/api/v1/words?limit
 
 `lexikon-admin list-users` lists accounts. Tokens are stored as SHA-256 hashes, so a lost token cannot be shown again; issue a new one. `create-token` needs `APP_TOKEN_SECRET`: each token carries an HMAC of its id, which lets the translation and dictionary routes verify it without the database. Changing the secret invalidates issued tokens for those routes.
 
-The web interface signs in with the email and the password from `set-password` (at least 10 characters, stored as an Argon2id hash). `POST /api/v1/auth/login` sets the `lexikon_session` cookie (HttpOnly, SameSite=Lax, path `/api`, 30 days; `Secure` in production or with `APP_SESSION_COOKIE_SECURE=true`). Every route accepts either the cookie or a bearer token. Writes authenticated by the cookie must send an `Origin` header that matches `Host`, which browsers do; the web interface and the API therefore share one origin, with the dev server or the reverse proxy forwarding `/api`.
+Every route needs a bearer token. The web interface gets one from the login gateway [uye-gate](https://github.com/uye-ltd/uye-gate). Without it, the dev server and the root `compose.yml` serve a log-in page that takes an API token from `create-token`.
 
 With `APP_KEYCLOAK__ISSUER` and `APP_KEYCLOAK__INTERNAL_URL` set, every route also accepts access tokens from Keycloak; see [login through Keycloak](deployment.md#login-through-keycloak).
 
-```bash
-curl -c cookies.txt -H 'Content-Type: application/json' \
-  -d '{"email":"you@example.com","password":"..."}' http://127.0.0.1:8000/api/v1/auth/login
-curl -b cookies.txt http://127.0.0.1:8000/api/v1/auth/me
-```
-
-The login and profile responses include the user's interface preferences. Use
+`GET /api/v1/auth/me` returns the user with the interface preferences. Use
 `PATCH /api/v1/auth/me/preferences` to update selected preferences. Omitted
 fields keep their current values. Set `default_word_language` to `null` to use
 the last language chosen in the browser.

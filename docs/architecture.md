@@ -13,7 +13,7 @@ macOS app (macos/)  ──HTTPS + Bearer token──▶  backend (backend/)  ◀
 
 - `backend/` — FastAPI service created from `fastapi-template`. It owns users, API tokens, words, review scheduling, and translation suggestions. Its own `AGENTS.md` describes layers and checks.
 - `macos/` — menu bar app. Each configured language registers a Services item, so the item appears in the context menu of selected text in any app. The capture panel shows the word, a suggested translation the user can edit, a dictionary entry, the sentence around the selection, and the source app or browser URL.
-- `web/` — React SPA created from `react-template`: log-in, the word list with search and filters, adding words with translation suggestions and dictionary entries, editing and deleting words, and flashcard reviews through the review queue. It is served from the API's origin, because cookie-authenticated writes must come from the same origin. Its own `AGENTS.md` describes layers and checks.
+- `web/` — React SPA created from `react-template`: log-in, the word list with search and filters, adding words with translation suggestions and dictionary entries, editing and deleting words, and flashcard reviews through the review queue. It is served from the API's origin, because the login gateway accepts writes only from the site's own origin. Its own `AGENTS.md` describes layers and checks.
 
 ## Database: PostgreSQL
 
@@ -23,9 +23,9 @@ Alternatives considered: SQLite needs a new storage backend in the template, a w
 
 ### Draft schema
 
-- `users(id, email, native_language, created_at, password_hash, oidc_subject)` — `native_language` fills `words.native_language`, since the client does not send it. `password_hash` (Argon2id, nullable) is set with `lexikon-admin set-password` for the web interface. `oidc_subject` (unique, nullable) links the user to a Keycloak account.
+- `users(id, email, native_language, created_at, password_hash, oidc_subject)` — `native_language` fills `words.native_language`, since the client does not send it. `password_hash` is left over from the removed password login and unused; a later migration drops it. `oidc_subject` (unique, nullable) links the user to a Keycloak account.
 - `api_tokens(id, user_id, token_hash, name, created_at, last_used_at)` — the macOS app authenticates with one of these.
-- `web_sessions(id, user_id, token_hash, created_at, expires_at, last_used_at)` — browser sessions behind the `lexikon_session` cookie; they expire 30 days after login.
+- `web_sessions(id, user_id, token_hash, created_at, expires_at, last_used_at)` — left over from the removed password login and unused; a later migration drops it.
 - `words(id, user_id, language, text, translation, native_language, context, source_app, source_url, entry, entry_edited, notes, tags, own_examples, created_at, updated_at, due_at, interval_days, ease, repetitions)`, unique on `(user_id, language, lower(text))`, index on `(user_id, due_at)`. `entry` is the JSONB dictionary entry shown at capture time.
 - `reviews(id, word_id, reviewed_at, exercise_type, grade, interval_days, previous_due_at, previous_interval_days, previous_ease, previous_repetitions)` — the interval the answer assigned and the schedule it replaced, which undoing the review restores. They are null for reviews stored before migration `0006`.
 
@@ -33,12 +33,10 @@ The scheduling columns follow SM-2 and can be replaced by FSRS later. `services/
 
 ## API contract used by the macOS app
 
-The macOS app sends `Authorization: Bearer <token>`; the web interface uses the session cookie from `/auth/login`. With Keycloak configured, uye-gate sends the access token of a signed-in browser as `Authorization: Bearer` instead of the cookie; see `backend/docs/deployment.md`. Both clients use the same routes. The translation and dictionary routes authenticate browser sessions against PostgreSQL and require a matching Origin on cookie requests. For Bearer requests they verify the token signature against `APP_TOKEN_SECRET` (`lx_<token id>.<HMAC>`) without PostgreSQL, so the capture panel's lookups keep working during a database outage. JSON keys are snake_case; errors are RFC 9457 problem details, and the app shows their `detail`.
+The macOS app sends its API token as `Authorization: Bearer <token>`. The browser has a session cookie of uye-gate, which sends the backend the access token from Keycloak as `Authorization: Bearer`; see `backend/docs/deployment.md`. Both clients use the same routes. The translation and dictionary routes verify the signature of an API token against `APP_TOKEN_SECRET` (`lx_<token id>.<HMAC>`) without PostgreSQL, so the capture panel's lookups keep working during a database outage. JSON keys are snake_case; errors are RFC 9457 problem details, and the app shows their `detail`.
 
 | Method and path | Request | Response |
 | --- | --- | --- |
-| `POST /api/v1/auth/login` | `{email, password}` | `200 User` and the `lexikon_session` cookie; `401` for wrong credentials |
-| `POST /api/v1/auth/logout` | — | `204`, session deleted and cookie cleared |
 | `GET /api/v1/auth/me` | — | `200 User` |
 | any `/api/v1` route, header `X-Lexikon-Client: <app version>` | — | `426` problem details with `min_version` when older than `APP_MIN_MACOS_CLIENT` |
 | `POST /api/v1/translations/suggest` | `{text, source_language, target_language, context?}` | `200 {translation}` |
@@ -61,7 +59,7 @@ The macOS app sends `Authorization: Bearer <token>`; the web interface uses the 
 
 `User` is `{id, email, native_language, created_at, preferences}`. `PATCH /api/v1/auth/me/preferences` updates the authenticated user's interface settings and returns the full user. Omitted values keep their current setting. `show_dictionary_sources` and `show_review_context_before_answer` default to true, `theme` is `system`, `light`, or `dark` and defaults to `system`, and `default_word_language` accepts a language code or `null` to use the browser's last language (the default).
 
-Other statuses: `426 Upgrade Required` when `APP_MIN_MACOS_CLIENT` is set and the request's `X-Lexikon-Client` header (the macOS app's `CFBundleShortVersionString`, sent on every request) is lower, or not a dotted number (problem details with a readable `detail` such as `Lexikon for macOS 1.2.0 is outdated. Update to 1.3.0 or later.` and `min_version`; the capture panel shows the message with an Update button; requests without the header, such as the web interface, and `/live`, `/ready` and `/metrics` are never checked), `401` without a valid token or session, `403` for a cookie-authenticated write whose `Origin` does not match the API's host and, with a `urn:lexikon:` type, for a Keycloak login without access to Lexikon, `422` for invalid input (language codes look like `en` or `pt-BR`), `502` when the translation or dictionary provider fails, and `503` when PostgreSQL is not configured or reachable (detail `Database is unavailable, try again later`; the capture panel keeps its window open and shows it on Save) or, for Bearer requests to the translation and dictionary routes, when `APP_TOKEN_SECRET` is not set. `limit` is 1–200 and defaults to 20; an unreadable `cursor` is a `422`. Translation suggestions and dictionary entries come from local stubs unless DeepL and Wiktionary are configured.
+Other statuses: `426 Upgrade Required` when `APP_MIN_MACOS_CLIENT` is set and the request's `X-Lexikon-Client` header (the macOS app's `CFBundleShortVersionString`, sent on every request) is lower, or not a dotted number (problem details with a readable `detail` such as `Lexikon for macOS 1.2.0 is outdated. Update to 1.3.0 or later.` and `min_version`; the capture panel shows the message with an Update button; requests without the header, such as the web interface, and `/live`, `/ready` and `/metrics` are never checked), `401` without a valid token, `403` with a `urn:lexikon:` type for a Keycloak login without access to Lexikon, `422` for invalid input (language codes look like `en` or `pt-BR`), `502` when the translation or dictionary provider fails, and `503` when PostgreSQL is not configured or reachable (detail `Database is unavailable, try again later`; the capture panel keeps its window open and shows it on Save) or, for Bearer requests to the translation and dictionary routes, when `APP_TOKEN_SECRET` is not set. `limit` is 1–200 and defaults to 20; an unreadable `cursor` is a `422`. Translation suggestions and dictionary entries come from local stubs unless DeepL and Wiktionary are configured.
 
 ## Local development
 

@@ -58,6 +58,11 @@ The login is off until `APP_KEYCLOAK__ISSUER` and `APP_KEYCLOAK__INTERNAL_URL` a
 
 Users are found by `sub`, stored in `users.oidc_subject`. The first login links the user with the same verified email, ignoring case, or creates one with the native language `ru`. Afterwards the email only follows Keycloak: a changed verified address is copied unless another user has it. A person whose Keycloak account was deleted and created again has a new `sub` and gets `email-taken`; after checking who it is, unlink the user with `UPDATE users SET oidc_subject = NULL WHERE email = '...'`.
 
-API tokens stay an administrator's task: `lexikon-admin create-token EMAIL` needs neither a password nor a web session, so it also works for users who only have Keycloak. No web session can create, list or revoke tokens. Removing the role or disabling the Keycloak account does not revoke API tokens; delete them from `api_tokens`.
+API tokens stay an administrator's task: `lexikon-admin create-token EMAIL` needs no web session. No web session can create, list or revoke tokens. Removing the role or disabling the Keycloak account does not revoke API tokens; delete them from `api_tokens`.
 
-Passwords and the `lexikon_session` cookie keep working beside Keycloak and do not check the role. To close this path for one user, clear `users.password_hash` and delete the user's `web_sessions`.
+Earlier releases also had a login with a password and the `lexikon_session` cookie, which did not check the role. The column `users.password_hash` and the table `web_sessions` stay until a later release drops them, so an image from before the removal still starts on this database, and it accepts the old passwords and cookies again. Before such a rollback on a public site, empty both:
+
+```sql
+UPDATE users SET password_hash = NULL;
+DELETE FROM web_sessions;
+```

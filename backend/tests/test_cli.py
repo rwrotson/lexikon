@@ -1,4 +1,3 @@
-import getpass
 import io
 from unittest.mock import AsyncMock, MagicMock
 
@@ -8,11 +7,9 @@ from app import cli
 from app.infra.storage import repositories
 from app.infra.storage.base import StorageUnavailableError
 from app.services.accounts import TOKEN_PREFIX, UserAlreadyExistsError, hash_token
-from app.services.errors import InvalidInputError
 from tests.fakes import (
     TOKEN_SIGNER,
     FakeDatabase,
-    FakePasswordHasher,
     FakeUnitOfWork,
     make_handle,
 )
@@ -21,7 +18,7 @@ from tests.fakes import (
 async def run(database: FakeDatabase, *argv: str) -> str:
     out = io.StringIO()
     args = cli.build_parser().parse_args(argv)
-    await cli.run(args, FakeUnitOfWork(database), out, cli.Tools(signer=TOKEN_SIGNER))
+    await cli.run(args, FakeUnitOfWork(database), out, TOKEN_SIGNER)
     return out.getvalue()
 
 
@@ -38,29 +35,6 @@ async def test_commands_create_users_and_tokens() -> None:
     assert "'macbook'" in issued
     assert database.tokens[hash_token(secret)].name == "macbook"
     assert listed.startswith("ada@example.test\tde\t")
-
-
-async def test_set_password_stores_the_prompted_password() -> None:
-    database = FakeDatabase()
-    await run(database, "create-user", "ada@example.test")
-    passwords = FakePasswordHasher()
-    out = io.StringIO()
-
-    args = cli.build_parser().parse_args(["set-password", "ada@example.test"])
-    tools = cli.Tools(passwords=passwords, read_password=lambda: "correct horse")
-    await cli.run(args, FakeUnitOfWork(database), out, tools)
-
-    assert out.getvalue() == "Password set for ada@example.test\n"
-    assert list(database.password_hashes.values()) == ["fake$correct horse"]
-
-
-def test_prompt_password_asks_twice(monkeypatch: pytest.MonkeyPatch) -> None:
-    answers = iter(["correct horse", "correct horse", "correct horse", "typo"])
-    monkeypatch.setattr(getpass, "getpass", lambda _: next(answers))
-
-    assert cli.prompt_password() == "correct horse"
-    with pytest.raises(InvalidInputError, match="do not match"):
-        cli.prompt_password()
 
 
 def test_command_is_required() -> None:
