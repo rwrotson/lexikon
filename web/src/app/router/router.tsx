@@ -57,7 +57,7 @@ const loginRoute = createRoute({
   component: LoginPage,
 });
 
-// Public: the sign-up page and Google link here, so it must not need a session.
+// Public: the sign-up page links here, so it must not need a session.
 const privacyRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: '/privacy',
