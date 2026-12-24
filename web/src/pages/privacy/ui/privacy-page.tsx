@@ -9,8 +9,8 @@ const CONTACT = 'privacy@uye.rocks';
 const contact = <a href={`mailto:${CONTACT}`}>{CONTACT}</a>;
 
 /**
- * Privacy policy of Lexikon and of the UYE account behind its log-in. Public: the sign-up page and
- * Google link here. Change the date with the text.
+ * Privacy policy of Lexikon and of the UYE account behind its log-in. Public: the sign-up page links
+ * here. Change the date with the text.
  */
 export function PrivacyPage(): ReactNode {
   return (
@@ -33,10 +33,6 @@ export function PrivacyPage(): ReactNode {
         <li>
           Passkeys (the public part only), authenticator app settings and recovery codes, if you set
           them up.
-        </li>
-        <li>
-          If you use Google: your Google account ID and email address. We never see your Google
-          password.
         </li>
         <li>When you accepted this policy.</li>
       </ul>
@@ -68,9 +64,6 @@ export function PrivacyPage(): ReactNode {
         <li>
           <strong>Cloudflare Turnstile</strong> checks that sign-ups and password resets come from
           people. It receives your IP address and technical data about your browser.
-        </li>
-        <li>
-          <strong>Google</strong> takes part only if you choose to continue with Google.
         </li>
         <li>
           <strong>DeepL</strong> translates. It receives the word and the sentence around it, but
